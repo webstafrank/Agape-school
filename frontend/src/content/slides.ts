@@ -36,7 +36,10 @@ export type Slide = ImageSlide | VideoSlide | PlaceholderSlide;
 export const lifeAtAgape = {
   heading: "Life at Agape",
   lead: "A glimpse of learning, play, and community across our three sections.",
-  // TODO: replace placeholders with approved, hosted photos/videos.
+  /**
+   * Fallback only: the slider shows admin-approved gallery photos from the API
+   * (see src/lib/slides.ts). These appear when there are none, or the API is down.
+   */
   slides: [
     { kind: "placeholder", caption: "Joyful early learning in Kindergarten", tone: "accent" },
     { kind: "placeholder", caption: "Bright classrooms that inspire curiosity", tone: "primary" },

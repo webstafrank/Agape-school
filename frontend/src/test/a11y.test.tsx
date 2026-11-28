@@ -41,6 +41,9 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   getTimetable: async () => [],
   getAnnouncements: async () => [],
   getFees: async () => [],
+  getGallery: async () => [{ id: 1, kind: "photo", title: "Our school gate", caption: "Welcome to Agape",
+    alt_text: "The school front gate", url: "https://lh3.googleusercontent.com/pw/demo=w2400", poster_url: "",
+    width: 960, height: 801, youtube_id: null }],
   adminApi: {
     users: async () => [{ id: 20, username: "TEST-A", first_name: "Testa", last_name: "Example", email: "", role: "student",
       is_active: true, school_class: 3, class_name: "Grade 5 Demo", last_login: null, date_joined: "2026-01-01T00:00:00Z" }],
@@ -62,7 +65,8 @@ describe("accessibility (axe, WCAG 2.2 AA)", () => {
     ["Contact", ContactPage],
     ["404", NotFound],
   ])("%s page", async (_, Page) => {
-    const { container } = render(<Page />);
+    // Home is an async server component (it loads gallery photos); the rest are sync.
+    const { container } = render(await Page());
     await expectNoA11yViolations(container);
   });
 

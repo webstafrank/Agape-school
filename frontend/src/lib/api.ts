@@ -253,8 +253,9 @@ export type GalleryItem = {
 };
 
 /** Admin-approved gallery media only (the API never returns anything else). */
-export function getGallery() {
-  return apiFetch<GalleryItem[]>("/api/gallery/", { auth: false, revalidate: PUBLIC_REVALIDATE_SECONDS });
+export function getGallery(kind?: GalleryItem["kind"]) {
+  const path = kind ? `/api/gallery/?kind=${kind}` : "/api/gallery/";
+  return apiFetch<GalleryItem[]>(path, { auth: false, revalidate: PUBLIC_REVALIDATE_SECONDS });
 }
 
 // --- School records (portals; always authenticated) ----------------------------

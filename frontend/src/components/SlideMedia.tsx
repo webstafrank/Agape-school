@@ -19,7 +19,10 @@ export function SlideMedia({ slide }: { slide: Slide }) {
         sizes="(min-width: 1200px) 1104px, calc(100vw - 2rem)"
         loading="lazy"
         draggable={false}
-        className="object-cover"
+        // The slider is wide (up to 21:9), so most photos get cropped top and
+        // bottom. Faces sit in the upper part of group photos; a centre crop cut
+        // them off, so bias the crop toward the top.
+        className="object-cover object-[50%_20%]"
       />
     );
   }

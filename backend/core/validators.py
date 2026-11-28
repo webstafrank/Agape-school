@@ -19,10 +19,19 @@ def validate_https_url(value: str) -> None:
 
 def validate_image_host(value: str) -> None:
     validate_https_url(value)
-    host = (urlparse(value).hostname or "").lower()
+    parsed = urlparse(value)
+    host = (parsed.hostname or "").lower()
     allowed = settings.MEDIA_IMAGE_HOSTS
     if host not in allowed:
         raise ValidationError(
             f"Images must be hosted on one of: {', '.join(allowed)}. "
             "Upload the image there first, then paste its link."
+        )
+    # Some hosts serve everyone's images; only accept the path we actually use
+    # (e.g. Google Photos shared albums live under lh3.googleusercontent.com/pw/).
+    prefix = settings.MEDIA_IMAGE_PATH_PREFIXES.get(host)
+    if prefix and not parsed.path.startswith(prefix):
+        raise ValidationError(
+            f"Links from {host} must start with https://{host}{prefix} "
+            "(open the shared photo, right-click it, and copy the image address)."
         )

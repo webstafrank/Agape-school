@@ -4,6 +4,7 @@ import {
   ApiError,
   PHONE_PATTERN,
   changePassword,
+  getGallery,
   getHealth,
   getMe,
   getPost,
@@ -146,5 +147,14 @@ describe("api client", () => {
 
     fetchMock.mockResolvedValueOnce(json(500, {}));
     await expect(getPost("boom")).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("asks the gallery API for one kind only when given (home slider fetches photos only)", async () => {
+    fetchMock.mockImplementation(async () => json(200, []));
+    await getGallery("photo");
+    await getGallery();
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE_URL}/api/gallery/?kind=photo`);
+    expect(fetchMock.mock.calls[1][0]).toBe(`${API_BASE_URL}/api/gallery/`);
+    expect(authHeader(0)).toBeUndefined();
   });
 });
