@@ -185,8 +185,14 @@ CORS_ALLOWED_ORIGINS = [
 
 # Hosts that admins may link images from (gallery photos, news covers).
 # Must match IMAGE_REMOTE_HOSTS in the frontend so next/image can load them.
+# lh3.googleusercontent.com = direct image links from Google Photos shared albums.
 MEDIA_IMAGE_HOSTS = [
     h.strip().lower()
-    for h in os.environ.get('MEDIA_IMAGE_HOSTS', 'res.cloudinary.com').split(',')
+    for h in os.environ.get('MEDIA_IMAGE_HOSTS', 'res.cloudinary.com,lh3.googleusercontent.com').split(',')
     if h.strip()
 ]
+# Hosts shared by many sites/accounts, limited to the path prefix we use.
+# Mirrors the per-host pathname in the frontend's next.config.ts.
+MEDIA_IMAGE_PATH_PREFIXES = {
+    'lh3.googleusercontent.com': '/pw/',
+}

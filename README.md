@@ -60,9 +60,26 @@ for teachers; an admin can unpublish the term (or edit in admin) to correct one.
 `backend/school/grading.py` — confirm them with the school.
 
 Gallery photos/videos are added in Django admin (Gallery › Gallery items) by
-pasting a hosted link (photos: Cloudinary; videos: YouTube or an https video
-file). New items stay hidden until an admin approves them — only approve media
-with parental consent for any identifiable child.
+pasting a hosted link (photos: Cloudinary or Google Photos; videos: YouTube or
+an https video file). New items stay hidden until an admin approves them — only
+approve media with parental consent for any identifiable child. Approved photos
+appear on the Gallery page and in the home page "Life at Agape" slider (lowest
+"sort order" first) within a minute, no redeploy needed.
+
+Google Photos: a share link (`photos.app.goo.gl/...`) is a web page, not an
+image, and will be rejected. Open the shared photo in a browser, right-click the
+image, choose "Copy image address", and paste that `lh3.googleusercontent.com`
+link (it must start with `https://lh3.googleusercontent.com/pw/`). Replace the
+size part at the end (e.g. `=w600-h315-p-k`) with `=w2400` for a sharp image.
+Google doesn't promise these links last forever; if a photo ever shows as
+broken, re-copy its address (or move it to Cloudinary).
+
+The school's first five photos are loaded with
+`python manage.py seed_gallery_photos` (once per environment). It does nothing
+if the gallery already has any items, so a photo an admin deleted never comes
+back. If `MEDIA_IMAGE_HOSTS` (backend) or `IMAGE_REMOTE_HOSTS` (frontend) are
+set in production, add `lh3.googleusercontent.com` to both (or unset them to use
+the defaults) before seeding, or the photos are rejected or show as broken.
 
 ### Configuration (environment variables)
 
@@ -76,7 +93,7 @@ with parental consent for any identifiable child.
 | `NUM_PROXIES`   | trusted reverse proxies in front of Django — **set to `1` on Railway/Render** so per-IP rate limits can't be spoofed | unset |
 | `ENQUIRY_THROTTLE_RATE` | admissions form limit per client       | `5/hour`                  |
 | `LOGIN_THROTTLE_RATE` | portal sign-in attempts per client IP   | `10/minute`               |
-| `MEDIA_IMAGE_HOSTS` | comma-separated hosts admins may link images from (must match the frontend's `IMAGE_REMOTE_HOSTS`) | `res.cloudinary.com` |
+| `MEDIA_IMAGE_HOSTS` | comma-separated hosts admins may link images from (must match the frontend's `IMAGE_REMOTE_HOSTS`) | `res.cloudinary.com,lh3.googleusercontent.com` |
 
 Locally, put backend variables in `backend/.env` (git-ignored; copy
 `backend/.env.example`). Set `DATABASE_URL` there to use PostgreSQL instead of
@@ -85,7 +102,7 @@ sqlite. Real environment variables always override the file.
 Frontend env vars: `NEXT_PUBLIC_API_URL` (backend base URL),
 `NEXT_PUBLIC_SITE_URL` (public site URL for canonical links, sitemap, and share
 previews — **set in production**), and `IMAGE_REMOTE_HOSTS` (image hosts
-next/image may load; default `res.cloudinary.com`).
+next/image may load; default `res.cloudinary.com,lh3.googleusercontent.com`).
 
 Never commit secrets or real student data. Set production values in the
 Vercel and Railway dashboards.

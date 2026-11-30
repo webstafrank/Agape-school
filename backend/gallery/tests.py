@@ -1,9 +1,11 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from .management.commands.seed_gallery_photos import PHOTOS
 from .models import MediaItem, youtube_id
 
 User = get_user_model()
@@ -117,3 +119,80 @@ def test_admin_approve_action_records_who_approved(client, db):
     assert res.status_code == 302
     item.refresh_from_db()
     assert item.is_approved and item.approved_by == admin and item.approved_at is not None
+
+
+def test_google_photos_direct_image_links_are_allowed(db):
+    MediaItem(
+        kind=MediaItem.Kind.PHOTO, title="t", alt_text="a",
+        url="https://lh3.googleusercontent.com/pw/AP1GczExample=w2400",
+    ).full_clean()
+
+
+@pytest.mark.parametrize(
+    "url", ["https://photos.app.goo.gl/UcTH5yedDRE9vWQy9", "https://photos.google.com/share/AF1QipExample"]
+)
+def test_google_photos_share_page_links_are_rejected(db, url):
+    # A share link is an HTML page, not an image; next/image can't render it.
+    with pytest.raises(ValidationError) as exc:
+        MediaItem(kind=MediaItem.Kind.PHOTO, title="t", alt_text="a", url=url).full_clean()
+    assert "url" in exc.value.message_dict
+
+
+def test_seed_gallery_photos_adds_five_approved_photos_once(api, db):
+    call_command("seed_gallery_photos")
+    call_command("seed_gallery_photos")
+    assert MediaItem.objects.count() == len(PHOTOS) == 5
+
+    public = api.get(URL).json()
+    assert [p["title"] for p in public] == [p["title"] for p in PHOTOS]  # sort order kept
+    assert all(p["kind"] == "photo" and p["url"].startswith("https://lh3.googleusercontent.com/pw/") for p in public)
+    assert all(p["alt_text"] and p["width"] and p["height"] for p in public)
+    assert MediaItem.objects.filter(is_approved=True, approved_at__isnull=False).count() == 5
+
+
+def test_seed_gallery_photos_never_overwrites_admin_edits(db):
+    call_command("seed_gallery_photos")
+    first = MediaItem.objects.order_by("sort_order").first()
+    first.title = "Edited by admin"
+    first.unapprove()
+    first.save()
+    call_command("seed_gallery_photos")
+    first.refresh_from_db()
+    assert first.title == "Edited by admin" and first.is_approved is False
+    assert MediaItem.objects.count() == 5
+
+
+def test_seed_gallery_photos_never_resurrects_a_deleted_photo(api, db):
+    # e.g. a parent withdrew consent and the admin deleted the photo.
+    call_command("seed_gallery_photos")
+    removed = MediaItem.objects.get(title="Kindergarten friends")
+    removed_url = removed.url
+    removed.delete()
+    call_command("seed_gallery_photos")
+    assert not MediaItem.objects.filter(url=removed_url).exists()
+    assert "Kindergarten friends" not in api.get(URL).content.decode()
+
+
+def test_seed_gallery_photos_does_not_duplicate_a_photo_whose_link_was_replaced(db):
+    call_command("seed_gallery_photos")
+    item = MediaItem.objects.order_by("sort_order").first()
+    item.url = item.url.replace("=w2400", "=w1600")
+    item.save()
+    call_command("seed_gallery_photos")
+    assert MediaItem.objects.count() == 5
+
+
+def test_seed_gallery_photos_does_nothing_when_gallery_already_has_media(db):
+    make_item(title="Admin's own photo")
+    call_command("seed_gallery_photos")
+    assert list(MediaItem.objects.values_list("title", flat=True)) == ["Admin's own photo"]
+
+
+def test_google_photos_links_outside_shared_albums_are_rejected(db):
+    # lh3 also serves profile pictures, Blogger, Drive...; only /pw/ (shared albums) is allowed.
+    with pytest.raises(ValidationError) as exc:
+        MediaItem(
+            kind=MediaItem.Kind.PHOTO, title="t", alt_text="a",
+            url="https://lh3.googleusercontent.com/a/ACg8ocProfilePic=s96-c",
+        ).full_clean()
+    assert "url" in exc.value.message_dict
