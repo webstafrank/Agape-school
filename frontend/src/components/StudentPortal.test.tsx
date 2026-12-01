@@ -118,6 +118,9 @@ describe("Student dashboard", () => {
     const news = screen.getByRole("region", { name: "Latest announcements" });
     expect(await within(news).findByText("Half-term")).toBeInTheDocument();
     expect(within(news).queryByText("Fourth one")).not.toBeInTheDocument();
+    expect(within(news).getByRole("link", { name: /All announcements|announcements/i })).toHaveAttribute(
+      "href", "/portal/student/announcements",
+    );
 
     const fees = screen.getByRole("region", { name: "Fee balance" });
     expect(await within(fees).findByText("Ksh 17,500")).toBeInTheDocument();
@@ -147,6 +150,67 @@ describe("Student dashboard", () => {
   });
 });
 
+describe("Student home: profile summary and actions", () => {
+  it("summarises who the student is: initials, name, admission no., class, section, class teacher", async () => {
+    api.getSchoolProfile.mockResolvedValue({
+      ...PROFILE, school_class: { ...PROFILE.school_class!, class_teacher_name: "Tutor Example" },
+    });
+    render(<StudentDashboard />);
+    const summary = screen.getByRole("region", { name: "Your details" });
+    expect(within(summary).getByText("TE")).toBeInTheDocument();
+    expect(within(summary).getByText("Testa Example")).toBeInTheDocument();
+    expect(within(summary).getByText("TEST-A")).toBeInTheDocument();
+    expect(await within(summary).findByText("Grade 5 Demo · Grade 5")).toBeInTheDocument();
+    expect(within(summary).getByText("Section:").parentElement).toHaveTextContent("Primary");
+    expect(within(summary).getByText("Class teacher:").parentElement).toHaveTextContent("Tutor Example");
+    expect(within(summary).getByRole("link", { name: /My profile/ })).toHaveAttribute("href", "/portal/student/profile");
+    // Date of birth and guardian stay on "My profile".
+    expect(within(summary).queryByText(/guardian/i)).not.toBeInTheDocument();
+    expect(within(summary).queryByText(/birth/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the not-placed message in the summary instead of a blank", async () => {
+    api.getSchoolProfile.mockResolvedValue({ ...PROFILE, school_class: null });
+    render(<StudentDashboard />);
+    const summary = screen.getByRole("region", { name: "Your details" });
+    expect(await within(summary).findByText(/haven't been placed in a class/)).toBeInTheDocument();
+    expect(within(summary).getByText("Testa Example")).toBeInTheDocument();
+  });
+
+  it("offers one tile per action, each with a live hint from the loaded data", async () => {
+    render(<StudentDashboard />);
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    const tile = (name: string) => within(actions).getByRole("link", { name }).closest("li")!;
+    expect(within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "My results", "Timetable", "Announcements", "Fees", "My profile",
+    ]);
+    expect(within(actions).getByRole("link", { name: "My results" })).toHaveAttribute("href", "/portal/student/results");
+    expect(await within(tile("My results")).findByText("Term 2 2026 average: 71.8")).toBeInTheDocument();
+    expect(await within(tile("Timetable")).findByText("2 lessons today")).toBeInTheDocument();
+    expect(await within(tile("Announcements")).findByText("4 new this week")).toBeInTheDocument();
+    expect(await within(tile("Fees")).findByText("Balance Ksh 17,500")).toBeInTheDocument();
+    expect(await within(tile("My profile")).findByText("In Grade 5 Demo")).toBeInTheDocument();
+    // Students never see staff actions.
+    expect(within(actions).queryByRole("link", { name: /Enter results/ })).not.toBeInTheDocument();
+    expect(within(actions).queryByRole("link", { name: /Post an announcement/ })).not.toBeInTheDocument();
+  });
+
+  it("words the hints for empty, paid-up, weekend, and failed data", async () => {
+    api.getResults.mockResolvedValue([]);
+    api.getFees.mockResolvedValue([fee({ balance: "0.00", amount_paid: "32000.00" })]);
+    api.getAnnouncements.mockRejectedValue(new TypeError("fetch failed"));
+    vi.setSystemTime(new Date("2026-11-28T06:00:00Z")); // Saturday
+    render(<StudentDashboard />);
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    const tile = (name: string) => within(actions).getByRole("link", { name }).closest("li")!;
+    expect(within(tile("My results")).getByText("Checking…")).toBeInTheDocument();
+    expect(await within(tile("My results")).findByText("No results released yet")).toBeInTheDocument();
+    expect(await within(tile("Fees")).findByText("Fully paid")).toBeInTheDocument();
+    expect(await within(tile("Timetable")).findByText("It's the weekend")).toBeInTheDocument();
+    expect(await within(tile("Announcements")).findByText("Couldn't load")).toBeInTheDocument();
+  });
+});
+
 describe("Student results page", () => {
   it("shows the newest term and switches terms", async () => {
     render(<StudentResults />);
@@ -166,6 +230,21 @@ describe("Student results page", () => {
     api.getResults.mockResolvedValue([]);
     render(<StudentResults />);
     expect(await screen.findByText(/once the school publishes them/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Print/ })).not.toBeInTheDocument();
+  });
+
+  it("prints the selected term with the pupil's name and ID on it", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(<StudentResults />);
+    await screen.findByRole("table");
+    // Only shown on paper: says whose results they are, since the portal chrome is hidden in print.
+    expect(screen.getByText("Results for Testa Example (TEST-A)")).toHaveClass("hidden", "print:block");
+    vi.useRealTimers();
+    const button = screen.getByRole("button", { name: "Print or save as PDF" });
+    expect(button).toHaveClass("print:hidden");
+    await userEvent.setup().click(button);
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
   });
 });
 

@@ -220,6 +220,7 @@ describe("Staff dashboard", () => {
       lesson({ id: 3, subject_name: "Music", day: 2 }),
     ]);
     api.getAnnouncements.mockResolvedValue([]);
+    api.getSchoolProfile.mockResolvedValue({ id: 7, username: "STAFF-T", name: "Tutor Example", role: "staff", assignments: [] });
     render(<StaffDashboard />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Welcome, Tutor" })).toBeInTheDocument();
@@ -301,5 +302,104 @@ describe("Staff announcements", () => {
     await user.type(screen.getByLabelText("Message"), "y");
     await user.click(screen.getByRole("button", { name: "Post announcement" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("only post announcements to classes you teach");
+  });
+});
+
+describe("Staff home: profile summary and actions", () => {
+  const PROFILE = {
+    id: 7, username: "STAFF-T", name: "Tutor Example", role: "staff" as const,
+    assignments: [
+      { id: 1, school_class: 3, class_name: "Grade 5 Demo", subject: 1, subject_name: "Mathematics" },
+      { id: 2, school_class: 3, class_name: "Grade 5 Demo", subject: 2, subject_name: "English" },
+      { id: 3, school_class: 4, class_name: "Grade 6 Demo", subject: 1, subject_name: "Mathematics" },
+    ],
+    class_teacher_of: [{ id: 3, name: "Grade 5 Demo" }],
+    details: { staff_number: "TSC-0001", phone: "0700 000 001" },
+  };
+  const SIXTH: StaffClass = { ...CLASS, id: 4, name: "Grade 6 Demo", grade: "grade-6", grade_label: "Grade 6", students: [],
+    my_subjects: [{ id: 1, name: "Mathematics", code: "maths" }] };
+
+  beforeEach(() => {
+    api.getSchoolProfile.mockResolvedValue(PROFILE);
+    api.getClasses.mockResolvedValue([
+      { ...CLASS, my_subjects: [{ id: 1, name: "Mathematics", code: "maths" }, { id: 2, name: "English", code: "eng" }] },
+      SIXTH,
+    ]);
+    api.getTimetable.mockResolvedValue([]);
+    api.getAnnouncements.mockResolvedValue([
+      { id: 1, title: "Mine", body: "", school_class: 3, class_name: "Grade 5 Demo", author_name: "Tutor Example", is_mine: true,
+        published_at: "2026-11-20T07:00:00Z", updated_at: "2026-11-20T07:00:00Z" },
+      { id: 2, title: "Office", body: "", school_class: null, class_name: null, author_name: "Office", is_mine: false,
+        published_at: "2026-11-19T07:00:00Z", updated_at: "2026-11-19T07:00:00Z" },
+    ]);
+  });
+
+  it("summarises who the teacher is: initials, name, staff ID, class teacher of, classes taught", async () => {
+    render(<StaffDashboard />);
+    const summary = screen.getByRole("region", { name: "Your details" });
+    expect(within(summary).getByText("TE")).toBeInTheDocument();
+    expect(within(summary).getByText("Tutor Example")).toBeInTheDocument();
+    expect(within(summary).getByText("STAFF-T")).toBeInTheDocument();
+    const leads = (await within(summary).findByText("Class teacher of:")).parentElement!;
+    expect(leads).toHaveTextContent("Grade 5 Demo");
+    // Each class taught, with the teacher's subjects in it.
+    expect(within(summary).getByText("Grade 5 Demo:", { selector: "dt" }).parentElement).toHaveTextContent("Mathematics, English");
+    expect(within(summary).getByText("Grade 6 Demo:", { selector: "dt" }).parentElement).toHaveTextContent("Mathematics");
+    expect(within(summary).getByRole("link", { name: /My profile/ })).toHaveAttribute("href", "/portal/staff/profile");
+  });
+
+  it("offers enter results (with a shortcut per class and subject), post an announcement, and my profile, with live hints", async () => {
+    render(<StaffDashboard />);
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(tiles).toEqual(["Enter results", "Post an announcement", "My profile & password"]);
+
+    const enter = within(actions).getByRole("link", { name: "Enter results" }).closest("li")!;
+    expect(await within(enter).findByText("3 subjects in 2 classes")).toBeInTheDocument();
+    expect(within(enter).getByRole("link", { name: "Enter results for English, Grade 5 Demo" })).toHaveAttribute(
+      "href", "/portal/staff/results?class=3&subject=2",
+    );
+    expect(within(enter).getByRole("link", { name: "Enter results for Mathematics, Grade 6 Demo" })).toHaveAttribute(
+      "href", "/portal/staff/results?class=4&subject=1",
+    );
+
+    const post = within(actions).getByRole("link", { name: "Post an announcement" });
+    expect(post).toHaveAttribute("href", "/portal/staff/announcements");
+    expect(await within(post.closest("li")!).findByText("1 posted by you")).toBeInTheDocument();
+    const profile = within(actions).getByRole("link", { name: "My profile & password" });
+    expect(await within(profile.closest("li")!).findByText("Class teacher of Grade 5 Demo")).toBeInTheDocument();
+    // Staff never see student-only actions.
+    expect(within(actions).queryByRole("link", { name: /Fees|My results|Timetable/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the rest of the page working when one request fails", async () => {
+    api.getClasses.mockRejectedValue(new TypeError("fetch failed"));
+    render(<StaffDashboard />);
+    const enter = screen.getByRole("link", { name: "Enter results" }).closest("li")!;
+    expect(await within(enter).findByText("Couldn't load")).toBeInTheDocument();
+    expect(within(enter).getByRole("alert")).toHaveTextContent("Check your internet connection");
+    expect(await screen.findByText("Mine")).toBeInTheDocument();
+    expect(await screen.findByText("Class teacher of Grade 5 Demo")).toBeInTheDocument();
+  });
+
+  it("says so when the teacher has no classes yet", async () => {
+    api.getSchoolProfile.mockResolvedValue({ ...PROFILE, assignments: [], class_teacher_of: [] });
+    api.getClasses.mockResolvedValue([]);
+    render(<StaffDashboard />);
+    expect(await screen.findByText("No classes assigned yet")).toBeInTheDocument();
+    expect(screen.getAllByText(/haven't been assigned any classes/)).toHaveLength(2); // summary card + class shortcuts
+  });
+
+  it("nudges a teacher with no phone number on file to add one from their profile", async () => {
+    api.getSchoolProfile.mockResolvedValue({ ...PROFILE, details: { staff_number: "TSC-0001", phone: "" } });
+    render(<StaffDashboard />);
+    const profile = screen.getByRole("link", { name: "My profile & password" }).closest("li")!;
+    expect(await within(profile).findByText("Add your phone number")).toBeInTheDocument();
+  });
+
+  it("links the latest announcements card to the full list", async () => {
+    render(<StaffDashboard />);
+    const card = screen.getByRole("region", { name: "Latest announcements" });
+    expect(within(card).getByRole("link", { name: /announcements/i })).toHaveAttribute("href", "/portal/staff/announcements");
   });
 });

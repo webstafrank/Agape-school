@@ -2,6 +2,7 @@
  * Portal copy: sign-in page and dashboard placeholders.
  * Edit freely — no code changes needed.
  */
+import type { PortalIconName } from "@/lib/portalIcons";
 import type { Role } from "@/lib/api";
 
 export const login = {
@@ -41,23 +42,93 @@ export const portals: Record<Role, { title: string; lead: string }> = {
 export const portalShell = {
   checking: "Checking your sign-in…",
   signedInAs: "Signed in as",
+  myProfile: "My profile",
   logout: "Log out",
   unavailable: "We couldn't reach the school server. Please check your connection and try again.",
   retry: "Try again",
   leaveUnsaved: "Some changes on this page aren't saved yet. Leave anyway?",
 };
 
+type SidebarLink = { href: string; label: string; icon: PortalIconName };
+type SidebarGroup = { heading: string; links: SidebarLink[] };
+
+/** One thing a user can do: the home tile and (with `navLabel`) the sidebar link come from this. */
+export type PortalAction = { href: string; icon: PortalIconName; label: string; description: string; navLabel?: string };
+
+const studentActions = {
+  results: { href: "/portal/student/results", icon: "results", label: "My results", description: "Your scores and levels for every term." },
+  timetable: { href: "/portal/student/timetable", icon: "calendar", label: "Timetable", description: "Which lessons you have, and when." },
+  announcements: { href: "/portal/student/announcements", icon: "megaphone", label: "Announcements", description: "News from your teachers and the school." },
+  fees: { href: "/portal/student/fees", icon: "wallet", label: "Fees", description: "What has been paid and what is still due." },
+  profile: { href: "/portal/student/profile", icon: "user", label: "My profile", description: "Your class details and your password." },
+} satisfies Record<string, PortalAction>;
+
+const staffActions = {
+  results: { href: "/portal/staff/results", icon: "pencil", label: "Enter results", description: "Pick a class and subject to record scores." },
+  announcements: { href: "/portal/staff/announcements", icon: "megaphone", label: "Post an announcement", navLabel: "Announcements", description: "Send news to the classes you teach." },
+  profile: { href: "/portal/staff/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details, classes, and password." },
+} satisfies Record<string, PortalAction>;
+
+const navLink = (a: PortalAction): SidebarLink => ({ href: a.href, icon: a.icon, label: a.navLabel ?? a.label });
+
+/** Sidebar (desktop) / Menu (mobile) around every student and staff page. */
+export const portalLayout = {
+  menu: "Menu",
+  closeMenu: "Close menu",
+  areaLabel: "Your portal",
+  navLabel: { student: "Student portal menu", staff: "Staff portal menu" } as Record<"student" | "staff", string>,
+  roleLine: { student: "Student", staff: "Teacher" } as Record<"student" | "staff", string>,
+  idLabel: { student: "Admission no.", staff: "Staff ID" } as Record<"student" | "staff", string>,
+  noClassShort: "Not placed in a class yet",
+  classTeacherOf: (name: string) => `Class teacher, ${name}`,
+  groups: {
+    student: [
+      { heading: "Start here", links: [{ href: "/portal/student", label: "Home", icon: "home" }] },
+      { heading: "My learning", links: [navLink(studentActions.results), navLink(studentActions.timetable)] },
+      { heading: "News & fees", links: [navLink(studentActions.announcements), navLink(studentActions.fees)] },
+      { heading: "Me", links: [navLink(studentActions.profile)] },
+    ],
+    staff: [
+      { heading: "Start here", links: [{ href: "/portal/staff", label: "Home", icon: "home" }] },
+      { heading: "Teaching", links: [navLink(staffActions.results), navLink(staffActions.announcements)] },
+      { heading: "Me", links: [navLink(staffActions.profile)] },
+    ],
+  } as Record<"student" | "staff", SidebarGroup[]>,
+};
+
+/** Shared by the student and staff home pages. */
+export const portalHome = {
+  welcome: (name: string) => `Welcome, ${name}`,
+  myProfile: "My profile",
+  actionsTitle: "What you can do",
+  todayTitle: "Today at a glance",
+  hintLoading: "Checking…",
+  hintError: "Couldn't load",
+  summary: {
+    label: "Your details",
+    section: "Section",
+    classTeacher: "Class teacher",
+    classTeacherOf: "Class teacher of",
+  },
+};
+
 /** Student portal pages. */
 export const studentPortal = {
-  nav: [
-    { href: "/portal/student", label: "Overview" },
-    { href: "/portal/student/results", label: "Results" },
-    { href: "/portal/student/timetable", label: "Timetable" },
-    { href: "/portal/student/announcements", label: "Announcements" },
-    { href: "/portal/student/fees", label: "Fees" },
-    { href: "/portal/student/profile", label: "My profile" },
-  ],
   noClass: "You haven't been placed in a class yet. Please ask the school office.",
+  actions: studentActions,
+  hints: {
+    average: (term: string, avg: number) => `${term} average: ${avg}`,
+    noResults: "No results released yet",
+    lessonsToday: (n: number) => (n === 0 ? "No lessons today" : `${n} lesson${n === 1 ? "" : "s"} today`),
+    weekend: "It's the weekend",
+    noTimetable: "Timetable not added yet",
+    newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
+    balance: (amount: string) => `Balance ${amount}`,
+    paidUp: "Fully paid",
+    noFees: "No fee records yet",
+    inClass: (name: string) => `In ${name}`,
+    changePassword: "Change your password here",
+  },
   loading: "Loading…",
   error: "We couldn't load this right now.",
   retry: "Try again",
@@ -73,6 +144,8 @@ export const studentPortal = {
     comment: "Teacher's comment",
     empty: "No results have been released yet. They appear here once the school publishes them.",
     viewAll: "All results",
+    print: "Print or save as PDF",
+    printedFor: (name: string, id: string) => `Results for ${name} (${id})`,
   },
   timetable: {
     title: "Timetable",
@@ -108,12 +181,18 @@ export const studentPortal = {
 
 /** Staff portal pages. */
 export const staffPortal = {
-  nav: [
-    { href: "/portal/staff", label: "Overview" },
-    { href: "/portal/staff/results", label: "Enter results" },
-    { href: "/portal/staff/announcements", label: "Announcements" },
-    { href: "/portal/staff/profile", label: "My profile" },
-  ],
+  actions: staffActions,
+  hints: {
+    teaching: (subjects: number, classes: number) =>
+      `${subjects} subject${subjects === 1 ? "" : "s"} in ${classes} class${classes === 1 ? "" : "es"}`,
+    noTeaching: "No classes assigned yet",
+    posted: (n: number) => (n === 0 ? "You haven't posted yet" : `${n} posted by you`),
+    classTeacherOf: (name: string) => `Class teacher of ${name}`,
+    staffId: (id: string) => `Staff ID ${id}`,
+    addPhone: "Add your phone number",
+  },
+  shortcutsHint: "Jump straight to a class and subject:",
+  enterResultsFor: (subject: string, className: string) => `Enter results for ${subject}, ${className}`,
   classes: {
     cardTitle: "My classes",
     students: (n: number) => `${n} student${n === 1 ? "" : "s"}`,
@@ -229,6 +308,15 @@ export const staffPortal = {
 };
 
 /** Admin portal pages. */
+const adminActions = {
+  users: { href: "/portal/admin/users", icon: "users", label: "Add or manage users", description: "Create accounts, place students in classes, reset passwords." },
+  gallery: { href: "/portal/admin/gallery", icon: "image", label: "Review photos & videos", description: "Approve media before it appears on the public site." },
+  enquiries: { href: "/portal/admin/enquiries", icon: "inbox", label: "Admissions enquiries", description: "Follow up with families who asked about a place." },
+  announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school-wide notice", description: "Announcements for every student and teacher." },
+  terms: { href: "/portal/admin/terms", icon: "calendar", label: "Terms & results", description: "Set the current term and publish results." },
+  classes: { href: "/portal/admin/classes", icon: "layers", label: "Classes & teachers", description: "Classes, class teachers, and who teaches what." },
+} satisfies Record<string, PortalAction>;
+
 export const adminPortal = {
   nav: [
     { href: "/portal/admin", label: "Overview" },
@@ -238,7 +326,20 @@ export const adminPortal = {
     { href: "/portal/admin/gallery", label: "Gallery" },
     { href: "/portal/admin/announcements", label: "Announcements" },
     { href: "/portal/admin/enquiries", label: "Enquiries" },
+    { href: "/portal/admin/profile", label: "My profile" },
   ],
+  actions: adminActions,
+  actionHints: {
+    pendingMedia: (n: number) => (n === 0 ? "Nothing waiting" : `${n} waiting for approval`),
+    newEnquiries: (n: number) => (n === 0 ? "No new enquiries" : `${n} new`),
+    people: (students: number, staff: number) => `${students} students · ${staff} staff`,
+    unplaced: (n: number) => `${n} student${n === 1 ? "" : "s"} without a class`,
+    classes: (n: number) => `${n} class${n === 1 ? "" : "es"}`,
+    currentTerm: (label: string, published: boolean) => `${label}: ${published ? "results published" : "results not published"}`,
+    noCurrentTerm: "No current term set",
+    everyone: "Everyone in the school",
+  },
+  statsTitle: "At a glance",
   djangoAdmin: {
     text: "Subjects, timetables, fees, news posts, and adding gallery media are managed in the Django admin.",
     link: "Open Django admin",
@@ -388,14 +489,36 @@ export const adminPortal = {
 export const profilePage = {
   title: "My profile",
   studentLead: "Your school details. If anything is wrong, please tell the school office.",
-  staffLead: "Your staff details, classes, and subjects. The school office keeps these up to date.",
+  staffLead: "Your contact details, classes, and subjects. Keep your phone and email up to date here.",
+  adminLead: "Your account and contact details.",
+  headerLabel: "Profile summary",
   notSet: "Not recorded",
   officeNote: "Only the school office can change these details. Please contact them if anything is out of date.",
+  officeNoteStaff: "Your name, staff ID, staff number, and classes are kept by the school office. Contact them if any of these are wrong.",
+  roleBadge: { student: "Student", staff: "Teacher", admin: "Administrator" } as Record<Role, string>,
+  memberSince: (date: string) => `Member since ${date}`,
+  contact: {
+    title: "Contact details",
+    lead: "The school uses these to reach you.",
+    email: "Email",
+    phone: "Phone",
+    phoneHint: "Digits only, e.g. 0712 345 678 or +254 712 345 678.",
+    edit: "Edit contact details",
+    save: "Save",
+    saving: "Saving…",
+    cancel: "Cancel",
+    saved: "Contact details saved.",
+    unchanged: "Nothing to save: these are already your details.",
+    failed: "Your contact details weren't saved. Please try again.",
+    badEmail: "Enter a valid email address, e.g. name@example.com.",
+    badPhone: "Enter a phone number using digits only, e.g. 0712 345 678 or +254 712 345 678.",
+  },
   personal: {
     title: "Personal details",
     name: "Full name",
     admissionNo: "Admission no.",
     staffId: "Staff ID",
+    username: "Username",
     email: "Email",
     dateOfBirth: "Date of birth",
     memberSince: "Account created",

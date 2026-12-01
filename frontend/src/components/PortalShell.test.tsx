@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
 }));
 
-const api = vi.hoisted(() => ({ getMe: vi.fn(), isLoggedIn: vi.fn(), logout: vi.fn() }));
+const api = vi.hoisted(() => ({ getMe: vi.fn(), isLoggedIn: vi.fn(), logout: vi.fn(), getSchoolProfile: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   ...api,
@@ -33,6 +33,7 @@ beforeEach(() => {
   nav.pathname = "/portal/student";
   Object.values(api).forEach((fn) => fn.mockReset());
   api.isLoggedIn.mockReturnValue(true);
+  api.getSchoolProfile.mockResolvedValue({ id: 1, username: "ADM001", name: "Testa Pupil", role: "student", school_class: null });
 });
 
 function renderStudentPortal() {
@@ -108,5 +109,61 @@ describe("PortalShell", () => {
     expect(nav.replace).toHaveBeenCalledWith("/login");
     off();
     confirm.mockRestore();
+  });
+
+  it("wraps student and staff pages in the sidebar layout", async () => {
+    api.getMe.mockResolvedValueOnce(student);
+    renderStudentPortal();
+    expect(await screen.findByRole("navigation", { name: "Student portal menu" })).toBeInTheDocument();
+    expect(screen.queryByText("Signed in as")).not.toBeInTheDocument();
+  });
+
+  it("keeps the admin portal's signed-in bar (no sidebar)", async () => {
+    nav.pathname = "/portal/admin";
+    api.getMe.mockResolvedValueOnce({ ...student, role: "admin" });
+    render(
+      <PortalShell role="admin">
+        <Greeting />
+      </PortalShell>,
+    );
+    expect(await screen.findByRole("heading", { name: "Welcome, Testa" })).toBeInTheDocument();
+    expect(screen.getByText("Signed in as")).toBeInTheDocument();
+    // Reachable on a phone, where "My profile" is the last, off-screen admin tab.
+    expect(screen.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/portal/admin/profile");
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(api.getSchoolProfile).not.toHaveBeenCalled();
+  });
+
+  it("does not re-check sign-in when moving between pages", async () => {
+    api.getMe.mockResolvedValueOnce(student);
+    const { rerender } = renderStudentPortal();
+    await screen.findByRole("heading", { name: "Welcome, Testa" });
+    nav.pathname = "/portal/student/results";
+    rerender(
+      <PortalShell role="student">
+        <Greeting />
+      </PortalShell>,
+    );
+    expect(screen.getByRole("heading", { name: "Welcome, Testa" })).toBeInTheDocument();
+    expect(api.getMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a later sign-in back to the page the user is on now, not the first one opened", async () => {
+    // Server unreachable on arrival at the home page; the user then moves to Results and retries
+    // after their session has expired. `next=` must point at Results.
+    api.getMe.mockRejectedValueOnce(new TypeError("fetch failed")).mockRejectedValueOnce(new ApiError(401, {}));
+    const { rerender } = renderStudentPortal();
+    await screen.findByRole("alert");
+    nav.pathname = "/portal/student/results";
+    rerender(
+      <PortalShell role="student">
+        <Greeting />
+      </PortalShell>,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(nav.replace).toHaveBeenCalledWith("/login?next=%2Fportal%2Fstudent%2Fresults&reason=expired"),
+    );
+    expect(api.getMe).toHaveBeenCalledTimes(2); // the path change itself did not trigger a re-check
   });
 });

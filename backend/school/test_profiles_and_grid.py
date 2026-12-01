@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -83,14 +84,88 @@ def test_profile_without_saved_details_is_blank_not_an_error(w):
 
 
 def test_profile_cannot_be_edited_by_its_owner(w):
+    # Students: no self-service at all (guardian details are about a child; the office keeps them).
+    # Staff: only PATCH of email/phone (tested below); PUT/POST and the admin API stay closed.
     for user in (w.student_a, w.teacher_t):
         c = client_for(user)
-        for method in ("put", "patch", "post"):
+        for method in ("put", "post"):
             resp = getattr(c, method)(f"{API}/me/", {"guardian_phone": "0711 111 111", "phone": "0711 111 111"},
                                       format="json")
             assert resp.status_code == 405
         assert c.patch(f"{ADMIN_USERS}/{user.id}/", {"first_name": "Hacked"}, format="json").status_code == 403
+    for payload in ({"guardian_phone": "0711 111 111"}, {"phone": "0711 111 111"}, {"email": "x@example.com"}):
+        assert client_for(w.student_a).patch(f"{API}/me/", payload, format="json").status_code == 403
     assert StudentProfile.objects.get(user=w.student_a).guardian_phone == ""
+    w.student_a.refresh_from_db()
+    assert w.student_a.email == ""
+
+
+# ---------------------------------------------------------------- own contact details (staff + admin)
+
+
+@pytest.mark.parametrize("who", ["teacher_t", "admin"])
+def test_staff_and_admin_update_own_email_and_phone(w, who):
+    user = getattr(w, who)
+    resp = client_for(user).patch(f"{API}/me/", {"email": "  Me@Example.COM ", "phone": "0712  345 678"},
+                                  format="json")
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["email"] == "Me@example.com"  # domain lower-cased, mailbox kept as typed
+    assert body["details"]["phone"] == "0712 345 678"  # whitespace collapsed
+    user.refresh_from_db()
+    assert user.email == "Me@example.com" and StaffProfile.objects.get(user=user).phone == "0712 345 678"
+    # Partial update keeps the other field; blank clears.
+    resp = client_for(user).patch(f"{API}/me/", {"phone": ""}, format="json")
+    assert resp.json()["email"] == "Me@example.com" and resp.json()["details"]["phone"] == ""
+
+
+def test_contact_update_keeps_office_fields_and_touches_only_yourself(w):
+    StaffProfile.objects.create(user=w.teacher_t, staff_number="TSC-0001", phone="0700 000 001")
+    StaffProfile.objects.create(user=w.teacher_u, phone="0700 000 009")
+    resp = client_for(w.teacher_t).patch(f"{API}/me/", {"phone": "0700 000 002"}, format="json")
+    assert resp.json()["details"] == {"staff_number": "TSC-0001", "phone": "0700 000 002"}
+    assert StaffProfile.objects.get(user=w.teacher_u).phone == "0700 000 009"
+
+
+@pytest.mark.parametrize("payload", [
+    {"role": "admin"}, {"phone": "0700 000 002", "role": "admin"}, {"username": "ADMIN-2"},
+    {"staff_number": "TSC-9"}, {"first_name": "Renamed"}, {"is_active": False}, {"id": 1},
+])
+def test_contact_update_rejects_every_other_field(w, payload):
+    resp = client_for(w.teacher_t).patch(f"{API}/me/", payload, format="json")
+    assert resp.status_code == 400
+    assert sorted(resp.json()) == sorted(k for k in payload if k != "phone")
+    w.teacher_t.refresh_from_db()
+    assert (w.teacher_t.role, w.teacher_t.username, w.teacher_t.first_name, w.teacher_t.is_active) == \
+        ("staff", "STAFF-T", "", True)
+    assert not StaffProfile.objects.filter(user=w.teacher_t).exists()  # nothing half-saved
+
+
+@pytest.mark.parametrize("payload,field", [
+    ({"email": "not-an-email"}, "email"), ({"phone": "call me"}, "phone"), ({"phone": "12"}, "phone"),
+    ({"phone": "0" * 21}, "phone"),
+])
+def test_contact_update_validates(w, payload, field):
+    resp = client_for(w.teacher_t).patch(f"{API}/me/", payload, format="json")
+    assert resp.status_code == 400 and field in resp.json()
+
+
+def test_contact_update_needs_a_field_and_a_login(w):
+    assert client_for(w.teacher_t).patch(f"{API}/me/", {}, format="json").status_code == 400
+    assert client_for().patch(f"{API}/me/", {"phone": "0700 000 002"}, format="json").status_code == 401
+
+
+def test_admin_profile_has_phone_detail(w):
+    assert client_for(w.admin).get(f"{API}/me/").json()["details"] == {"phone": ""}
+
+
+def test_admins_contact_row_stays_valid_for_django_admin(w):
+    # The admin's phone lives in StaffProfile; the row must pass model validation so it can
+    # still be edited in Django admin (limit_choices_to covers admins as well as staff).
+    client_for(w.admin).patch(f"{API}/me/", {"phone": "0700 000 004"}, format="json")
+    StaffProfile.objects.get(user=w.admin).full_clean()
+    with pytest.raises(ValidationError):
+        StaffProfile(user=w.student_a).full_clean()
 
 
 def test_staff_numbers_are_unique_but_blank_is_allowed(w):

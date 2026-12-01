@@ -31,6 +31,7 @@ from .permissions import (
 )
 from .serializers import (
     AnnouncementSerializer,
+    ContactUpdateSerializer,
     FeeRecordSerializer,
     ResultGridSerializer,
     ResultSerializer,
@@ -52,9 +53,20 @@ def student_class_id(user):
 
 
 class MeView(APIView):
+    """GET your own school profile; PATCH your own email/phone (staff and admins only)."""
+
     permission_classes = (IsAuthenticated,)
+    http_method_names = ("get", "patch", "head", "options")
 
     def get(self, request):
+        return Response(profile_payload(request.user))
+
+    def patch(self, request):
+        if role_of(request.user) not in (STAFF, ADMIN):
+            raise PermissionDenied("Please ask the school office to update these details.")
+        serializer = ContactUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(request.user)
         return Response(profile_payload(request.user))
 
 

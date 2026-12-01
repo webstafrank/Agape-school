@@ -65,8 +65,40 @@ describe("Admin overview", () => {
     expect(pending).toHaveTextContent("3");
     expect(pending).toHaveTextContent("Review");
     expect(screen.getByText("New admissions enquiries").closest("a")).not.toHaveTextContent("Review");
-    expect(screen.getByText(/Term 2 2026/)).toBeInTheDocument();
+    // The current term appears in the stats and in the "Terms & results" action hint.
+    expect(within(screen.getByRole("region", { name: "At a glance" })).getByText(/Term 2 2026/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open Django admin/ })).toHaveAttribute("href", expect.stringMatching(/\/admin\/$/));
+  });
+
+  it("offers the admin's main jobs as actions, with live hints from the overview", async () => {
+    admin.overview.mockResolvedValue({ students: 120, staff: 14, classes: 9, pending_media: 3, new_enquiries: 0,
+      unplaced_students: 2, current_term: term({ is_current: true }) });
+    render(<AdminOverview />);
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    const tile = (name: string) => within(actions).getByRole("link", { name }).closest("li")!;
+    expect(within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Add or manage users", "Review photos & videos", "Admissions enquiries", "Post a school-wide notice",
+      "Terms & results", "Classes & teachers",
+    ]);
+    expect(tile("Add or manage users")).toHaveTextContent("Checking…"); // hints say so while loading
+    expect(await within(tile("Review photos & videos")).findByText("3 waiting for approval")).toBeInTheDocument();
+    expect(tile("Add or manage users")).toHaveTextContent("2 students without a class");
+    expect(tile("Admissions enquiries")).toHaveTextContent("No new enquiries");
+    expect(tile("Terms & results")).toHaveTextContent("Term 2 2026: results not published");
+    expect(tile("Classes & teachers")).toHaveTextContent("9 classes");
+    expect(within(actions).getByRole("link", { name: "Review photos & videos" })).toHaveAttribute("href", "/portal/admin/gallery");
+    // The description and live hint are read out with the link.
+    const link = within(actions).getByRole("link", { name: "Admissions enquiries" });
+    const described = link.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent);
+    expect(described).toEqual(["Follow up with families who asked about a place.", "No new enquiries"]);
+  });
+
+  it("keeps the actions usable when the overview fails to load", async () => {
+    admin.overview.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<AdminOverview />);
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    expect(await within(actions).findAllByText("Couldn't load")).toHaveLength(5);
+    expect(within(actions).getByRole("link", { name: "Add or manage users" })).toHaveAttribute("href", "/portal/admin/users");
   });
 });
 

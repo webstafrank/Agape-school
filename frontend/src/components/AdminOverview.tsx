@@ -3,12 +3,17 @@
 import Link from "next/link";
 import { adminPortal, portals } from "@/content/portal";
 import { API_BASE_URL, adminApi } from "@/lib/api";
+import { hintFrom } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
+import { ActionGrid } from "./ActionGrid";
+import { ActionTile } from "./ActionTile";
 import { AsyncView } from "./AsyncView";
 import { PortalNav } from "./PortalNav";
 import { usePortalUser } from "./PortalShell";
 
 const copy = adminPortal.overview;
+const a = adminPortal.actions;
+const h = adminPortal.actionHints;
 const load = () => adminApi.overview();
 
 function Stat({ label, value, href, attention }: { label: string; value: number; href?: string; attention?: boolean }) {
@@ -46,11 +51,29 @@ export function AdminOverview() {
         </div>
       </header>
       <PortalNav links={adminPortal.nav} label="Admin portal" />
-      <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6">
+      <div className="mx-auto w-full max-w-content space-y-10 px-4 py-10 sm:px-6">
+        <ActionGrid>
+          <ActionTile
+            tone="featured"
+            {...a.users}
+            hint={hintFrom(state, (o) => (o.unplaced_students > 0 ? h.unplaced(o.unplaced_students) : h.people(o.students, o.staff)))}
+          />
+          <ActionTile tone="accent" {...a.gallery} hint={hintFrom(state, (o) => h.pendingMedia(o.pending_media))} />
+          <ActionTile tone="accent" {...a.enquiries} hint={hintFrom(state, (o) => h.newEnquiries(o.new_enquiries))} />
+          <ActionTile {...a.announcements} hint={h.everyone} />
+          <ActionTile
+            {...a.terms}
+            hint={hintFrom(state, (o) => (o.current_term ? h.currentTerm(o.current_term.label, o.current_term.results_published) : h.noCurrentTerm))}
+          />
+          <ActionTile {...a.classes} hint={hintFrom(state, (o) => h.classes(o.classes))} />
+        </ActionGrid>
+
+        <section aria-labelledby="admin-stats">
+        <h2 id="admin-stats" className="text-2xl font-bold">{adminPortal.statsTitle}</h2>
         <AsyncView state={state} reload={state.reload}>
           {(o) => (
             <>
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <li><Stat label={copy.pendingMedia} value={o.pending_media} href="/portal/admin/gallery" attention={o.pending_media > 0} /></li>
                 <li><Stat label={copy.newEnquiries} value={o.new_enquiries} href="/portal/admin/enquiries" attention={o.new_enquiries > 0} /></li>
                 <li><Stat label={copy.unplaced} value={o.unplaced_students} href="/portal/admin/users?role=student" attention={o.unplaced_students > 0} /></li>
@@ -58,8 +81,8 @@ export function AdminOverview() {
                 <li><Stat label={copy.staff} value={o.staff} href="/portal/admin/users?role=staff" /></li>
                 <li><Stat label={copy.classes} value={o.classes} href="/portal/admin/classes" /></li>
               </ul>
-              <section aria-labelledby="term-heading" className="mt-8 rounded-2xl border border-surface-border p-6">
-                <h2 id="term-heading" className="text-xl font-bold">{copy.currentTerm}</h2>
+              <section aria-labelledby="term-heading" className="mt-6 rounded-2xl border border-surface-border p-6">
+                <h3 id="term-heading" className="text-xl font-bold">{copy.currentTerm}</h3>
                 {o.current_term ? (
                   <p className="mt-2 text-ink-muted">
                     <strong className="text-primary-900">{o.current_term.label}</strong> ·{" "}
@@ -76,7 +99,8 @@ export function AdminOverview() {
             </>
           )}
         </AsyncView>
-        <p className="mt-8 text-ink-muted">
+        </section>
+        <p className="text-ink-muted">
           {adminPortal.djangoAdmin.text}{" "}
           <a href={`${API_BASE_URL}/admin/`} target="_blank" rel="noopener noreferrer" className="font-bold text-primary-700 hover:underline">
             {adminPortal.djangoAdmin.link} <span aria-hidden="true">↗</span>

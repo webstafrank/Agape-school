@@ -35,7 +35,7 @@ export function SiteHeader() {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-primary-900 text-ink-inverse shadow-md">
+    <header className="sticky top-0 z-40 bg-primary-900 text-ink-inverse shadow-md print:hidden">
       <div className="mx-auto flex max-w-content items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link
           href="/"

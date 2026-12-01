@@ -5,7 +5,7 @@ export function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto bg-primary-950 text-primary-100">
+    <footer className="mt-auto bg-primary-950 text-primary-100 print:hidden">
       <div className="mx-auto grid max-w-content gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
         <div>
           <p className="font-display text-xl font-bold text-ink-inverse">{site.name}</p>

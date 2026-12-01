@@ -5,7 +5,7 @@ import { ApiError, type SchoolProfile } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
 import { ProfileView } from "./ProfileView";
 
-const api = vi.hoisted(() => ({ getSchoolProfile: vi.fn(), changePassword: vi.fn() }));
+const api = vi.hoisted(() => ({ getSchoolProfile: vi.fn(), changePassword: vi.fn(), updateMyContact: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), ...api }));
 
 const STUDENT: SchoolProfile = {
@@ -25,18 +25,26 @@ const STAFF: SchoolProfile = {
   details: { staff_number: "TSC-0001", phone: "" },
 };
 
+const ADMIN: SchoolProfile = {
+  id: 3, username: "ADMIN-1", name: "Office Example", role: "admin", email: "office@example.invalid",
+  date_joined: "2025-09-01T08:00:00Z", last_login: "2026-11-30T07:30:00Z", details: { phone: "0700 000 003" },
+};
+
 const row = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+/** Resolves once the profile has loaded (the identity header is its first section). */
+const ready = () => screen.findByRole("region", { name: "Profile summary" });
 
 beforeEach(() => {
   api.getSchoolProfile.mockReset();
   api.changePassword.mockReset();
+  api.updateMyContact.mockReset();
 });
 
 describe("ProfileView", () => {
   it("shows a pupil's own details, class and guardian, with no edit controls", async () => {
     api.getSchoolProfile.mockResolvedValue(STUDENT);
     render(<ProfileView />);
-    expect(await screen.findByText("Testa Example")).toBeInTheDocument();
+    expect(await ready()).toHaveTextContent("Testa Example");
     expect(row("Admission no.")).toHaveTextContent("TEST-A");
     expect(row("Date of birth")).toHaveTextContent("9 March 2016");
     expect(row("Class")).toHaveTextContent("Grade 5 Demo");
@@ -62,7 +70,7 @@ describe("ProfileView", () => {
   it("shows staff details and what they teach, grouped by class", async () => {
     api.getSchoolProfile.mockResolvedValue(STAFF);
     render(<ProfileView />);
-    expect(await screen.findByText("Tutor Example")).toBeInTheDocument();
+    expect(await ready()).toHaveTextContent("Tutor Example");
     expect(row("Staff ID")).toHaveTextContent("STAFF-T");
     expect(row("Staff number (TSC)")).toHaveTextContent("TSC-0001");
     expect(row("Phone")).toHaveTextContent("Not recorded");
@@ -83,7 +91,7 @@ describe("ProfileView", () => {
   it("has no accessibility violations", async () => {
     api.getSchoolProfile.mockResolvedValue(STAFF);
     const { container } = render(<ProfileView />);
-    await screen.findByText("Tutor Example");
+    await ready();
     await expectNoA11yViolations(container);
   });
 });
@@ -93,7 +101,7 @@ describe("ChangePasswordForm (inside ProfileView)", () => {
     api.getSchoolProfile.mockResolvedValue(STUDENT);
     const u = userEvent.setup();
     render(<ProfileView />);
-    await screen.findByText("Testa Example");
+    await ready();
     const fill = async (current: string, next: string, confirm = next) => {
       if (current) await u.type(screen.getByLabelText("Current password"), current);
       if (next) await u.type(screen.getByLabelText("New password"), next);
@@ -150,5 +158,174 @@ describe("ChangePasswordForm (inside ProfileView)", () => {
     const { fill } = await setup();
     await fill("old-pass-1", "Blue-Heron-Valley-42");
     expect(await screen.findByRole("status")).toHaveTextContent(/throttled/);
+  });
+});
+
+describe("Profile header", () => {
+  it("shows initials, name, role badge, ID and class for a pupil", async () => {
+    api.getSchoolProfile.mockResolvedValue({ ...STUDENT, date_joined: "2024-01-08T08:00:00Z" });
+    render(<ProfileView />);
+    const header = await ready();
+    expect(header).toHaveTextContent("TE");
+    expect(header).toHaveTextContent("Testa Example");
+    expect(within(header).getByText("Student")).toBeInTheDocument();
+    expect(header).toHaveTextContent("Admission no. TEST-A");
+    expect(header).toHaveTextContent("Grade 5 Demo · Grade 5");
+    expect(header).toHaveTextContent("Member since 8 January 2024");
+  });
+
+  it("says when a pupil has no class yet, and names a class teacher's class", async () => {
+    api.getSchoolProfile.mockResolvedValueOnce({ ...STUDENT, school_class: null });
+    const { unmount } = render(<ProfileView />);
+    expect(await ready()).toHaveTextContent("Not placed in a class yet");
+    unmount();
+    api.getSchoolProfile.mockResolvedValueOnce(STAFF);
+    render(<ProfileView />);
+    const header = await ready();
+    expect(within(header).getByText("Teacher")).toBeInTheDocument();
+    expect(header).toHaveTextContent("Class teacher, Grade 5 Demo");
+  });
+});
+
+describe("Contact details (staff and admins edit their own)", () => {
+  async function openEditor(profile: SchoolProfile = STAFF) {
+    api.getSchoolProfile.mockResolvedValue(profile);
+    const u = userEvent.setup();
+    render(<ProfileView />);
+    await ready();
+    await u.click(screen.getByRole("button", { name: "Edit contact details" }));
+    const form = screen.getByRole("form", { name: "Contact details" });
+    return { u, form, email: within(form).getByLabelText("Email"), phone: within(form).getByLabelText(/^Phone/) };
+  }
+
+  it("pupils get no way to edit their details", async () => {
+    api.getSchoolProfile.mockResolvedValue(STUDENT);
+    render(<ProfileView />);
+    await ready();
+    expect(screen.queryByRole("button", { name: "Edit contact details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Contact details" })).not.toBeInTheDocument();
+  });
+
+  it("opens with the current values, focused, as a POST form", async () => {
+    const { form, email, phone } = await openEditor();
+    expect(form).toHaveAttribute("method", "post");
+    expect(email).toHaveValue("tutor@example.invalid");
+    expect(phone).toHaveValue("");
+    expect(email).toHaveAttribute("autocomplete", "email");
+    expect(phone).toHaveAttribute("type", "tel");
+    await vi.waitFor(() => expect(email).toHaveFocus());
+  });
+
+  it("sends only what changed, tidied, and shows the saved values at once", async () => {
+    api.updateMyContact.mockResolvedValueOnce({ ...STAFF, details: { staff_number: "TSC-0001", phone: "0712 345 678" } });
+    const { u, phone } = await openEditor();
+    await u.type(phone, "  0712   345 678 ");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.updateMyContact).toHaveBeenCalledWith({ phone: "0712 345 678" });
+    expect(await screen.findByText("Contact details saved.")).toBeInTheDocument();
+    expect(row("Phone")).toHaveTextContent("0712 345 678");
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit contact details" })).toHaveFocus());
+    expect(api.getSchoolProfile).toHaveBeenCalledTimes(2); // the page's profile refreshes behind it
+  });
+
+  it("announces the result in one live region that stays on the page across edit and view", async () => {
+    api.updateMyContact.mockResolvedValueOnce({ ...STAFF, details: { staff_number: "TSC-0001", phone: "0712 345 678" } });
+    const { u, phone } = await openEditor();
+    const card = screen.getByRole("region", { name: "Contact details" });
+    const live = within(card).getByRole("status");
+    expect(live).toHaveTextContent(/^$/);
+    // jsdom ignores CSS, so guard the class: a hidden (display:none) empty region is not in the
+    // accessibility tree, and text arriving with it is often not announced.
+    expect(live.className).not.toMatch(/(^|\s)(empty:)?hidden(\s|$)/);
+    await u.type(phone, "0712 345 678");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(live).toHaveTextContent("Contact details saved."));
+    expect(within(card).getByRole("status")).toBe(live); // same element: screen readers hear the change
+  });
+
+  it("moves focus to the first field with an error", async () => {
+    const { u, email, phone } = await openEditor();
+    await u.type(phone, "call me");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(phone).toHaveFocus());
+    expect(email).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("moves focus to the field the server rejected", async () => {
+    api.updateMyContact.mockRejectedValueOnce(new ApiError(400, { phone: ["Enter a valid phone number."] }));
+    const { u, phone } = await openEditor();
+    await u.type(phone, "0712 345 678");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(phone).toHaveFocus());
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("does not call the server when nothing changed", async () => {
+    const { u } = await openEditor();
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.updateMyContact).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Nothing to save/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Email", "not-an-email", "valid email address"],
+    [/^Phone/, "call me maybe", "digits only"],
+  ])("checks %s before sending", async (label, value, message) => {
+    const { u, form } = await openEditor();
+    const input = within(form).getByLabelText(label);
+    await u.clear(input);
+    await u.type(input, value);
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.updateMyContact).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "))
+      .toContain(message);
+  });
+
+  it("puts the server's reasons on the right field and keeps what was typed", async () => {
+    api.updateMyContact.mockRejectedValueOnce(new ApiError(400, { email: ["Enter a valid email address."] }));
+    const { u, email } = await openEditor();
+    await u.clear(email);
+    await u.type(email, "me@example.c0m");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveValue("me@example.c0m");
+  });
+
+  it("explains other failures without leaving the form", async () => {
+    api.updateMyContact.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { u, phone } = await openEditor();
+    await u.type(phone, "0712 345 678");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    const card = screen.getByRole("region", { name: "Contact details" });
+    await vi.waitFor(() => expect(within(card).getByRole("status")).not.toHaveTextContent(/^$/));
+    expect(screen.getByRole("form", { name: "Contact details" })).toBeInTheDocument();
+    expect(phone).toHaveValue("0712 345 678");
+  });
+
+  it("Cancel discards edits and returns focus to the Edit button", async () => {
+    const { u, email } = await openEditor();
+    await u.clear(email);
+    await u.type(email, "other@example.invalid");
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.updateMyContact).not.toHaveBeenCalled();
+    expect(row("Email")).toHaveTextContent("tutor@example.invalid");
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit contact details" })).toHaveFocus());
+  });
+
+  it("admins see their account and can edit their contact details too", async () => {
+    const { form } = await openEditor(ADMIN);
+    expect(within(form).getByLabelText(/^Phone/)).toHaveValue("0700 000 003");
+    expect(screen.getByRole("heading", { name: "Personal details" })).toBeInTheDocument();
+    expect(row("Username")).toHaveTextContent("ADMIN-1");
+    // JWT sign-in never records last_login, so the page must not claim "Not recorded" for it.
+    expect(screen.queryByText("Last signed in")).not.toBeInTheDocument();
+    expect(within(await ready()).getByText("Administrator")).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations while editing", async () => {
+    const { form } = await openEditor();
+    await expectNoA11yViolations(form.closest("div.grid") as HTMLElement);
   });
 });

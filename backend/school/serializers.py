@@ -16,6 +16,7 @@ from .models import (
     Term,
     TimetableEntry,
     is_assigned,
+    phone_validator,
     staff_class_ids,
 )
 from .permissions import ADMIN, STAFF, PublishedResultsLockedForStaff, role_of
@@ -252,8 +253,9 @@ class TeachingAssignmentSerializer(serializers.ModelSerializer):
 def profile_payload(user) -> dict:
     """GET /api/school/me/ — the signed-in user's own school details (never anyone else's).
 
-    `details` holds the office fields an admin keeps up to date; they are
-    read-only here and editable only through /api/admin/users/.
+    `details` holds the office fields an admin keeps up to date through
+    /api/admin/users/. Staff and admins may change their own phone (and
+    email) via PATCH (ContactUpdateSerializer); students' details are read-only.
     """
     data = {
         "id": user.id, "username": user.username, "name": display_name(user), "role": user.role,
@@ -285,7 +287,56 @@ def profile_payload(user) -> dict:
             "staff_number": staff.staff_number if staff else "",
             "phone": staff.phone if staff else "",
         }
+    elif user.role == ADMIN:
+        staff = StaffProfile.objects.filter(user=user).first()
+        data["details"] = {"phone": staff.phone if staff else ""}
     return data
+
+
+class ContactUpdateSerializer(serializers.Serializer):
+    """PATCH /api/school/me/ — staff and admins update their own email and phone.
+
+    Only these two fields are accepted. Anything else (role, username, staff
+    number, class...) is rejected with 400 rather than ignored, so a crafted
+    request can never look like it worked. Students cannot use this at all:
+    their guardian details are about a child and stay office-managed.
+    """
+
+    EDITABLE = ("email", "phone")
+
+    email = serializers.EmailField(required=False, allow_blank=True, max_length=254)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=20,
+                                  validators=[phone_validator])
+
+    def validate(self, attrs):
+        unknown = sorted(set(self.initial_data) - set(self.EDITABLE))
+        if unknown:
+            raise serializers.ValidationError(
+                {name: "This can only be changed by the school office." for name in unknown})
+        if not attrs:
+            raise serializers.ValidationError("Send email and/or phone.")
+        return attrs
+
+    def to_internal_value(self, data):
+        attrs = super().to_internal_value(data)
+        if "email" in attrs:
+            attrs["email"] = attrs["email"].strip()
+            if attrs["email"]:
+                local, _, domain = attrs["email"].rpartition("@")
+                attrs["email"] = f"{local}@{domain.lower()}"
+        if "phone" in attrs:
+            attrs["phone"] = " ".join(attrs["phone"].split())
+        return attrs
+
+    @transaction.atomic
+    def save(self, user):
+        data = self.validated_data
+        if "email" in data and data["email"] != user.email:
+            user.email = data["email"]
+            user.save(update_fields=["email"])
+        if "phone" in data:
+            StaffProfile.objects.update_or_create(user=user, defaults={"phone": data["phone"]})
+        return user
 
 
 class GridCellSerializer(serializers.Serializer):
