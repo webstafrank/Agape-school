@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GalleryItem } from "@/lib/api";
 import Home, { revalidate } from "./page";
 
@@ -10,15 +10,20 @@ vi.mock("framer-motion", async (importOriginal) => {
   return { ...actual, useReducedMotion: () => motion.reduce };
 });
 
-const api = vi.hoisted(() => ({ getGallery: vi.fn() }));
+const api = vi.hoisted(() => ({ getGallery: vi.fn(), getHeroVideos: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   ...api,
 }));
 
+beforeEach(() => {
+  api.getHeroVideos.mockResolvedValue([]);
+});
+
 afterEach(() => {
   motion.reduce = false;
   api.getGallery.mockReset();
+  api.getHeroVideos.mockReset();
 });
 
 function photo(overrides: Partial<GalleryItem>): GalleryItem {
@@ -141,6 +146,24 @@ describe("Home page", () => {
       expect(sectionWrapper).toHaveStyle({ opacity: "1" });
     });
     expect(hero.style.transform).toMatch(/^(none|)$/);
+  });
+
+  it("passes approved hero videos to the hero without naming them in the server HTML", async () => {
+    api.getHeroVideos.mockResolvedValueOnce([
+      { id: 9, url: "https://cdn.example/assembly.mp4", poster_url: "https://cdn.example/assembly.jpg", alt_text: "Assembly" },
+    ]);
+    const html = renderToString(await Home());
+    expect(api.getHeroVideos).toHaveBeenCalled();
+    expect(html).not.toContain("assembly.mp4");
+    expect(html).not.toContain("assembly.jpg");
+    expect(html).not.toContain("<video");
+  });
+
+  it("keeps the hero when the hero video API is down", async () => {
+    api.getHeroVideos.mockRejectedValueOnce(new Error("network down"));
+    render(await Home());
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your future is here");
+    expect(document.querySelector("video")).toBeNull();
   });
 
   it("renders identical server markup regardless of motion preference (no hydration mismatch)", async () => {
