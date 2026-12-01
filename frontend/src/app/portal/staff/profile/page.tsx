@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import { PortalFrame } from "@/components/PortalFrame";
-import { PortalShell } from "@/components/PortalShell";
+import { PortalPage } from "@/components/PortalPage";
 import { ProfileView } from "@/components/ProfileView";
-import { profilePage, staffPortal } from "@/content/portal";
+import { profilePage } from "@/content/portal";
 
 export const metadata: Metadata = { title: profilePage.title };
 
 export default function StaffProfilePage() {
   return (
-    <PortalShell role="staff">
-      <PortalFrame eyebrow="Staff portal" nav={staffPortal.nav} title={profilePage.title} lead={profilePage.staffLead}>
-        <ProfileView />
-      </PortalFrame>
-    </PortalShell>
+    <PortalPage title={profilePage.title} lead={profilePage.staffLead}>
+      <ProfileView />
+    </PortalPage>
   );
 }

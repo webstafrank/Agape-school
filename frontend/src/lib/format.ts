@@ -70,6 +70,14 @@ export function formatScore(score: string): string {
   return String(Number(score));
 }
 
+/** "Testa Example" → "TE", "Madonna" → "M": up to two letters for an avatar badge. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const picked = words.length === 1 ? [words[0]] : [words[0], words[words.length - 1]];
+  return picked.map((w) => w[0].toUpperCase()).join("");
+}
+
 /** Day of the week in the school's time zone: 1 = Monday … 7 = Sunday. */
 export function schoolWeekday(now: Date = new Date()): number {
   const name = new Intl.DateTimeFormat("en-US", { timeZone: site.timeZone, weekday: "short" }).format(now);

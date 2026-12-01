@@ -6,6 +6,7 @@ import { portalShell as copy } from "@/content/portal";
 import { ApiError, getMe, isLoggedIn, logout, type Role, type User } from "@/lib/api";
 import { confirmLeave } from "@/lib/leaveGuard";
 import { portalPath } from "@/lib/portal";
+import { PortalLayout } from "./PortalLayout";
 
 const PortalUserContext = createContext<User | null>(null);
 
@@ -27,7 +28,10 @@ type State = { kind: "checking" } | { kind: "ready"; user: User } | { kind: "una
  */
 export function PortalShell({ role, children }: { role: Role; children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname() ?? portalPath(role);
+  const currentPath = usePathname() ?? portalPath(role);
+  // The page the user arrived on. Captured once: the shell lives in the portal
+  // layout, so it must not re-check sign-in (and flash) on every navigation.
+  const [pathname] = useState(currentPath);
   const [state, setState] = useState<State>({ kind: "checking" });
 
   const check = useCallback(async () => {
@@ -97,6 +101,16 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
     if (!confirmLeave()) return;
     logout();
     router.replace("/login");
+  }
+
+  if (user.role !== "admin") {
+    return (
+      <PortalUserContext.Provider value={user}>
+        <PortalLayout user={user} onLogout={onLogout}>
+          {children}
+        </PortalLayout>
+      </PortalUserContext.Provider>
+    );
   }
 
   return (

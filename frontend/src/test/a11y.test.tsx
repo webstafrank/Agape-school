@@ -12,8 +12,10 @@ import HomePage from "@/app/page";
 import { AdminUsers } from "@/components/AdminUsers";
 import { LoginForm } from "@/components/LoginForm";
 import { MarkSheet } from "@/components/MarkSheet";
+import { PortalLayout } from "@/components/PortalLayout";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { StaffDashboard } from "@/components/StaffDashboard";
 import { StudentDashboard } from "@/components/StudentDashboard";
 import { StudentResults } from "@/components/StudentResults";
 import { expectNoA11yViolations } from "./axe";
@@ -41,6 +43,9 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   getTimetable: async () => [],
   getAnnouncements: async () => [],
   getFees: async () => [],
+  getClasses: async () => [{ id: 3, name: "Grade 5 Demo", grade: "grade-5", grade_label: "Grade 5", section: "primary",
+    year: 2026, students: [{ id: 11, username: "TEST-A", name: "Testa Example" }],
+    my_subjects: [{ id: 1, name: "Mathematics", code: "maths" }] }],
   getGallery: async () => [{ id: 1, kind: "photo", title: "Our school gate", caption: "Welcome to Agape",
     alt_text: "The school front gate", url: "https://lh3.googleusercontent.com/pw/demo=w2400", poster_url: "",
     width: 960, height: 801, youtube_id: null }],
@@ -94,6 +99,30 @@ describe("accessibility (axe, WCAG 2.2 AA)", () => {
       </>,
     );
     expect(await screen.findAllByText("Mathematics")).not.toHaveLength(0);
+    await expectNoA11yViolations(container);
+  });
+
+  it("student home inside the portal sidebar layout", async () => {
+    const user = { id: 1, username: "TEST-A", first_name: "Testa", last_name: "Example", email: "", role: "student" as const };
+    const { container } = render(
+      <PortalLayout user={user} onLogout={() => {}}>
+        <StudentDashboard />
+      </PortalLayout>,
+    );
+    expect(await screen.findByText("Term 2 2026 average: 64")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    await expectNoA11yViolations(container);
+  });
+
+  it("staff home inside the portal sidebar layout", async () => {
+    const user = { id: 7, username: "STAFF-T", first_name: "Tutor", last_name: "Example", email: "", role: "staff" as const };
+    const { container } = render(
+      <PortalLayout user={user} onLogout={() => {}}>
+        <StaffDashboard />
+      </PortalLayout>,
+    );
+    expect(await screen.findByRole("link", { name: "Enter results for Mathematics, Grade 5 Demo" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     await expectNoA11yViolations(container);
   });
 

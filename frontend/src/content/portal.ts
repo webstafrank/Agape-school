@@ -2,6 +2,7 @@
  * Portal copy: sign-in page and dashboard placeholders.
  * Edit freely — no code changes needed.
  */
+import type { PortalIconName } from "@/components/PortalIcon";
 import type { Role } from "@/lib/api";
 
 export const login = {
@@ -47,17 +48,92 @@ export const portalShell = {
   leaveUnsaved: "Some changes on this page aren't saved yet. Leave anyway?",
 };
 
+type SidebarLink = { href: string; label: string; icon: PortalIconName };
+type SidebarGroup = { heading: string; links: SidebarLink[] };
+
+/** Sidebar (desktop) / Menu (mobile) around every student and staff page. */
+export const portalLayout = {
+  menu: "Menu",
+  closeMenu: "Close menu",
+  areaLabel: "Your portal",
+  navLabel: { student: "Student portal menu", staff: "Staff portal menu" } as Record<"student" | "staff", string>,
+  roleLine: { student: "Student", staff: "Teacher" } as Record<"student" | "staff", string>,
+  idLabel: { student: "Admission no.", staff: "Staff ID" } as Record<"student" | "staff", string>,
+  noClassShort: "Not placed in a class yet",
+  classTeacherOf: (name: string) => `Class teacher, ${name}`,
+  groups: {
+    student: [
+      { heading: "Start here", links: [{ href: "/portal/student", label: "Home", icon: "home" }] },
+      {
+        heading: "My learning",
+        links: [
+          { href: "/portal/student/results", label: "My results", icon: "results" },
+          { href: "/portal/student/timetable", label: "Timetable", icon: "calendar" },
+        ],
+      },
+      {
+        heading: "News & fees",
+        links: [
+          { href: "/portal/student/announcements", label: "Announcements", icon: "megaphone" },
+          { href: "/portal/student/fees", label: "Fees", icon: "wallet" },
+        ],
+      },
+      { heading: "Me", links: [{ href: "/portal/student/profile", label: "My profile", icon: "user" }] },
+    ],
+    staff: [
+      { heading: "Start here", links: [{ href: "/portal/staff", label: "Home", icon: "home" }] },
+      {
+        heading: "Teaching",
+        links: [
+          { href: "/portal/staff/results", label: "Enter results", icon: "pencil" },
+          { href: "/portal/staff/announcements", label: "Announcements", icon: "megaphone" },
+        ],
+      },
+      { heading: "Me", links: [{ href: "/portal/staff/profile", label: "My profile", icon: "user" }] },
+    ],
+  } as Record<"student" | "staff", SidebarGroup[]>,
+};
+
+/** Shared by the student and staff home pages. */
+export const portalHome = {
+  welcome: (name: string) => `Welcome, ${name}`,
+  myProfile: "My profile",
+  actionsTitle: "What you can do",
+  todayTitle: "Today at a glance",
+  hintLoading: "Checking…",
+  hintError: "Couldn't load",
+  summary: {
+    label: "Your details",
+    section: "Section",
+    classTeacher: "Class teacher",
+    classTeacherOf: "Class teacher of",
+    teaches: "Teaches",
+  },
+};
+
 /** Student portal pages. */
 export const studentPortal = {
-  nav: [
-    { href: "/portal/student", label: "Overview" },
-    { href: "/portal/student/results", label: "Results" },
-    { href: "/portal/student/timetable", label: "Timetable" },
-    { href: "/portal/student/announcements", label: "Announcements" },
-    { href: "/portal/student/fees", label: "Fees" },
-    { href: "/portal/student/profile", label: "My profile" },
-  ],
   noClass: "You haven't been placed in a class yet. Please ask the school office.",
+  actions: {
+    results: { label: "My results", description: "Your scores and levels for every term." },
+    timetable: { label: "Timetable", description: "Which lessons you have, and when." },
+    announcements: { label: "Announcements", description: "News from your teachers and the school." },
+    fees: { label: "Fees", description: "What has been paid and what is still due." },
+    profile: { label: "My profile", description: "Your class details and your password." },
+  },
+  hints: {
+    average: (term: string, avg: number) => `${term} average: ${avg}`,
+    noResults: "No results released yet",
+    lessonsToday: (n: number) => (n === 0 ? "No lessons today" : `${n} lesson${n === 1 ? "" : "s"} today`),
+    weekend: "It's the weekend",
+    noTimetable: "Timetable not added yet",
+    newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
+    balance: (amount: string) => `Balance ${amount}`,
+    paidUp: "Fully paid",
+    noFees: "No fee records yet",
+    inClass: (name: string) => `In ${name}`,
+    changePassword: "Change your password here",
+  },
   loading: "Loading…",
   error: "We couldn't load this right now.",
   retry: "Try again",
@@ -108,12 +184,21 @@ export const studentPortal = {
 
 /** Staff portal pages. */
 export const staffPortal = {
-  nav: [
-    { href: "/portal/staff", label: "Overview" },
-    { href: "/portal/staff/results", label: "Enter results" },
-    { href: "/portal/staff/announcements", label: "Announcements" },
-    { href: "/portal/staff/profile", label: "My profile" },
-  ],
+  actions: {
+    results: { label: "Enter results", description: "Pick a class and subject to record scores." },
+    announcements: { label: "Post an announcement", description: "Send news to the classes you teach." },
+    profile: { label: "My profile & password", description: "Your staff details, classes, and password." },
+  },
+  hints: {
+    teaching: (subjects: number, classes: number) =>
+      `${subjects} subject${subjects === 1 ? "" : "s"} in ${classes} class${classes === 1 ? "" : "es"}`,
+    noTeaching: "No classes assigned yet",
+    posted: (n: number) => (n === 0 ? "You haven't posted yet" : `${n} posted by you`),
+    classTeacherOf: (name: string) => `Class teacher of ${name}`,
+    staffId: (id: string) => `Staff ID ${id}`,
+  },
+  shortcutsHint: "Jump straight to a class and subject:",
+  enterResultsFor: (subject: string, className: string) => `Enter results for ${subject}, ${className}`,
   classes: {
     cardTitle: "My classes",
     students: (n: number) => `${n} student${n === 1 ? "" : "s"}`,
