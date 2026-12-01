@@ -278,6 +278,8 @@ export type StudentDetails = {
 
 export type StaffDetails = { staff_number: string; phone: string };
 
+export type AdminDetails = { phone: string };
+
 export type SchoolProfile = {
   id: number;
   username: string;
@@ -294,8 +296,8 @@ export type SchoolProfile = {
   assignments?: TeachingAssignment[];
   /** Staff only: classes they are class teacher of. */
   class_teacher_of?: { id: number; name: string }[];
-  /** Office details, read-only to the user (admins edit them). */
-  details?: StudentDetails | StaffDetails;
+  /** Office details. Students: read-only. Staff and admins may change their own phone (updateMyContact). */
+  details?: StudentDetails | StaffDetails | AdminDetails;
 };
 
 export type TeachingAssignment = {
@@ -383,6 +385,14 @@ export type FeeRecord = {
 
 export function getSchoolProfile() {
   return apiFetch<SchoolProfile>("/api/school/me/");
+}
+
+/**
+ * Staff and admins: change your own email and/or phone. Returns the updated profile.
+ * Students get 403. On 400, field errors are under email / phone.
+ */
+export function updateMyContact(data: { email?: string; phone?: string }) {
+  return apiFetch<SchoolProfile>("/api/school/me/", { method: "PATCH", body: data });
 }
 
 export function getTerms() {

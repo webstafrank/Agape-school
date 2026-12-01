@@ -6,6 +6,7 @@ import { formatKes, formatScore, schoolWeekday } from "@/lib/format";
 import { hintFrom, lessonsOn, newThisWeek } from "@/lib/portalHints";
 import { groupByTerm } from "@/lib/results";
 import { useApi } from "@/lib/useApi";
+import { ActionGrid } from "./ActionGrid";
 import { ActionTile } from "./ActionTile";
 import { AnnouncementPreview } from "./AnnouncementPreview";
 import { AsyncView } from "./AsyncView";
@@ -36,60 +37,47 @@ export function StudentDashboard() {
     <div className="space-y-10">
       <PortalWelcome />
 
-      <section aria-labelledby="home-actions">
-        <h2 id="home-actions" className="text-2xl font-bold">{home.actionsTitle}</h2>
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <ActionTile
-            href="/portal/student/results"
-            icon="results"
-            tone="featured"
-            className="lg:col-span-2"
-            {...a.results}
-            hint={hintFrom(results, (data) => {
-              const latest = groupByTerm(data)[0];
-              return latest ? h.average(latest.label, latest.average) : h.noResults;
-            })}
-          />
-          <ActionTile
-            href="/portal/student/timetable"
-            icon="calendar"
-            tone="accent"
-            {...a.timetable}
-            hint={hintFrom(timetable, (entries) => {
-              if (entries.length === 0) return h.noTimetable;
-              if (today > 5) return h.weekend;
-              return h.lessonsToday(lessonsOn(entries, today).length);
-            })}
-          />
-          <ActionTile
-            href="/portal/student/announcements"
-            icon="megaphone"
-            {...a.announcements}
-            hint={hintFrom(announcements, (items) => h.newThisWeek(newThisWeek(items)))}
-          />
-          <ActionTile
-            href="/portal/student/fees"
-            icon="wallet"
-            tone="accent"
-            {...a.fees}
-            hint={hintFrom(fees, (records) => {
-              const latest = records[0];
-              if (!latest) return h.noFees;
-              return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatKes(latest.balance));
-            })}
-          />
-          <ActionTile
-            href="/portal/student/profile"
-            icon="user"
-            {...a.profile}
-            hint={
-              profile.status === "ready" && profile.data.school_class
-                ? h.inClass(profile.data.school_class.name)
-                : h.changePassword
-            }
-          />
-        </ul>
-      </section>
+      <ActionGrid>
+        <ActionTile
+          tone="featured"
+          className="lg:col-span-2"
+          {...a.results}
+          hint={hintFrom(results, (data) => {
+            const latest = groupByTerm(data)[0];
+            return latest ? h.average(latest.label, latest.average) : h.noResults;
+          })}
+        />
+        <ActionTile
+          tone="accent"
+          {...a.timetable}
+          hint={hintFrom(timetable, (entries) => {
+            if (entries.length === 0) return h.noTimetable;
+            if (today > 5) return h.weekend;
+            return h.lessonsToday(lessonsOn(entries, today).length);
+          })}
+        />
+        <ActionTile
+          {...a.announcements}
+          hint={hintFrom(announcements, (items) => h.newThisWeek(newThisWeek(items)))}
+        />
+        <ActionTile
+          tone="accent"
+          {...a.fees}
+          hint={hintFrom(fees, (records) => {
+            const latest = records[0];
+            if (!latest) return h.noFees;
+            return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatKes(latest.balance));
+          })}
+        />
+        <ActionTile
+          {...a.profile}
+          hint={
+            profile.status === "ready" && profile.data.school_class
+              ? h.inClass(profile.data.school_class.name)
+              : h.changePassword
+          }
+        />
+      </ActionGrid>
 
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>

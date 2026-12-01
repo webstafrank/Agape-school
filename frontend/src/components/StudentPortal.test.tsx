@@ -118,6 +118,9 @@ describe("Student dashboard", () => {
     const news = screen.getByRole("region", { name: "Latest announcements" });
     expect(await within(news).findByText("Half-term")).toBeInTheDocument();
     expect(within(news).queryByText("Fourth one")).not.toBeInTheDocument();
+    expect(within(news).getByRole("link", { name: /All announcements|announcements/i })).toHaveAttribute(
+      "href", "/portal/student/announcements",
+    );
 
     const fees = screen.getByRole("region", { name: "Fee balance" });
     expect(await within(fees).findByText("Ksh 17,500")).toBeInTheDocument();
@@ -227,6 +230,21 @@ describe("Student results page", () => {
     api.getResults.mockResolvedValue([]);
     render(<StudentResults />);
     expect(await screen.findByText(/once the school publishes them/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Print/ })).not.toBeInTheDocument();
+  });
+
+  it("prints the selected term with the pupil's name and ID on it", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(<StudentResults />);
+    await screen.findByRole("table");
+    // Only shown on paper: says whose results they are, since the portal chrome is hidden in print.
+    expect(screen.getByText("Results for Testa Example (TEST-A)")).toHaveClass("hidden", "print:block");
+    vi.useRealTimers();
+    const button = screen.getByRole("button", { name: "Print or save as PDF" });
+    expect(button).toHaveClass("print:hidden");
+    await userEvent.setup().click(button);
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
   });
 });
 

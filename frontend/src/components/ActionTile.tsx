@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { PortalIcon, type PortalIconName } from "./PortalIcon";
 
 type Tone = "featured" | "primary" | "accent";
@@ -53,6 +55,10 @@ export function ActionTile({
   children?: ReactNode;
 }) {
   const t = TONES[tone];
+  const id = useId();
+  // Keep the arrow glued to the last word so it never wraps onto a line of its own.
+  const cut = label.lastIndexOf(" ");
+  const [head, tail] = cut < 0 ? ["", label] : [label.slice(0, cut + 1), label.slice(cut + 1)];
   return (
     <li
       className={`group relative flex gap-4 rounded-3xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-accent-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex-col sm:p-6 ${t.card} ${className}`}
@@ -62,17 +68,24 @@ export function ActionTile({
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
         <h3 className={`text-lg font-bold sm:text-xl ${t.title}`}>
-          <Link href={href} className="after:absolute after:inset-0 after:rounded-3xl">
-            {label}
-            <PortalIcon
-              name="arrow"
-              className="ml-1.5 inline h-5 w-5 align-[-0.2em] transition-transform group-hover:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-            />
+          <Link
+            href={href}
+            aria-describedby={`${id}-desc ${id}-hint`}
+            className="after:absolute after:inset-0 after:rounded-3xl"
+          >
+            {head}
+            <span className="whitespace-nowrap">
+              {tail}
+              <PortalIcon
+                name="arrow"
+                className="ml-1.5 inline h-5 w-5 align-[-0.2em] transition-transform group-hover:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+              />
+            </span>
           </Link>
         </h3>
-        <p className={`mt-1 ${t.text}`}>{description}</p>
+        <p id={`${id}-desc`} className={`mt-1 ${t.text}`}>{description}</p>
         <p className="mt-3">
-          <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${t.chip}`}>{hint}</span>
+          <span id={`${id}-hint`} className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${t.chip}`}>{hint}</span>
         </p>
         {children && <div className="mt-4">{children}</div>}
       </div>

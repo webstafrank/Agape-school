@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { portalShell as copy } from "@/content/portal";
 import { ApiError, getMe, isLoggedIn, logout, type Role, type User } from "@/lib/api";
 import { confirmLeave } from "@/lib/leaveGuard";
@@ -29,14 +30,19 @@ type State = { kind: "checking" } | { kind: "ready"; user: User } | { kind: "una
 export function PortalShell({ role, children }: { role: Role; children: ReactNode }) {
   const router = useRouter();
   const currentPath = usePathname() ?? portalPath(role);
-  // The page the user arrived on. Captured once: the shell lives in the portal
-  // layout, so it must not re-check sign-in (and flash) on every navigation.
-  const [pathname] = useState(currentPath);
+  // The shell lives in the portal layout, so it must not re-check sign-in (and
+  // flash) on every navigation: `check` does not depend on the path. It reads the
+  // latest path from a ref instead, so a later "Try again" or an expired session
+  // sends `next=` to the page the user is on now, not the first page they opened.
+  const pathRef = useRef(currentPath);
+  useEffect(() => {
+    pathRef.current = currentPath;
+  }, [currentPath]);
   const [state, setState] = useState<State>({ kind: "checking" });
 
   const check = useCallback(async () => {
     if (!isLoggedIn()) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      router.replace(`/login?next=${encodeURIComponent(pathRef.current)}`);
       return;
     }
     setState({ kind: "checking" });
@@ -50,12 +56,12 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         logout();
-        router.replace(`/login?next=${encodeURIComponent(pathname)}&reason=expired`);
+        router.replace(`/login?next=${encodeURIComponent(pathRef.current)}&reason=expired`);
       } else {
         setState({ kind: "unavailable" });
       }
     }
-  }, [role, router, pathname]);
+  }, [role, router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- auth check must run in the browser (tokens live in localStorage)
@@ -120,13 +126,22 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
           <p className="text-sm text-ink-muted">
             {copy.signedInAs} <strong className="text-primary-900">{displayName}</strong>
           </p>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="rounded-full border border-primary-300 px-4 py-1.5 text-sm font-bold text-primary-800 hover:bg-primary-50"
-          >
-            {copy.logout}
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Also in the tabs, but the last tab is off-screen on a phone. */}
+            <Link
+              href={`${portalPath(user.role)}/profile`}
+              className="rounded-full px-4 py-1.5 text-sm font-bold text-primary-800 hover:bg-primary-50 hover:underline"
+            >
+              {copy.myProfile}
+            </Link>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="rounded-full border border-primary-300 px-4 py-1.5 text-sm font-bold text-primary-800 hover:bg-primary-50"
+            >
+              {copy.logout}
+            </button>
+          </div>
         </div>
       </div>
       {children}

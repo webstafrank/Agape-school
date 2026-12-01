@@ -50,7 +50,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
   return (
     <div className="flex w-full flex-1 flex-col lg:flex-row">
       {/* Small screens: who is signed in, and the button that opens the menu. */}
-      <div className="flex items-center justify-between gap-3 border-b border-surface-border bg-surface-muted px-4 py-3 sm:px-6 lg:hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-surface-border bg-surface-muted px-4 py-3 sm:px-6 lg:hidden print:hidden">
         <p className="flex min-w-0 items-center gap-3">
           <InitialsBadge name={name} size="sm" />
           <span className="truncate font-bold text-primary-900">{user.first_name || user.username}</span>
@@ -71,7 +71,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
       {/* The sidebar on large screens; the opened menu on small ones. */}
       <div
         id={panelId}
-        className={`${open ? "block" : "hidden"} border-b border-surface-border bg-surface-muted lg:block lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r`}
+        className={`${open ? "block" : "hidden"} border-b border-surface-border bg-surface-muted lg:block lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r print:hidden`}
       >
         <div className="px-4 py-5 sm:px-6 lg:sticky lg:top-12 lg:px-5 lg:py-8">
           <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 shadow-sm">

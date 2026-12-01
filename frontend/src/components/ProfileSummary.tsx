@@ -37,12 +37,15 @@ function StudentLines({ p }: { p: SchoolProfile }) {
 
 function StaffLines({ p }: { p: SchoolProfile }) {
   const leads = (p.class_teacher_of ?? []).map((c) => c.name);
-  const taught = [...new Set((p.assignments ?? []).map((a) => a.class_name))];
-  if (leads.length === 0 && taught.length === 0) return <p className="text-ink-muted">{profilePage.teaching.none}</p>;
+  const byClass = new Map<string, string[]>();
+  for (const a of p.assignments ?? []) byClass.set(a.class_name, [...(byClass.get(a.class_name) ?? []), a.subject_name]);
+  if (leads.length === 0 && byClass.size === 0) return <p className="text-ink-muted">{profilePage.teaching.none}</p>;
   return (
     <dl className="space-y-1 text-sm">
       {leads.length > 0 && <Row label={home.summary.classTeacherOf} value={leads.join(", ")} />}
-      {taught.length > 0 && <Row label={home.summary.teaches} value={taught.join(", ")} />}
+      {[...byClass].map(([cls, subjects]) => (
+        <Row key={cls} label={cls} value={subjects.join(", ")} />
+      ))}
     </dl>
   );
 }
@@ -63,7 +66,8 @@ export function ProfileSummary() {
       <h2 id={id} className="sr-only">
         {home.summary.label}
       </h2>
-      <div className="flex items-center gap-4">
+      {/* On large screens the sidebar card already shows who you are. */}
+      <div className="flex items-center gap-4 lg:hidden">
         <InitialsBadge name={name} size="lg" />
         <div className="min-w-0">
           <p className="break-words font-display text-lg font-bold text-primary-900">{name}</p>
@@ -72,7 +76,7 @@ export function ProfileSummary() {
           </p>
         </div>
       </div>
-      <div className="mt-4 border-t border-surface-border pt-4">
+      <div className="mt-4 border-t border-surface-border pt-4 lg:mt-0 lg:border-t-0 lg:pt-0">
         <AsyncView state={profile} reload={profile.reload}>
           {(p) => (role === "staff" ? <StaffLines p={p} /> : <StudentLines p={p} />)}
         </AsyncView>

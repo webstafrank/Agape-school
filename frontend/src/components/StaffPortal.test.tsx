@@ -314,6 +314,7 @@ describe("Staff home: profile summary and actions", () => {
       { id: 3, school_class: 4, class_name: "Grade 6 Demo", subject: 1, subject_name: "Mathematics" },
     ],
     class_teacher_of: [{ id: 3, name: "Grade 5 Demo" }],
+    details: { staff_number: "TSC-0001", phone: "0700 000 001" },
   };
   const SIXTH: StaffClass = { ...CLASS, id: 4, name: "Grade 6 Demo", grade: "grade-6", grade_label: "Grade 6", students: [],
     my_subjects: [{ id: 1, name: "Mathematics", code: "maths" }] };
@@ -341,7 +342,9 @@ describe("Staff home: profile summary and actions", () => {
     expect(within(summary).getByText("STAFF-T")).toBeInTheDocument();
     const leads = (await within(summary).findByText("Class teacher of:")).parentElement!;
     expect(leads).toHaveTextContent("Grade 5 Demo");
-    expect(within(summary).getByText("Teaches:").parentElement).toHaveTextContent("Grade 5 Demo, Grade 6 Demo");
+    // Each class taught, with the teacher's subjects in it.
+    expect(within(summary).getByText("Grade 5 Demo:", { selector: "dt" }).parentElement).toHaveTextContent("Mathematics, English");
+    expect(within(summary).getByText("Grade 6 Demo:", { selector: "dt" }).parentElement).toHaveTextContent("Mathematics");
     expect(within(summary).getByRole("link", { name: /My profile/ })).toHaveAttribute("href", "/portal/staff/profile");
   });
 
@@ -385,5 +388,18 @@ describe("Staff home: profile summary and actions", () => {
     render(<StaffDashboard />);
     expect(await screen.findByText("No classes assigned yet")).toBeInTheDocument();
     expect(screen.getAllByText(/haven't been assigned any classes/)).toHaveLength(2); // summary card + class shortcuts
+  });
+
+  it("nudges a teacher with no phone number on file to add one from their profile", async () => {
+    api.getSchoolProfile.mockResolvedValue({ ...PROFILE, details: { staff_number: "TSC-0001", phone: "" } });
+    render(<StaffDashboard />);
+    const profile = screen.getByRole("link", { name: "My profile & password" }).closest("li")!;
+    expect(await within(profile).findByText("Add your phone number")).toBeInTheDocument();
+  });
+
+  it("links the latest announcements card to the full list", async () => {
+    render(<StaffDashboard />);
+    const card = screen.getByRole("region", { name: "Latest announcements" });
+    expect(within(card).getByRole("link", { name: /announcements/i })).toHaveAttribute("href", "/portal/staff/announcements");
   });
 });

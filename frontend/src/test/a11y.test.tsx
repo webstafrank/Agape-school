@@ -9,10 +9,12 @@ import AdmissionsPage from "@/app/admissions/page";
 import ContactPage from "@/app/contact/page";
 import NotFound from "@/app/not-found";
 import HomePage from "@/app/page";
+import { AdminOverview } from "@/components/AdminOverview";
 import { AdminUsers } from "@/components/AdminUsers";
 import { LoginForm } from "@/components/LoginForm";
 import { MarkSheet } from "@/components/MarkSheet";
 import { PortalLayout } from "@/components/PortalLayout";
+import { ProfileView } from "@/components/ProfileView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StaffDashboard } from "@/components/StaffDashboard";
@@ -53,6 +55,8 @@ vi.mock("@/lib/api", async (importOriginal) => ({
     users: async () => [{ id: 20, username: "TEST-A", first_name: "Testa", last_name: "Example", email: "", role: "student",
       is_active: true, school_class: 3, class_name: "Grade 5 Demo", last_login: null, date_joined: "2026-01-01T00:00:00Z" }],
     classes: async () => [],
+    overview: async () => ({ students: 120, staff: 14, classes: 9, pending_media: 3, new_enquiries: 1, unplaced_students: 0,
+      current_term: null }),
   },
 }));
 
@@ -132,6 +136,18 @@ describe("accessibility (axe, WCAG 2.2 AA)", () => {
     const term = { id: 2, year: 2026, name: "term-2", label: "Term 2 2026", start_date: "2026-04-28", end_date: "2026-08-01",
       is_current: true, results_published: false };
     const { container } = render(<MarkSheet cls={cls} subject={1} term={term} initialResults={[result]} />);
+    await expectNoA11yViolations(container);
+  });
+
+  it("admin overview with quick actions", async () => {
+    const { container } = render(<AdminOverview />);
+    await screen.findByText("3 waiting for approval");
+    await expectNoA11yViolations(container);
+  });
+
+  it("my profile page (pupil)", async () => {
+    const { container } = render(<ProfileView />);
+    await screen.findByRole("region", { name: "Profile summary" });
     await expectNoA11yViolations(container);
   });
 
