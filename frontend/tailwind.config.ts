@@ -11,6 +11,16 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Hero background glows: slow drift on the compositor (transform only), so
+      // the large blurred shapes are painted once and never cost main-thread time.
+      keyframes: {
+        "drift-a": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(-30px, 20px)" } },
+        "drift-b": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(25px, -15px)" } },
+      },
+      animation: {
+        "drift-a": "drift-a 14s ease-in-out infinite",
+        "drift-b": "drift-b 18s ease-in-out infinite",
+      },
       colors: {
         // Deep, trustworthy blue — headers, primary buttons, links.
         primary: {
