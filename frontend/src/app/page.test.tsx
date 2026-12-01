@@ -108,11 +108,26 @@ describe("Home page", () => {
 
   it("animates content in by default (sections wait until scrolled into view)", async () => {
     render(await Home());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveStyle({ opacity: "0" });
+    // The motto is the Largest Contentful Paint: it must be readable at first paint
+    // (never opacity 0) and only starts slightly low, then slides up.
+    const motto = screen.getByRole("heading", { level: 1 });
+    expect(motto.style.opacity).not.toBe("0");
+    expect(motto.style.transform).toMatch(/translateY\(28px\)/);
     // The test IntersectionObserver never fires, so scroll reveals stay hidden.
     const sectionHeading = screen.getByRole("heading", { name: "Three sections, one journey" });
     await new Promise((r) => setTimeout(r, 100));
     expect(sectionHeading.parentElement).toHaveStyle({ opacity: "0" });
+  });
+
+  it("drifts the hero glows on the compositor, and stops them under reduced motion", async () => {
+    const { container } = render(await Home());
+    const glows = [...container.querySelectorAll('[aria-hidden="true"].blur-3xl')];
+    expect(glows).toHaveLength(2);
+    for (const glow of glows) {
+      expect(glow.className).toMatch(/\banimate-drift-[ab]\b/);
+      expect(glow.className).toContain("motion-reduce:animate-none");
+      expect((glow as HTMLElement).style.transform).toBe(""); // no per-frame JS transform
+    }
   });
 
   it("shows everything immediately, without movement, under reduced motion", async () => {

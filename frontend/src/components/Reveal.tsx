@@ -1,7 +1,8 @@
 "use client";
 
-import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { m, useReducedMotion, type Variants } from "framer-motion";
 import type { ReactNode } from "react";
+import { MotionProvider } from "./MotionProvider";
 
 type RevealProps = {
   children: ReactNode;
@@ -27,19 +28,21 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
   const reduce = useReducedMotion() ?? false;
 
   return (
-    <motion.div
-      className={className}
-      variants={variants}
-      initial="hidden"
-      {...(reduce
-        ? { animate: "visible", transition: { duration: 0 } }
-        : {
-            whileInView: "visible",
-            viewport: { once: true, amount: 0.2 },
-            transition: { duration: 0.6, ease: "easeOut", delay },
-          })}
-    >
-      {children}
-    </motion.div>
+    <MotionProvider>
+      <m.div
+        className={className}
+        variants={variants}
+        initial="hidden"
+        {...(reduce
+          ? { animate: "visible", transition: { duration: 0 } }
+          : {
+              whileInView: "visible",
+              viewport: { once: true, amount: 0.2 },
+              transition: { duration: 0.6, ease: "easeOut", delay },
+            })}
+      >
+        {children}
+      </m.div>
+    </MotionProvider>
   );
 }

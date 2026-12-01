@@ -66,8 +66,9 @@ per CLAUDE.md before being checked off.
 - [x] Accessibility pass: keyboard nav, focus states, contrast, alt text,
       reduced-motion honored everywhere
       — real-browser axe sweep (WCAG 2.2 AA) of all 26 public + portal pages at 375/1280: 0 violations; fixed: focus ring was not rendering at all → two-colour ring (dark outline + light halo, >=3:1 on any bg), skip link, Escape closes mobile menu; found + fixed pre-hydration GET leaking password/family details into URLs (forms now POST); permanent axe tests in npm test (axe-core 4.12.1), mutation-checked; CDP keyboard E2E 12/12
-- [ ] Performance pass: next/image everywhere, route-level code splitting,
+- [x] Performance pass: next/image everywhere, route-level code splitting,
       Lighthouse ≥ 90 on Home for performance and accessibility
+      — hero motto visible at first paint (was opacity 0 until JS: real LCP 1535→285ms), framer-motion via LazyMotion (features load after paint), hero glows as compositor CSS animation (reduced-motion stop); all images already next/image with sizes; portal code not in Home JS. Lighthouse mobile, 7 interleaved pairs vs main: Perf median 84→90 (B won 6/7), A11y 100, CLS 0. Margin is zero; re-check on production
 - [ ] Deploy backend to Railway with production Postgres, env vars, DEBUG=False,
       migrations run; `/api/health/` returns 200 in production
 - [ ] Deploy frontend to Vercel with production env vars pointing at the API;
