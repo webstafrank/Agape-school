@@ -196,3 +196,72 @@ def test_google_photos_links_outside_shared_albums_are_rejected(db):
             url="https://lh3.googleusercontent.com/a/ACg8ocProfilePic=s96-c",
         ).full_clean()
     assert "url" in exc.value.message_dict
+
+
+# ---------------------------------------------------------------- home hero videos
+
+HERO = "/api/gallery/hero/"
+CLIP = "https://media.example.invalid/clips/assembly.mp4"
+
+
+def hero_video(**kwargs):
+    return make_item(kind=MediaItem.Kind.VIDEO, url=kwargs.pop("url", CLIP), show_in_hero=True, **kwargs)
+
+
+def test_hero_url_is_routed():
+    assert reverse("gallery-hero") == HERO
+
+
+def test_hero_lists_only_approved_videos_chosen_for_the_hero(api, db):
+    hero_video(title="Assembly", is_approved=True, sort_order=2, poster_url=PHOTO_URL)
+    hero_video(title="Sports day", is_approved=True, sort_order=1, url="https://media.example.invalid/sports.webm")
+    hero_video(title="Pending clip")  # chosen for the hero but NOT approved
+    make_item(title="Approved, not chosen", kind=MediaItem.Kind.VIDEO, url=CLIP, is_approved=True)
+    make_item(title="Approved photo", is_approved=True)
+    res = api.get(HERO)
+    assert res.status_code == 200
+    body = res.json()
+    assert [v["url"] for v in body] == ["https://media.example.invalid/sports.webm", CLIP]  # sort order
+    assert set(body[0]) == {"id", "url", "poster_url", "alt_text"}  # no approval metadata, no titles
+    assert body[1]["poster_url"] == PHOTO_URL
+    assert "Pending" not in res.content.decode()
+
+
+def test_unapproving_removes_a_video_from_the_hero(api, db):
+    item = hero_video(is_approved=True)
+    assert len(api.get(HERO).json()) == 1
+    item.unapprove()
+    item.save()
+    assert api.get(HERO).json() == []
+
+
+def test_hero_never_serves_youtube_even_if_saved_without_validation(api, db):
+    # objects.create() skips clean(), as a bulk update or shell edit would.
+    hero_video(is_approved=True, url="https://youtu.be/dQw4w9WgXcQ")
+    assert api.get(HERO).json() == []
+
+
+def test_hero_is_capped_and_public_read_only(api, db):
+    for i in range(8):
+        hero_video(is_approved=True, sort_order=i)
+    assert len(api.get(HERO).json()) == 6
+    assert api.post(HERO, {}).status_code == 405
+
+
+@pytest.mark.parametrize("kwargs,message", [
+    ({"kind": MediaItem.Kind.PHOTO, "url": PHOTO_URL}, "Only videos"),
+    ({"kind": MediaItem.Kind.VIDEO, "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}, "YouTube"),
+])
+def test_only_direct_video_files_can_be_chosen_for_the_hero(db, kwargs, message):
+    item = MediaItem(title="X", alt_text="Alt", show_in_hero=True, **kwargs)
+    with pytest.raises(ValidationError) as err:
+        item.full_clean()
+    assert message in " ".join(err.value.message_dict["show_in_hero"])
+
+
+def test_a_direct_video_file_can_be_chosen_for_the_hero(db):
+    MediaItem(title="X", alt_text="Alt", kind=MediaItem.Kind.VIDEO, url=CLIP, show_in_hero=True).full_clean()
+
+
+def test_new_videos_are_not_in_the_hero_by_default(db):
+    assert make_item(kind=MediaItem.Kind.VIDEO, url=CLIP).show_in_hero is False

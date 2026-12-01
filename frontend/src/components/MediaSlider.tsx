@@ -19,7 +19,7 @@ export function swipeDirection(offsetX: number, velocityX: number): -1 | 0 | 1 {
 type MediaSliderProps = {
   slides: Slide[];
   label: string;
-  /** Auto-advance interval. Default 6000ms. */
+  /** Auto-advance interval. Default SLIDE_INTERVAL_MS (5 seconds). */
   intervalMs?: number;
 };
 
@@ -32,7 +32,10 @@ function useHydrated() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
-export function MediaSlider({ slides, label, intervalMs = 6000 }: MediaSliderProps) {
+/** How long each slide shows before the slideshow moves on by itself. */
+export const SLIDE_INTERVAL_MS = 5000;
+
+export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: MediaSliderProps) {
   // The server can't know the motion preference, so ignore it until hydrated.
   const hydrated = useHydrated();
   const prefersReduced = useReducedMotion() ?? false;

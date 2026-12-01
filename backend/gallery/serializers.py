@@ -14,3 +14,11 @@ class PublicMediaItemSerializer(serializers.ModelSerializer):
 
     def get_youtube_id(self, obj: MediaItem) -> str | None:
         return youtube_id(obj.url) if obj.kind == MediaItem.Kind.VIDEO else None
+
+
+class HeroVideoSerializer(serializers.ModelSerializer):
+    """What the home hero needs to play a background video, nothing more."""
+
+    class Meta:
+        model = MediaItem
+        fields = ("id", "url", "poster_url", "alt_text")
