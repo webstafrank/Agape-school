@@ -4,6 +4,8 @@ import { m, useReducedMotion, type Variants } from "framer-motion";
 import Link from "next/link";
 import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
+import type { HeroVideo } from "@/lib/api";
+import { HeroBackgroundVideo } from "./HeroBackgroundVideo";
 import { MotionProvider } from "./MotionProvider";
 
 // The "hidden" state is the same in both modes so server and client markup
@@ -25,7 +27,8 @@ function variantsFor(reduce: boolean): { container: Variants; item: Variants } {
   };
 }
 
-export function Hero() {
+/** `videos`: approved hero clips; they play behind the text after the page loads. */
+export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
   const reduce = useReducedMotion() ?? false;
   const { container, item: child } = variantsFor(reduce);
 
@@ -88,6 +91,10 @@ export function Hero() {
             </Link>
           </m.div>
         </m.div>
+
+        {/* After the content so its Pause button comes last in tab order; the
+            video itself sits behind the glows (-z-20). */}
+        <HeroBackgroundVideo videos={videos} />
       </section>
     </MotionProvider>
   );

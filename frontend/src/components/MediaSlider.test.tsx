@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Slide } from "@/content/slides";
-import { MediaSlider, swipeDirection } from "./MediaSlider";
+import { MediaSlider, SLIDE_INTERVAL_MS, swipeDirection } from "./MediaSlider";
 
 const motion = vi.hoisted(() => ({ reduce: false }));
 vi.mock("framer-motion", async (importOriginal) => {
@@ -71,6 +71,22 @@ describe("MediaSlider", () => {
     await sleep(250);
     expect(status().textContent).toBe(frozen);
     expect(status()).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("moves to the next slide by itself every 5 seconds by default", () => {
+    expect(SLIDE_INTERVAL_MS).toBe(5000);
+    vi.useFakeTimers();
+    try {
+      render(<MediaSlider slides={slides} label="Life" />);
+      act(() => vi.advanceTimersByTime(4999));
+      expect(status()).toHaveTextContent("Slide 1 of 3");
+      act(() => vi.advanceTimersByTime(1));
+      expect(status()).toHaveTextContent("Slide 2 of 3");
+      act(() => vi.advanceTimersByTime(5000));
+      expect(status()).toHaveTextContent("Slide 3 of 3");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pauses while hovered", async () => {

@@ -4,7 +4,7 @@ import { Hero } from "@/components/Hero";
 import { LifeAtAgape } from "@/components/LifeAtAgape";
 import { SectionsIntro } from "@/components/SectionsIntro";
 import { lifeAtAgape } from "@/content/slides";
-import { getGallery, type GalleryItem } from "@/lib/api";
+import { getGallery, getHeroVideos, type GalleryItem, type HeroVideo } from "@/lib/api";
 import { homeSlides } from "@/lib/slides";
 
 export const metadata: Metadata = {
@@ -23,12 +23,22 @@ async function loadGallery(): Promise<GalleryItem[] | null> {
   }
 }
 
+async function loadHeroVideos(): Promise<HeroVideo[]> {
+  try {
+    return await getHeroVideos();
+  } catch {
+    // No videos is a normal state: the hero shows its colour alone.
+    return [];
+  }
+}
+
 export default async function Home() {
-  const slides = homeSlides(await loadGallery(), lifeAtAgape.slides);
+  const [gallery, heroVideos] = await Promise.all([loadGallery(), loadHeroVideos()]);
+  const slides = homeSlides(gallery, lifeAtAgape.slides);
 
   return (
     <>
-      <Hero />
+      <Hero videos={heroVideos} />
       <LifeAtAgape slides={slides} />
       <SectionsIntro />
       <AdmissionsCta />

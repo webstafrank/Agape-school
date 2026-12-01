@@ -258,6 +258,22 @@ export function getGallery(kind?: GalleryItem["kind"]) {
   return apiFetch<GalleryItem[]>(path, { auth: false, revalidate: PUBLIC_REVALIDATE_SECONDS });
 }
 
+/** An approved gallery video an admin chose to play, muted, behind the home hero. */
+export type HeroVideo = {
+  id: number;
+  /** Direct video file (mp4/webm), never YouTube. */
+  url: string;
+  /** Optional still shown while the video loads. */
+  poster_url: string;
+  /** What the clip shows (the video is decorative, but kept for context). */
+  alt_text: string;
+};
+
+/** Approved hero videos in the admin's order (at most 6). Empty when none are chosen. */
+export function getHeroVideos() {
+  return apiFetch<HeroVideo[]>("/api/gallery/hero/", { auth: false, revalidate: PUBLIC_REVALIDATE_SECONDS });
+}
+
 // --- School records (portals; always authenticated) ----------------------------
 
 export type SchoolClassInfo = {

@@ -6,6 +6,8 @@ export const homeHero = {
   lead: "A caring, faith-filled community where every child is known, nurtured, and inspired to grow — from their first day of Kindergarten through Junior Secondary.",
   primaryCta: { label: "Apply for admission", href: "/admissions" },
   secondaryCta: { label: "Explore academics", href: "/academics" },
+  // Background video toggle (WCAG 2.2.2: moving content can be paused).
+  video: { pause: "Pause video", play: "Play video" },
 };
 
 export const sectionsIntro = {

@@ -22,6 +22,10 @@ class MediaItemQuerySet(models.QuerySet):
         """The ONLY queryset the public site may read from."""
         return self.filter(is_approved=True)
 
+    def hero_videos(self):
+        """Approved, direct-file videos an admin chose for the home hero (never YouTube)."""
+        return self.approved().filter(kind=MediaItem.Kind.VIDEO, show_in_hero=True)
+
 
 class MediaItem(models.Model):
     """A gallery photo or video, hosted in cloud storage and linked by URL.
@@ -55,6 +59,14 @@ class MediaItem(models.Model):
     width = models.PositiveIntegerField(null=True, blank=True, help_text="Photos only, optional: original width in pixels.")
     height = models.PositiveIntegerField(null=True, blank=True, help_text="Photos only, optional: original height in pixels.")
     sort_order = models.IntegerField(default=0, help_text="Lower numbers show first.")
+    show_in_hero = models.BooleanField(
+        "show in home hero",
+        default=False,
+        help_text=(
+            "Videos only: play this video, muted, behind the home page heading. Needs a direct video file "
+            "link (.mp4 or .webm), not YouTube. Only shows once the item is also approved."
+        ),
+    )
 
     is_approved = models.BooleanField(
         default=False,
@@ -83,6 +95,13 @@ class MediaItem(models.Model):
                 validate_https_url(self.url)
         except ValidationError as e:
             raise ValidationError({"url": e.messages})
+        if self.show_in_hero:
+            if self.kind != self.Kind.VIDEO:
+                raise ValidationError({"show_in_hero": "Only videos can play in the home hero."})
+            if youtube_id(self.url):
+                raise ValidationError(
+                    {"show_in_hero": "YouTube can't play as a background. Use a direct video file link (.mp4 or .webm)."}
+                )
 
     def approve(self, user) -> None:
         self.is_approved = True
