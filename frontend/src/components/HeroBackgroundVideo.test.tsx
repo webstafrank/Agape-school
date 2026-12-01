@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HeroVideo } from "@/lib/api";
-import { FADE_MS, HeroBackgroundVideo, MAX_CLIP_MS } from "./HeroBackgroundVideo";
+import { FADE_MS, HeroBackgroundVideo, MAX_CLIP_MS, STALL_MS } from "./HeroBackgroundVideo";
 
 // --- Browser state the component reads, controllable per test ----------------
 
@@ -196,6 +196,67 @@ describe("HeroBackgroundVideo", () => {
       order.push(front()!.getAttribute("src"));
     }
     expect(order).toEqual([clipA.url, clipB.url, clipC.url, clipA.url]);
+  });
+
+  it("leaves an ended clip on its last frame under the crossfade (play() would rewind it)", () => {
+    render(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    const outgoing = must(front());
+    fireEvent.playing(outgoing);
+    Object.defineProperty(outgoing, "ended", { value: true, configurable: true });
+    const before = playsOf(outgoing);
+    fireEvent.ended(outgoing);
+    expect(playsOf(outgoing)).toBe(before); // no rewind to frame 0
+    expect(playsOf(back())).toBeGreaterThan(0); // the next clip starts instead
+  });
+
+  it("restarts a reused slot whose clip ended earlier, when its turn comes again (two clips)", () => {
+    render(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    const slotA = must(front());
+    fireEvent.playing(slotA);
+    Object.defineProperty(slotA, "ended", { value: true, configurable: true });
+    fireEvent.ended(slotA);
+    const slotB = must(back());
+    fireEvent.playing(slotB);
+    tick(FADE_MS); // B is in front now; A's slot waits behind, still "ended"
+    expect(back()).toBe(slotA);
+    const before = playsOf(slotA);
+    Object.defineProperty(slotB, "ended", { value: true, configurable: true });
+    fireEvent.ended(slotB);
+    expect(playsOf(slotA)).toBeGreaterThan(before); // A plays again: no stall
+  });
+
+  it("skips a next clip that never starts (stall), and tries the one after it", () => {
+    render(<HeroBackgroundVideo videos={[clipA, clipB, clipC]} />);
+    const a = must(front());
+    fireEvent.playing(a);
+    Object.defineProperty(a, "ended", { value: true, configurable: true });
+    fireEvent.ended(a);
+    expect(back()).toHaveAttribute("src", clipB.url); // B asked to play, but never fires `playing`
+    tick(STALL_MS - 1);
+    expect(back()).toHaveAttribute("src", clipB.url);
+    tick(1);
+    expect(back()).toHaveAttribute("src", clipC.url); // B skipped
+    expect(playsOf(back())).toBeGreaterThan(0);
+    fireEvent.playing(must(back()));
+    tick(FADE_MS);
+    expect(front()).toHaveAttribute("src", clipC.url);
+  });
+
+  it("holds the stall clock while paused, and plays the last clip again when the only other one stalls", async () => {
+    render(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    const a = must(front());
+    fireEvent.playing(a);
+    Object.defineProperty(a, "ended", { value: true, configurable: true });
+    fireEvent.ended(a);
+    fireEvent.click(screen.getByRole("button", { name: /pause/i }));
+    tick(STALL_MS * 2);
+    expect(back()).toHaveAttribute("src", clipB.url); // paused: B is not given up on
+    fireEvent.click(screen.getByRole("button", { name: /play/i }));
+    const before = playsOf(a);
+    tick(STALL_MS);
+    expect(back()).toBeNull(); // B dropped; A is all that is left
+    expect(front()).toHaveAttribute("loop");
+    expect(playsOf(a)).toBeGreaterThan(before); // A plays again instead of freezing
   });
 
   it("loops a single clip instead of rotating", () => {

@@ -17,6 +17,8 @@ import { useHeroVideoAllowed } from "@/lib/useHeroVideoAllowed";
 export const MAX_CLIP_MS = 10_000;
 /** Length of the crossfade between clips (matches `duration-1000`). */
 export const FADE_MS = 1000;
+/** A next clip that hasn't started this long after it was asked to is skipped (slow or broken link). */
+export const STALL_MS = 8000;
 
 const SLOTS: Slot[] = [0, 1];
 
@@ -85,7 +87,13 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
         dispatch(name === "NotAllowedError" ? { type: "blocked" } : { type: "failed", id });
       });
     };
-    run(slots.current[state.front], frontId, active);
+    // A front clip that has ended is waiting for the next one to fade in over it.
+    // play() would rewind it to frame 0 (a visible jump), so leave it on its last
+    // frame. Only the front: a reused back slot that ended earlier must restart.
+    // And only while there is a next clip to fade to: if every other clip has
+    // failed or stalled, the last one left plays (and loops) again.
+    const frontEl = slots.current[state.front];
+    run(frontEl, frontId, active && !(wantNext && frontEl?.ended && backId !== null));
     run(slots.current[1 - state.front], backId, active && wantNext);
   }, [active, wantNext, state.front, frontId, backId]);
 
@@ -95,6 +103,16 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
     const timer = window.setTimeout(() => dispatch({ type: "next" }), MAX_CLIP_MS);
     return () => window.clearTimeout(timer);
   }, [active, ready, multi, wantNext, frontId]);
+
+  // A next clip that never starts (stalled network, a link that hangs without an
+  // error) would freeze the rotation on the last frame. Give it STALL_MS of active
+  // time, then skip it like a failed clip; the one after it is tried instead.
+  useEffect(() => {
+    if (!active || !wantNext || backId === null) return;
+    const stalled = backId;
+    const timer = window.setTimeout(() => dispatch({ type: "failed", id: stalled }), STALL_MS);
+    return () => window.clearTimeout(timer);
+  }, [active, wantNext, backId]);
 
   // Finish the crossfade: hide the old slot so it can load the following clip.
   useEffect(() => {
