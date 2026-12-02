@@ -51,6 +51,7 @@ class Command(BaseCommand):
         classmate = account("TEST-STU-002", "student", "Testo")
         teacher = account("TEST-STAFF-01", "staff", "Tutor")
         account("test-admin", "admin", "Adminna")
+        account("test-bursar", "bursar", "Bursara")
 
         term1, _ = Term.objects.get_or_create(
             year=year, name="term-1",
@@ -110,5 +111,5 @@ class Command(BaseCommand):
         FeeRecord.objects.update_or_create(student=student, term=term2, defaults={"amount_due": 32000, "amount_paid": 14500})
 
         self.stdout.write(self.style.SUCCESS(
-            "Demo school ready. Sign in as TEST-STU-001, TEST-STAFF-01 or test-admin."
+            "Demo school ready. Sign in as TEST-STU-001, TEST-STAFF-01, test-admin or test-bursar."
         ))

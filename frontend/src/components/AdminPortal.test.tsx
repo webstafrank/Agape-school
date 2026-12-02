@@ -217,6 +217,28 @@ describe("Admin users", () => {
     expect(admin.createUser.mock.calls[0][0]).not.toHaveProperty("guardian_name");
   });
 
+  it("creates a bursar with a staff number (not TSC) and phone, and no student-only fields", async () => {
+    admin.createUser.mockResolvedValueOnce({ ...user({ id: 32, role: "bursar" }), password: "k7Rm4-Qx9pT" });
+    const u = userEvent.setup();
+    render(<AdminUsers />);
+    await u.click(await screen.findByRole("button", { name: "Add user" }));
+    const roles = within(screen.getByLabelText("Role")).getAllByRole("option").map((o) => o.textContent);
+    expect(roles).toEqual(["Student", "Staff", "Bursar", "Administrator"]);
+    await u.selectOptions(screen.getByLabelText("Role"), "bursar");
+    expect(screen.queryByLabelText("Date of birth")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Class")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Staff number (TSC)")).not.toBeInTheDocument();
+    await u.type(screen.getByLabelText("Admission no. / Staff ID"), "BURSAR-2");
+    await u.type(screen.getByLabelText("First name"), "Ann");
+    await u.type(screen.getByLabelText("Staff number"), "EMP-0002");
+    await u.type(screen.getByLabelText("Phone"), "0700 000 002");
+    await u.click(screen.getByRole("button", { name: "Create account" }));
+    expect(admin.createUser).toHaveBeenCalledWith(expect.objectContaining({
+      role: "bursar", staff_number: "EMP-0002", phone: "0700 000 002", school_class: null,
+    }));
+    expect(admin.createUser.mock.calls[0][0]).not.toHaveProperty("guardian_name");
+  });
+
   it.each([
     ["2026-11-26T21:30:00Z", "2026-11-26"], // 00:30 on 27 Nov in Nairobi: yesterday is the 26th, not the 25th
     ["2026-11-26T12:00:00Z", "2026-11-25"],

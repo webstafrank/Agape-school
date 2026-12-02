@@ -123,14 +123,14 @@ class StudentProfile(models.Model):
 
 
 class StaffProfile(models.Model):
-    """Contact and office details for a staff (or admin) account. Created on first edit.
+    """Contact and office details for a staff, admin or bursar account. Created on first edit.
 
     Admins edit everything via /api/admin/users/; the owner may change only `phone`
     (PATCH /api/school/me/). `staff_number` stays office-managed.
     """
 
     user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="staff_profile", limit_choices_to={"role__in": ("staff", "admin")}
+        User, on_delete=models.CASCADE, related_name="staff_profile", limit_choices_to={"role__in": ("staff", "admin", "bursar")}
     )
     staff_number = models.CharField(
         max_length=30, blank=True, help_text="e.g. TSC number or the school's own staff number."
@@ -151,8 +151,8 @@ class StaffProfile(models.Model):
         return self.user.username
 
     def clean(self):
-        if self.user_id and self.user.role not in ("staff", "admin"):
-            raise ValidationError({"user": "Only staff and admin accounts can have a staff profile."})
+        if self.user_id and self.user.role not in ("staff", "admin", "bursar"):
+            raise ValidationError({"user": "Only staff, admin and bursar accounts can have a staff profile."})
 
 
 class TeachingAssignment(models.Model):

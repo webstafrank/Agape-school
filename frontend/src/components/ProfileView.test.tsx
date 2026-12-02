@@ -30,6 +30,11 @@ const ADMIN: SchoolProfile = {
   date_joined: "2025-09-01T08:00:00Z", last_login: "2026-11-30T07:30:00Z", details: { phone: "0700 000 003" },
 };
 
+const BURSAR: SchoolProfile = {
+  id: 5, username: "BURSAR-1", name: "Bursara Example", role: "bursar", email: "bursar@example.invalid",
+  date_joined: "2026-01-05T08:00:00Z", details: { staff_number: "EMP-0007", phone: "0700 000 007" },
+};
+
 const row = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
 /** Resolves once the profile has loaded (the identity header is its first section). */
 const ready = () => screen.findByRole("region", { name: "Profile summary" });
@@ -322,6 +327,19 @@ describe("Contact details (staff and admins edit their own)", () => {
     // JWT sign-in never records last_login, so the page must not claim "Not recorded" for it.
     expect(screen.queryByText("Last signed in")).not.toBeInTheDocument();
     expect(within(await ready()).getByText("Administrator")).toBeInTheDocument();
+  });
+
+  it("the bursar sees their office details and can edit their own contact details", async () => {
+    const { form } = await openEditor(BURSAR);
+    expect(within(form).getByLabelText(/^Phone/)).toHaveValue("0700 000 007");
+    expect(within(form).getByLabelText("Email")).toHaveValue("bursar@example.invalid");
+    expect(row("Staff ID")).toHaveTextContent("BURSAR-1");
+    expect(row("Staff number")).toHaveTextContent("EMP-0007");
+    expect(screen.getByRole("note")).toHaveTextContent("staff number are kept by the school office");
+    const header = await ready();
+    expect(within(header).getByText("Bursar")).toBeInTheDocument();
+    expect(within(header).getByText("Finance office")).toBeInTheDocument();
+    expect(screen.queryByText(/guardian|What I teach|Admission no\./i)).not.toBeInTheDocument();
   });
 
   it("has no accessibility violations while editing", async () => {

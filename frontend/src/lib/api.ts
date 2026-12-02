@@ -5,7 +5,7 @@
 
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
-export type Role = "student" | "staff" | "admin";
+export type Role = "student" | "staff" | "admin" | "bursar";
 
 export type User = {
   id: number;
@@ -312,7 +312,8 @@ export type SchoolProfile = {
   assignments?: TeachingAssignment[];
   /** Staff only: classes they are class teacher of. */
   class_teacher_of?: { id: number; name: string }[];
-  /** Office details. Students: read-only. Staff and admins may change their own phone (updateMyContact). */
+  /** Office details. Students: read-only. Staff, admins and the bursar may change their own phone (updateMyContact).
+   *  The bursar's details have the same shape as staff details. */
   details?: StudentDetails | StaffDetails | AdminDetails;
 };
 
