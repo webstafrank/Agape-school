@@ -21,6 +21,18 @@ spreadsheet.
 - v1 scope: fee structures + invoices, payments + receipts, expenditure, reports + dashboard.
 - No parent role yet. Students keep seeing their own fee status, plus their own receipts.
 
+Added 2026-12-02, at the start of Phase 5 item 2:
+
+- **Fees are set per grade per term**, not per class: every stream of a grade pays the same.
+  Invoices look up the grade of the student's class.
+- **Optional items are a per-student opt-in** (lunch, transport, clubs). The opt-in stays in
+  place term to term until the bursar removes it; invoice generation bills it automatically,
+  priced from that grade's fee table.
+- **A grade's fee table locks once that term is invoiced.** After any non-void invoice exists for
+  (term, grade), its fee rows can't be created, changed or deleted by any route, so every invoice
+  matches what parents were told. Corrections are adjustment lines on individual invoices.
+  Voiding every invoice for that (term, grade) unlocks it.
+
 ## Architecture
 
 New Django app `backend/finance/` (own models, serializers, views, urls, tests). It reads `User`,
@@ -54,10 +66,11 @@ file, named exports), all calls in a finance section of `frontend/src/lib/api.ts
 
 | Model | Fields |
 |---|---|
-| `FeeItem` | name (Tuition, Lunch, Transport, Activity...), `is_optional` |
-| `FeeStructure` | term, school_class, fee_item, amount; unique (term, class, item); "copy from previous term" action |
-| `Invoice` | number, student, term, issued_at, issued_by, void fields; one non-void invoice per (student, term) |
-| `InvoiceLine` | invoice, fee_item (nullable), description, kind (`charge` / `discount`), amount |
+| `FeeItem` | name (Tuition, Lunch, Transport, Activity...), `is_optional`, `is_active` |
+| `FeeStructure` | term, grade, fee_item, amount; unique (term, grade, item); locked once (term, grade) is invoiced; "copy from previous term" action |
+| `StudentFeeOption` | student, optional fee_item; unique (student, item); persists term to term |
+| `Invoice` | number, student, term, class + grade at issue, issued_at, issued_by, void fields; one non-void invoice per (student, term) |
+| `InvoiceLine` | invoice, fee_item (nullable), description, kind (`charge` / `discount`), amount; append-only (adjustments are new lines) |
 | `Payment` | receipt_number, student, amount, method, reference, paid_on, received_by, note, void fields |
 | `ExpenseCategory` | name (Salaries, Food, Maintenance, Utilities, Transport, Supplies...) |
 | `Expense` | voucher_number, category, amount, paid_on, payee, method, reference, description, receipt_url (cloud storage URL, same pattern as `gallery.MediaItem.url`), recorded_by, void fields |
@@ -67,7 +80,7 @@ file, named exports), all calls in a finance section of `frontend/src/lib/api.ts
 
 - `BURSAR = "bursar"` added to `User.Role` (`backend/accounts/models.py`) and to
   `backend/school/permissions.py`; views reuse `RoleIn` + `allowed_roles`.
-- bursar: full finance API. admin: GET on reports and statements only. student: own statement and
+- bursar: full finance API. admin: read-only (safe methods) on finance data. student: own statement and
   own receipts only (queryset filtered by `request.user`, so another student's ID returns 404).
   staff: 403 everywhere in finance. bursar: 403 on results, users and gallery-admin endpoints.
 - Every finance endpoint gets an object-level test (student A cannot read B's invoice or receipt
