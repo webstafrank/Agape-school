@@ -1,0 +1,171 @@
+"""Finance API (/api/finance/). Bursar: full access. Admin: read-only. Everyone else: 403.
+
+Views only parse input and call the models; the rules (locking, numbering, append-only
+invoices, Decimal totals) live in finance/models.py so every route gets them for free.
+"""
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Prefetch, ProtectedError
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from school.models import Grade
+
+from .models import FeeItem, FeeStructure, Invoice, InvoiceLine, StudentFeeOption
+from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
+from .serializers import (
+    CopyFeeStructuresSerializer,
+    FeeItemSerializer,
+    FeeStructureSerializer,
+    GenerateInvoicesSerializer,
+    InvoiceLineSerializer,
+    InvoiceSerializer,
+    StudentFeeOptionSerializer,
+    VoidSerializer,
+)
+
+GRADES = {g for g, _ in Grade.choices}
+
+
+def as_drf_error(exc: DjangoValidationError) -> ValidationError:
+    """Model-level ValidationError -> field-keyed 400 body ("__all__" becomes non_field_errors)."""
+    if hasattr(exc, "error_dict"):
+        return ValidationError({
+            ("non_field_errors" if k == "__all__" else k): v for k, v in exc.message_dict.items()
+        })
+    return ValidationError({"non_field_errors": exc.messages})
+
+
+class FinanceView:
+    """Shared by every finance view: role allowlist, and model errors become 400s, not 500s."""
+
+    permission_classes = (IsAuthenticated, *FINANCE_PERMISSIONS)
+    allowed_roles = FINANCE_ROLES
+
+    def handle_exception(self, exc):
+        if isinstance(exc, DjangoValidationError):
+            exc = as_drf_error(exc)
+        elif isinstance(exc, ProtectedError):
+            exc = ValidationError({"non_field_errors": ["This record is in use and cannot be deleted."]})
+        return super().handle_exception(exc)
+
+    def int_param(self, name):
+        raw = self.request.query_params.get(name)
+        if raw in (None, ""):
+            return None
+        if not raw.isdigit():
+            raise ValidationError({name: f"{name} must be a whole-number id."})
+        return int(raw)
+
+    def grade_param(self):
+        grade = self.request.query_params.get("grade")
+        if grade in (None, ""):
+            return None
+        if grade not in GRADES:
+            raise ValidationError({"grade": f'Unknown grade "{grade}".'})
+        return grade
+
+
+class FeeItemViewSet(FinanceView, viewsets.ModelViewSet):
+    serializer_class = FeeItemSerializer
+    queryset = FeeItem.objects.all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        active = self.request.query_params.get("active")
+        if active in ("true", "false"):
+            qs = qs.filter(is_active=active == "true")
+        return qs
+
+
+class FeeStructureViewSet(FinanceView, viewsets.ModelViewSet):
+    """A grade's fee table per term. Locked once that term + grade has a non-void invoice."""
+
+    serializer_class = FeeStructureSerializer
+
+    def get_queryset(self):
+        qs = FeeStructure.objects.select_related("term", "fee_item")
+        if (term := self.int_param("term")) is not None:
+            qs = qs.filter(term_id=term)
+        if grade := self.grade_param():
+            qs = qs.filter(grade=grade)
+        return qs
+
+    @action(detail=False, methods=["post"])
+    def copy(self, request):
+        s = CopyFeeStructuresSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        report = FeeStructure.objects.copy_between(s.validated_data["from_term"], s.validated_data["to_term"])
+        return Response(report, status=status.HTTP_201_CREATED if report["rows_copied"] else status.HTTP_200_OK)
+
+
+class StudentFeeOptionViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListModelMixin,
+                              mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Per-student opt-ins to optional items. Persist term to term until deleted (opt-out)."""
+
+    serializer_class = StudentFeeOptionSerializer
+
+    def get_queryset(self):
+        qs = StudentFeeOption.objects.select_related("student", "fee_item", "created_by")
+        if (student := self.int_param("student")) is not None:
+            qs = qs.filter(student_id=student)
+        if (item := self.int_param("fee_item")) is not None:
+            qs = qs.filter(fee_item_id=item)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class InvoiceViewSet(FinanceView, viewsets.ReadOnlyModelViewSet):
+    """Invoices are issued by `generate`, changed only by `lines` (append) and `void`."""
+
+    serializer_class = InvoiceSerializer
+
+    def get_queryset(self):
+        qs = Invoice.objects.select_related("student", "term", "school_class", "issued_by", "voided_by").prefetch_related(
+            Prefetch("lines", queryset=InvoiceLine.objects.select_related("fee_item", "created_by").order_by("id"))
+        )
+        for name in ("term", "student", "school_class"):
+            if (value := self.int_param(name)) is not None:
+                qs = qs.filter(**{f"{name}_id": value})
+        if grade := self.grade_param():
+            qs = qs.filter(grade=grade)
+        voided = self.request.query_params.get("voided")
+        if voided not in (None, ""):
+            if voided not in ("true", "false"):
+                raise ValidationError({"voided": "Use voided=true or voided=false."})
+            qs = qs.filter(voided_at__isnull=voided == "false")
+        return qs
+
+    def _fresh(self, pk):
+        return Response(InvoiceSerializer(self.get_queryset().get(pk=pk)).data)
+
+    @action(detail=False, methods=["post"])
+    def generate(self, request):
+        s = GenerateInvoicesSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        report = Invoice.objects.generate_for_term(
+            s.validated_data["term"], issued_by=request.user, student=s.validated_data.get("student")
+        )
+        return Response(report, status=status.HTTP_201_CREATED if report["created"] else status.HTTP_200_OK)
+
+    @action(detail=True, methods=["post"])
+    def lines(self, request, pk=None):
+        invoice = self.get_object()
+        s = InvoiceLineSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        invoice.add_line(created_by=request.user, **s.validated_data)
+        res = self._fresh(invoice.pk)
+        res.status_code = status.HTTP_201_CREATED
+        return res
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        invoice = self.get_object()
+        s = VoidSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        invoice.void(by=request.user, reason=s.validated_data["reason"])
+        return self._fresh(invoice.pk)

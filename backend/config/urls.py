@@ -24,6 +24,8 @@ urlpatterns = [
     path('api/school/', include('school.urls')),
     # Admin portal (role=admin only)
     path('api/admin/', include('adminapi.urls')),
+    # Finance (bursar full access, admin read-only, everyone else 403)
+    path('api/finance/', include('finance.urls')),
     # Current user
     path('api/auth/me/', MeView.as_view(), name='me'),
     # Change own password

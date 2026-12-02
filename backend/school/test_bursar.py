@@ -47,6 +47,20 @@ BURSAR_ALLOWED = {
     "api/school/subjects/<pk>/": {"get"},
     "api/school/announcements/": {"get"},
     "api/school/announcements/<pk>/": {"get"},
+    # Finance (PLAN Phase 5): the bursar runs fees and invoicing. Invoices have no
+    # edit or delete route at all; they change only through lines/ and void/.
+    "api/finance/fee-items/": {"get", "post"},
+    "api/finance/fee-items/<pk>/": {"get", "put", "patch", "delete"},
+    "api/finance/fee-structures/": {"get", "post"},
+    "api/finance/fee-structures/<pk>/": {"get", "put", "patch", "delete"},
+    "api/finance/fee-structures/copy/": {"post"},
+    "api/finance/fee-options/": {"get", "post"},
+    "api/finance/fee-options/<pk>/": {"get", "delete"},
+    "api/finance/invoices/": {"get"},
+    "api/finance/invoices/<pk>/": {"get"},
+    "api/finance/invoices/generate/": {"post"},
+    "api/finance/invoices/<pk>/lines/": {"post"},
+    "api/finance/invoices/<pk>/void/": {"post"},
 }
 
 
