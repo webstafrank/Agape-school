@@ -79,9 +79,10 @@ Design: `docs/finance.md`. Owner decisions 2026-12-02: new `bursar` role runs fi
 admin gets read-only reports, staff get nothing; payments entered by hand (cash / bank /
 M-Pesa code / cheque) with numbered receipts; no parent role yet.
 
-- [ ] Bursar role: `User.Role.BURSAR`, `BURSAR` in `school/permissions.py`, portal routing
+- [x] Bursar role: `User.Role.BURSAR`, `BURSAR` in `school/permissions.py`, portal routing
       to `/portal/bursar` (shell page), admin can create bursar users; tests: bursar gets 403
       on results, users and gallery-admin endpoints
+      — owner decisions: bursar edits own email/phone like staff; sees school-wide announcements read-only. Sweep test walks every /api/ route x method and demands 403 outside an explicit bursar allowlist (new finance routes must be allowlisted on purpose), mutation-checked; portal (home, announcements, profile), admin can create bursars with staff no./phone, StaffProfile + Django admin accept bursars; fixed latent "anything not staff renders as student" fallbacks in 3 components; root conftest clears throttle cache (order-dependent 429s). Cold attacker critic: PASS, its 2 low findings fixed with regression tests. 338 backend + 352 frontend tests; CDP check at 375/768/1280, 0 console errors
 - [ ] `backend/finance/` app: FeeItem, FeeStructure (+ copy-from-previous-term), Invoice +
       InvoiceLine, DocumentSequence; bursar API with idempotent "generate invoices for term";
       tests: idempotency, gapless invoice numbers, permission matrix

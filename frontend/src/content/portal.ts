@@ -5,6 +5,9 @@
 import type { PortalIconName } from "@/lib/portalIcons";
 import type { Role } from "@/lib/api";
 
+/** Roles whose portal uses the sidebar layout (admins have their own tabs). */
+export type PortalRole = Exclude<Role, "admin">;
+
 export const login = {
   title: "Portal sign in",
   lead: "Students, staff, and administrators sign in here.",
@@ -36,6 +39,10 @@ export const portals: Record<Role, { title: string; lead: string }> = {
   admin: {
     title: "Admin portal",
     lead: "Manage users, classes, terms, site content, and approvals.",
+  },
+  bursar: {
+    title: "Bursar portal",
+    lead: "School fees, payments, and spending, kept in one place.",
   },
 };
 
@@ -69,6 +76,11 @@ const staffActions = {
   profile: { href: "/portal/staff/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details, classes, and password." },
 } satisfies Record<string, PortalAction>;
 
+const bursarActions = {
+  announcements: { href: "/portal/bursar/announcements", icon: "megaphone", label: "Announcements", description: "School-wide news from the office." },
+  profile: { href: "/portal/bursar/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details and your password." },
+} satisfies Record<string, PortalAction>;
+
 const navLink = (a: PortalAction): SidebarLink => ({ href: a.href, icon: a.icon, label: a.navLabel ?? a.label });
 
 /** Sidebar (desktop) / Menu (mobile) around every student and staff page. */
@@ -76,9 +88,9 @@ export const portalLayout = {
   menu: "Menu",
   closeMenu: "Close menu",
   areaLabel: "Your portal",
-  navLabel: { student: "Student portal menu", staff: "Staff portal menu" } as Record<"student" | "staff", string>,
-  roleLine: { student: "Student", staff: "Teacher" } as Record<"student" | "staff", string>,
-  idLabel: { student: "Admission no.", staff: "Staff ID" } as Record<"student" | "staff", string>,
+  navLabel: { student: "Student portal menu", staff: "Staff portal menu", bursar: "Bursar portal menu" } as Record<PortalRole, string>,
+  roleLine: { student: "Student", staff: "Teacher", bursar: "Bursar" } as Record<PortalRole, string>,
+  idLabel: { student: "Admission no.", staff: "Staff ID", bursar: "Staff ID" } as Record<PortalRole, string>,
   noClassShort: "Not placed in a class yet",
   classTeacherOf: (name: string) => `Class teacher, ${name}`,
   groups: {
@@ -93,7 +105,12 @@ export const portalLayout = {
       { heading: "Teaching", links: [navLink(staffActions.results), navLink(staffActions.announcements)] },
       { heading: "Me", links: [navLink(staffActions.profile)] },
     ],
-  } as Record<"student" | "staff", SidebarGroup[]>,
+    bursar: [
+      { heading: "Start here", links: [{ href: "/portal/bursar", label: "Home", icon: "home" }] },
+      { heading: "School news", links: [navLink(bursarActions.announcements)] },
+      { heading: "Me", links: [navLink(bursarActions.profile)] },
+    ],
+  } as Record<PortalRole, SidebarGroup[]>,
 };
 
 /** Shared by the student and staff home pages. */
@@ -307,6 +324,25 @@ export const staffPortal = {
   },
 };
 
+/** Bursar portal pages. Finance tools are added here as each one ships (PLAN Phase 5). */
+export const bursarPortal = {
+  actions: bursarActions,
+  hints: {
+    newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
+    staffId: (id: string) => `Staff ID ${id}`,
+    addPhone: "Add your phone number",
+  },
+  summary: {
+    office: "Finance office",
+    staffNumber: "Staff number",
+    phone: "Phone",
+  },
+  announcements: {
+    title: "Announcements",
+    lead: "School-wide news from the office. Class notices go to the classes they are for.",
+  },
+};
+
 /** Admin portal pages. */
 const adminActions = {
   users: { href: "/portal/admin/users", icon: "users", label: "Add or manage users", description: "Create accounts, place students in classes, reset passwords." },
@@ -359,7 +395,7 @@ export const adminPortal = {
   },
   users: {
     title: "Users",
-    lead: "Add students, staff, and administrators, place students in classes, and reset passwords.",
+    lead: "Add students, staff, bursars, and administrators, place students in classes, and reset passwords.",
     add: "Add user",
     addTitle: "Add a user",
     username: "Admission no. / Staff ID",
@@ -368,7 +404,7 @@ export const adminPortal = {
     lastName: "Last name",
     email: "Email (optional)",
     role: "Role",
-    roles: { student: "Student", staff: "Staff", admin: "Administrator" },
+    roles: { student: "Student", staff: "Staff", admin: "Administrator", bursar: "Bursar" } as Record<Role, string>,
     schoolClass: "Class",
     noClass: "No class yet",
     create: "Create account",
@@ -397,6 +433,7 @@ export const adminPortal = {
       guardianName: "Parent / guardian name",
       guardianPhone: "Parent / guardian phone",
       staffNumber: "Staff number (TSC)",
+      employeeNumber: "Staff number",
       phone: "Phone",
       phonePlaceholder: "e.g. 0712 345 678",
     },
@@ -491,11 +528,13 @@ export const profilePage = {
   studentLead: "Your school details. If anything is wrong, please tell the school office.",
   staffLead: "Your contact details, classes, and subjects. Keep your phone and email up to date here.",
   adminLead: "Your account and contact details.",
+  bursarLead: "Your contact details and staff number. Keep your phone and email up to date here.",
   headerLabel: "Profile summary",
   notSet: "Not recorded",
   officeNote: "Only the school office can change these details. Please contact them if anything is out of date.",
   officeNoteStaff: "Your name, staff ID, staff number, and classes are kept by the school office. Contact them if any of these are wrong.",
-  roleBadge: { student: "Student", staff: "Teacher", admin: "Administrator" } as Record<Role, string>,
+  officeNoteBursar: "Your name, staff ID, and staff number are kept by the school office. Contact them if any of these are wrong.",
+  roleBadge: { student: "Student", staff: "Teacher", admin: "Administrator", bursar: "Bursar" } as Record<Role, string>,
   memberSince: (date: string) => `Member since ${date}`,
   contact: {
     title: "Contact details",

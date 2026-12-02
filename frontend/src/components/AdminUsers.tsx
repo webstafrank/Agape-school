@@ -14,7 +14,7 @@ import { OneTimePassword } from "./OneTimePassword";
 import { usePortalUser } from "./PortalShell";
 
 const copy = adminPortal.users;
-const ROLES: Role[] = ["student", "staff", "admin"];
+const ROLES: Role[] = ["student", "staff", "bursar", "admin"];
 const loadClasses = () => adminApi.classes();
 
 

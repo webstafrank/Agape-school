@@ -63,6 +63,23 @@ describe("PortalLayout sidebar", () => {
     expect(await screen.findByText("Class teacher, Grade 5 Demo")).toBeInTheDocument();
   });
 
+  it("shows only bursar links to the bursar, labelled as the bursar (never as a student)", async () => {
+    nav.pathname = "/portal/bursar";
+    api.getSchoolProfile.mockResolvedValue({ id: 5, username: "BURSAR-1", name: "Bursara Example", role: "bursar",
+      details: { staff_number: "EMP-0007", phone: "" } });
+    renderLayout({ id: 5, username: "BURSAR-1", first_name: "Bursara", last_name: "Example", email: "", role: "bursar" });
+    const menu = screen.getByRole("navigation", { name: "Bursar portal menu" });
+    expect(linkNames(menu)).toEqual(["Home", "Announcements", "My profile"]);
+    expect(within(menu).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/portal/bursar/announcements");
+    expect(within(menu).queryByRole("link", { name: /Fees|My results|Timetable|Enter results/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Staff ID")).toBeInTheDocument();
+    expect(screen.getByText("Bursar")).toBeInTheDocument();
+    await act(async () => {});
+    // Still the bursar once the profile has loaded: no class line, no "Not placed in a class yet".
+    expect(screen.getByText("Bursar")).toBeInTheDocument();
+    expect(screen.queryByText(/Not placed|Admission no\./)).not.toBeInTheDocument();
+  });
+
   it("says a student isn't placed yet, and falls back to the role if the profile fails", async () => {
     api.getSchoolProfile.mockResolvedValueOnce({ ...STUDENT_PROFILE, school_class: null });
     const { unmount } = renderLayout();

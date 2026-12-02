@@ -22,6 +22,7 @@ from .models import (
 )
 from .permissions import (
     ADMIN,
+    BURSAR,
     STAFF,
     STUDENT,
     PublishedResultsLockedForStaff,
@@ -53,7 +54,7 @@ def student_class_id(user):
 
 
 class MeView(APIView):
-    """GET your own school profile; PATCH your own email/phone (staff and admins only)."""
+    """GET your own school profile; PATCH your own email/phone (staff, admins and the bursar)."""
 
     permission_classes = (IsAuthenticated,)
     http_method_names = ("get", "patch", "head", "options")
@@ -62,7 +63,7 @@ class MeView(APIView):
         return Response(profile_payload(request.user))
 
     def patch(self, request):
-        if role_of(request.user) not in (STAFF, ADMIN):
+        if role_of(request.user) not in (STAFF, ADMIN, BURSAR):
             raise PermissionDenied("Please ask the school office to update these details.")
         serializer = ContactUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -171,10 +172,11 @@ class ResultViewSet(viewsets.ModelViewSet):
 
 class AnnouncementViewSet(viewsets.ModelViewSet):
     """Students: school-wide + own class (read-only). Staff: school-wide + their
-    classes; post/edit/delete only their own posts to their classes. Admin: all."""
+    classes; post/edit/delete only their own posts to their classes. Bursar:
+    school-wide only (read-only). Admin: all."""
 
     permission_classes = (IsAuthenticated, RoleIn, StudentsReadOnly)
-    allowed_roles = (STUDENT, STAFF, ADMIN)
+    allowed_roles = (STUDENT, STAFF, ADMIN, BURSAR)
     serializer_class = AnnouncementSerializer
 
     def get_queryset(self):
@@ -191,6 +193,8 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
             if self.action in ("update", "partial_update", "destroy"):
                 visible = Q(author=user, school_class_id__in=staff_class_ids(user))
             qs = qs.filter(visible)
+        elif role == BURSAR:
+            qs = qs.filter(school_class__isnull=True, published_at__lte=timezone.now())
         return qs
 
 

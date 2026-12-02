@@ -19,7 +19,7 @@ from .models import (
     phone_validator,
     staff_class_ids,
 )
-from .permissions import ADMIN, STAFF, PublishedResultsLockedForStaff, role_of
+from .permissions import ADMIN, BURSAR, STAFF, PublishedResultsLockedForStaff, role_of
 
 PUBLISHED_LOCKED = PublishedResultsLockedForStaff.message
 NOT_YOUR_CLASS = "You can only enter results for classes and subjects you teach."
@@ -254,8 +254,8 @@ def profile_payload(user) -> dict:
     """GET /api/school/me/ — the signed-in user's own school details (never anyone else's).
 
     `details` holds the office fields an admin keeps up to date through
-    /api/admin/users/. Staff and admins may change their own phone (and
-    email) via PATCH (ContactUpdateSerializer); students' details are read-only.
+    /api/admin/users/. Staff, admins and the bursar may change their own phone
+    (and email) via PATCH (ContactUpdateSerializer); students' details are read-only.
     """
     data = {
         "id": user.id, "username": user.username, "name": display_name(user), "role": user.role,
@@ -290,11 +290,17 @@ def profile_payload(user) -> dict:
     elif user.role == ADMIN:
         staff = StaffProfile.objects.filter(user=user).first()
         data["details"] = {"phone": staff.phone if staff else ""}
+    elif user.role == BURSAR:
+        staff = StaffProfile.objects.filter(user=user).first()
+        data["details"] = {
+            "staff_number": staff.staff_number if staff else "",
+            "phone": staff.phone if staff else "",
+        }
     return data
 
 
 class ContactUpdateSerializer(serializers.Serializer):
-    """PATCH /api/school/me/ — staff and admins update their own email and phone.
+    """PATCH /api/school/me/ — staff, admins and the bursar update their own email and phone.
 
     Only these two fields are accepted. Anything else (role, username, staff
     number, class...) is rejected with 400 rather than ignored, so a crafted

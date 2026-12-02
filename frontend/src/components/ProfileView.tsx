@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { portalLayout, profilePage as copy } from "@/content/portal";
+import { bursarPortal, portalLayout, profilePage as copy } from "@/content/portal";
 import type { AdminDetails, SchoolProfile, StaffDetails, StudentDetails } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { AsyncView } from "./AsyncView";
@@ -45,10 +45,11 @@ function Details({ rows }: { rows: [label: string, value: ReactNode][] }) {
 
 /** Who this is, at a glance: initials, name, role, ID, and class (students) or class-teacher role (staff). */
 function ProfileHeader({ profile }: { profile: SchoolProfile }) {
-  const idLabel = profile.role === "student" ? portalLayout.idLabel.student : profile.role === "staff" ? portalLayout.idLabel.staff : copy.personal.username;
+  const idLabel = profile.role === "admin" ? copy.personal.username : portalLayout.idLabel[profile.role];
   let place: string | null = null;
   if (profile.role === "student") place = profile.school_class ? `${profile.school_class.name} · ${profile.school_class.grade_label}` : portalLayout.noClassShort;
   if (profile.role === "staff" && profile.class_teacher_of?.length) place = portalLayout.classTeacherOf(profile.class_teacher_of.map((c) => c.name).join(", "));
+  if (profile.role === "bursar") place = bursarPortal.summary.office;
   return (
     <section aria-label={copy.headerLabel} className="flex flex-col gap-5 rounded-3xl bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 p-6 text-ink-inverse shadow-sm sm:flex-row sm:items-center sm:p-8 lg:col-span-2">
       <span className="self-start rounded-full ring-4 ring-primary-700 sm:self-center">
@@ -176,6 +177,25 @@ function StaffProfile({ profile, onSaved }: { profile: SchoolProfile; onSaved: (
   );
 }
 
+function BursarProfile({ profile, onSaved }: { profile: SchoolProfile; onSaved: () => void }) {
+  const details = profile.details as StaffDetails | undefined;
+  return (
+    <>
+      <Contact profile={profile} onSaved={onSaved} />
+      <Card id="profile-office" title={copy.personal.title}>
+        <Details
+          rows={[
+            [copy.personal.name, profile.name],
+            [copy.personal.staffId, profile.username],
+            [bursarPortal.summary.staffNumber, details?.staff_number ?? ""],
+          ]}
+        />
+      </Card>
+      <OfficeNote>{copy.officeNoteBursar}</OfficeNote>
+    </>
+  );
+}
+
 function AdminProfile({ profile, onSaved }: { profile: SchoolProfile; onSaved: () => void }) {
   return (
     <>
@@ -194,7 +214,7 @@ function AdminProfile({ profile, onSaved }: { profile: SchoolProfile; onSaved: (
 
 /**
  * The signed-in user's own profile: identity header, their details, and the
- * actions they may take on it. Staff and admins edit their own email and phone;
+ * actions they may take on it. Staff, admins and the bursar edit their own email and phone;
  * students' details are read-only (the office keeps a child's records). Everyone
  * can change their password.
  */
@@ -208,6 +228,7 @@ export function ProfileView() {
           {p.role === "student" && <StudentProfile profile={p} />}
           {p.role === "staff" && <StaffProfile profile={p} onSaved={profile.reload} />}
           {p.role === "admin" && <AdminProfile profile={p} onSaved={profile.reload} />}
+          {p.role === "bursar" && <BursarProfile profile={p} onSaved={profile.reload} />}
           <div className="rounded-2xl border border-surface-border bg-surface p-6 lg:col-span-2 lg:max-w-xl">
             <ChangePasswordForm username={p.username} />
           </div>
