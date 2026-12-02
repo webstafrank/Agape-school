@@ -224,6 +224,9 @@ class FeeStructureQuerySet(models.QuerySet):
             source = defaultdict(list)
             for row in self.filter(term=from_term).select_related("fee_item"):
                 source[row.grade].append(row)
+            if not source:
+                # Copying nothing would answer 200 and look like it worked.
+                raise ValidationError({"from_term": f"{from_term} has no fees set, so there is nothing to copy."})
             existing = set(self.filter(term=to_term).values_list("grade", flat=True).distinct())
             locked = self.locked_grades(to_term)
             report = {
@@ -378,6 +381,20 @@ class SkipReason:
     }
 
 
+_GRADE_ORDER = {value: i for i, value in enumerate(Grade.values)}
+
+
+def _billing_order(student):
+    """Invoice numbers run grade by grade in school order (PP1, PP2, Grade 1...; as text,
+    "grade-*" would sort before "pp*"), then class name, then admission number.
+    Students without a class sort last."""
+    profile = getattr(student, "student_profile", None)
+    cls = profile.school_class if profile else None
+    if cls is None:
+        return (len(_GRADE_ORDER), "", student.username)
+    return (_GRADE_ORDER.get(cls.grade, len(_GRADE_ORDER)), cls.name, student.username)
+
+
 class InvoiceQuerySet(AppendOnlyQuerySet):
     def open(self):
         return self.filter(voided_at__isnull=True)
@@ -420,20 +437,22 @@ class InvoiceQuerySet(AppendOnlyQuerySet):
             created, created_by_grade = [], Counter()
             skipped, skipped_by_grade, skipped_students = Counter(), defaultdict(Counter), []
             already, opt_ins_not_priced = 0, 0
-            for s in students.order_by("username"):
+            for s in sorted(students, key=_billing_order):
                 profile = getattr(s, "student_profile", None)
                 cls = profile.school_class if profile else None
                 grade = cls.grade if cls else None
                 reason = None
+                # An open invoice is final whatever has happened to the student since it was
+                # issued (deactivated, moved class, left the year): count it, never "skip" it.
+                if s.pk in invoiced:
+                    already += 1
+                    continue
                 if not s.is_active:
                     reason = SkipReason.INACTIVE
                 elif cls is None:
                     reason = SkipReason.NO_CLASS
                 elif cls.year != term.year:
                     reason = SkipReason.CLASS_NOT_IN_TERM_YEAR
-                elif s.pk in invoiced:
-                    already += 1
-                    continue
                 elif grade not in table:
                     reason = SkipReason.NO_FEE_TABLE
                 elif not table[grade]["compulsory"]:
@@ -530,10 +549,17 @@ class Invoice(models.Model):
     @property
     def total(self) -> Decimal:
         """Charges minus discounts, exact. Uses prefetched lines when present."""
-        total = ZERO
-        for line in self.lines.all():
-            total += line.signed_amount
-        return total
+        return self.charges - self.discounts
+
+    @property
+    def charges(self) -> Decimal:
+        """Sum of charge lines (what was billed before any discount or bursary)."""
+        return sum((l.amount for l in self.lines.all() if l.kind == InvoiceLine.Kind.CHARGE), ZERO)
+
+    @property
+    def discounts(self) -> Decimal:
+        """Sum of discount lines (bursaries, sibling discounts...), as a positive amount."""
+        return sum((l.amount for l in self.lines.all() if l.kind == InvoiceLine.Kind.DISCOUNT), ZERO)
 
     def clean(self):
         if self.student_id and self.student.role != STUDENT:

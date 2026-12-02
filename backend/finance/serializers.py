@@ -11,11 +11,30 @@ User = get_user_model()
 MONEY_FIELD = {"max_digits": 12, "decimal_places": 2, "min_value": CENTS}
 
 
+class StrictPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    """An id must be a whole number (or a string of digits). DRF's default coerces 1.5 and
+    True to 1, which would quietly bill or copy the wrong term instead of saying so."""
+
+    default_error_messages = {**serializers.PrimaryKeyRelatedField.default_error_messages,
+                              "incorrect_type": "Send the id as a whole number."}
+
+    def to_internal_value(self, data):
+        if isinstance(data, bool) or not (
+            isinstance(data, int) or (isinstance(data, str) and data.isascii() and data.isdigit())
+        ):
+            self.fail("incorrect_type", data_type=type(data).__name__)
+        return super().to_internal_value(data)
+
+
+class StrictModelSerializer(serializers.ModelSerializer):
+    serializer_related_field = StrictPrimaryKeyRelatedField
+
+
 def display_name(user) -> str | None:
     return (user.get_full_name() or user.username) if user else None
 
 
-class FeeItemSerializer(serializers.ModelSerializer):
+class FeeItemSerializer(StrictModelSerializer):
     in_use = serializers.SerializerMethodField()
 
     class Meta:
@@ -28,7 +47,7 @@ class FeeItemSerializer(serializers.ModelSerializer):
         return obj.is_used()
 
 
-class FeeStructureSerializer(serializers.ModelSerializer):
+class FeeStructureSerializer(StrictModelSerializer):
     amount = serializers.DecimalField(**MONEY_FIELD)
     grade_label = serializers.SerializerMethodField()
     term_label = serializers.CharField(source="term.__str__", read_only=True)
@@ -52,12 +71,12 @@ class FeeStructureSerializer(serializers.ModelSerializer):
 
 
 class CopyFeeStructuresSerializer(serializers.Serializer):
-    from_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
-    to_term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+    from_term = StrictPrimaryKeyRelatedField(queryset=Term.objects.all())
+    to_term = StrictPrimaryKeyRelatedField(queryset=Term.objects.all())
 
 
-class StudentFeeOptionSerializer(serializers.ModelSerializer):
-    student = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(role="student"))
+class StudentFeeOptionSerializer(StrictModelSerializer):
+    student = StrictPrimaryKeyRelatedField(queryset=User.objects.filter(role="student"))
     student_name = serializers.SerializerMethodField()
     fee_item_name = serializers.CharField(source="fee_item.name", read_only=True)
     created_by_name = serializers.SerializerMethodField()
@@ -74,9 +93,9 @@ class StudentFeeOptionSerializer(serializers.ModelSerializer):
         return display_name(obj.created_by)
 
 
-class InvoiceLineSerializer(serializers.ModelSerializer):
+class InvoiceLineSerializer(StrictModelSerializer):
     amount = serializers.DecimalField(**MONEY_FIELD)
-    fee_item = serializers.PrimaryKeyRelatedField(queryset=FeeItem.objects.all(), required=False, allow_null=True)
+    fee_item = StrictPrimaryKeyRelatedField(queryset=FeeItem.objects.all(), required=False, allow_null=True)
     fee_item_name = serializers.CharField(source="fee_item.name", read_only=True, default=None)
     signed_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     created_by_name = serializers.SerializerMethodField()
@@ -92,12 +111,14 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
         return display_name(obj.created_by)
 
 
-class InvoiceSerializer(serializers.ModelSerializer):
+class InvoiceSerializer(StrictModelSerializer):
     student = serializers.SerializerMethodField()
     school_class = serializers.SerializerMethodField()
     term = serializers.SerializerMethodField()
     grade_label = serializers.SerializerMethodField()
     lines = InvoiceLineSerializer(many=True, read_only=True)
+    charges = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    discounts = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     issued_by_name = serializers.SerializerMethodField()
     voided = serializers.BooleanField(source="is_void", read_only=True)
@@ -106,7 +127,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = ("id", "number", "student", "school_class", "grade", "grade_label", "term", "issued_at",
-                  "issued_by_name", "lines", "total", "voided", "voided_at", "voided_by_name", "void_reason")
+                  "issued_by_name", "lines", "charges", "discounts", "total", "voided", "voided_at", "voided_by_name", "void_reason")
         read_only_fields = fields
 
     def get_student(self, obj):
@@ -129,8 +150,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
 
 class GenerateInvoicesSerializer(serializers.Serializer):
-    term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
-    student = serializers.PrimaryKeyRelatedField(
+    term = StrictPrimaryKeyRelatedField(queryset=Term.objects.all())
+    student = StrictPrimaryKeyRelatedField(
         queryset=User.objects.filter(role="student"), required=False, allow_null=True,
         error_messages={"does_not_exist": "No student with that id."},
     )
