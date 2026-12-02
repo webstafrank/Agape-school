@@ -55,7 +55,8 @@ class FinanceView:
         raw = self.request.query_params.get(name)
         if raw in (None, ""):
             return None
-        if not raw.isdigit():
+        # isdigit() alone accepts "²" (int() then crashes: 500) and "१"/"１" (silently id 1).
+        if not (raw.isascii() and raw.isdigit()):
             raise ValidationError({name: f"{name} must be a whole-number id."})
         return int(raw)
 

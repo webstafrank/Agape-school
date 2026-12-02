@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 
 from school.models import SchoolClass
 
@@ -299,12 +299,15 @@ def test_after_a_void_generate_issues_a_fresh_invoice_with_a_new_number(school):
 def test_one_open_invoice_per_student_and_term_in_the_database(school):
     generate(school)
     inv = Invoice.objects.get(student=school.amy)
-    dup = Invoice(number="INV-2027-09999", student=school.amy, term=school.t1, school_class=school.g4_blue,
+    dup = Invoice(student=school.amy, term=school.t1, school_class=school.g4_blue,
                   grade="grade-4", issued_by=school.bursar)
     with pytest.raises(ValidationError, match="already has an invoice"):
         dup.save()
+    # Below the app: Django's own bulk_create (bypassing the guarded manager) still hits the
+    # database's partial unique constraint.
+    dup.number = "INV-2027-09999"
     with pytest.raises(IntegrityError), transaction.atomic():
-        Invoice.objects.bulk_create([dup])
+        models.QuerySet(Invoice).bulk_create([dup])
     assert Invoice.objects.filter(student=school.amy).count() == 1 and inv.pk
 
 

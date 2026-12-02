@@ -8,15 +8,20 @@ Design: docs/finance.md, with the owner decisions of 2026-12-02 that override it
       that term + grade. Corrections go on individual invoices as adjustment lines.
       Voiding every invoice for that term + grade unlocks it.
 
-Every rule lives here, on the models and their querysets, so no route (API, Django
-admin, shell, a later report job) can bypass it:
+Every rule lives here, on the models and their managers, so anything that goes through
+the models (API, Django admin, shell, a later report job) gets the same checks. Only raw
+SQL or Django's base QuerySet can go around them; the database constraints (unique open
+invoice per student+term, positive amounts) still hold there.
   - `DocumentSequence.next_number` hands out gapless numbers inside the caller's
-    transaction; a rollback gives the number back.
+    transaction; a rollback gives the number back. `Invoice.save` is its only caller for
+    invoices and refuses a hand-picked number; invoices can't be bulk-created.
   - `FeeStructure.save/delete` and its queryset's `update/delete/bulk_create` refuse to
     touch a locked (term, grade). `FeeStructure.objects.copy_between` copies a term's table.
   - `Invoice.objects.generate_for_term` issues invoices; `Invoice.add_line` and
     `Invoice.void` are the only ways an invoice changes after it is issued. Invoice and
-    line rows refuse edits and deletes at the model and queryset level.
+    line rows refuse edits and deletes at the model and queryset level, and
+    `InvoiceLine.save` refuses lines on void invoices and any discount that would take
+    the total below zero (under a lock on the invoice row).
 
 Money is Decimal end to end. An invoice total is derived from its lines, never stored.
 """
@@ -396,6 +401,12 @@ def _billing_order(student):
 
 
 class InvoiceQuerySet(AppendOnlyQuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        # bulk_create skips save(), so it would skip numbering, the term lock and validation.
+        raise ImmutableRowError("Invoices are issued one at a time by generate_for_term.")
+
+    bulk_create.queryset_only = True
+
     def open(self):
         return self.filter(voided_at__isnull=True)
 
@@ -487,12 +498,9 @@ class InvoiceQuerySet(AppendOnlyQuerySet):
             }
 
     def _issue(self, student, term, school_class, issued_by, rows) -> "Invoice":
-        invoice = Invoice(
-            number=DocumentSequence.next_number(Invoice.PREFIX, term.year),
-            student=student, term=term, school_class=school_class, grade=school_class.grade,
-            issued_by=issued_by,
-        )
-        invoice.save()
+        invoice = Invoice(student=student, term=term, school_class=school_class, grade=school_class.grade,
+                          issued_by=issued_by)
+        invoice.save()  # allocates the number inside this transaction
         InvoiceLine.objects.bulk_create([
             InvoiceLine(invoice=invoice, fee_item=r.fee_item, description=r.fee_item.name,
                         kind=InvoiceLine.Kind.CHARGE, amount=r.amount, created_by=issued_by)
@@ -572,10 +580,17 @@ class Invoice(models.Model):
             if self.pk:
                 self._assert_only_voiding()
             else:
-                if not self.number:
-                    raise ValidationError({"number": "Invoices are numbered when issued; use generate_for_term."})
+                if self.number:
+                    # Only the sequence hands out numbers, so a hand-picked one can never jump
+                    # ahead, collide later, or leave a gap.
+                    raise ValidationError({"number": "Invoice numbers are assigned automatically when it is issued."})
                 _lock_term(self.term_id)
-                self.full_clean()
+                self.number = DocumentSequence.next_number(self.PREFIX, self.term.year)
+                try:
+                    self.full_clean()
+                except ValidationError:
+                    self.number = ""  # the transaction rolls back, and the number with it
+                    raise
             super().save(*args, **kwargs)
 
     def _assert_only_voiding(self):
@@ -601,11 +616,7 @@ class Invoice(models.Model):
                 raise ValidationError({"invoice": "This invoice is void. Adjust the student's current invoice instead."})
             line = InvoiceLine(invoice=locked, kind=kind, amount=amount, description=(description or "").strip(),
                                fee_item=fee_item, created_by=created_by)
-            if kind == InvoiceLine.Kind.DISCOUNT and amount is not None and Decimal(amount) > locked.total:
-                raise ValidationError({"amount": (
-                    f"A discount of {Decimal(amount):,.2f} is more than this invoice's total of {locked.total:,.2f}."
-                )})
-            line.save()
+            line.save()  # InvoiceLine.save enforces "not void" and "discount <= total"
             return line
 
     def void(self, *, by, reason) -> "Invoice":
@@ -626,6 +637,9 @@ class InvoiceLineQuerySet(AppendOnlyQuerySet):
     def bulk_create(self, objs, *args, **kwargs):
         objs = list(objs)
         invoice_ids = {o.invoice_id for o in objs}
+        if any(o.kind == InvoiceLine.Kind.DISCOUNT for o in objs):
+            # The "discount <= total" check needs each line in order; InvoiceLine.save does that.
+            raise ValidationError({"kind": "Add discounts one at a time (Invoice.add_line)."})
         with transaction.atomic(using=self.db):
             if Invoice.objects.filter(pk__in=invoice_ids, voided_at__isnull=False).exists():
                 raise ValidationError({"invoice": "Lines cannot be added to a void invoice."})
@@ -671,9 +685,17 @@ class InvoiceLine(models.Model):
         if self.pk:
             raise ImmutableRowError("Invoice lines cannot be edited. Add another line to correct it.")
         with transaction.atomic():
-            if Invoice.objects.filter(pk=self.invoice_id, voided_at__isnull=False).exists():
+            # Lock the invoice so two discounts saved at once can't both pass the total check.
+            invoice = Invoice.objects.select_for_update().filter(pk=self.invoice_id).first()
+            if invoice is not None and invoice.is_void:
                 raise ValidationError({"invoice": "Lines cannot be added to a void invoice."})
             self.full_clean()
+            if self.kind == self.Kind.DISCOUNT:
+                total = invoice.total  # fresh from the database, under the lock
+                if self.amount > total:
+                    raise ValidationError({"amount": (
+                        f"A discount of {self.amount:,.2f} is more than this invoice's total of {total:,.2f}."
+                    )})
             super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

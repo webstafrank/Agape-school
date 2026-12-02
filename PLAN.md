@@ -83,9 +83,10 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
       to `/portal/bursar` (shell page), admin can create bursar users; tests: bursar gets 403
       on results, users and gallery-admin endpoints
       — owner decisions: bursar edits own email/phone like staff; sees school-wide announcements read-only. Sweep test walks every /api/ route x method and demands 403 outside an explicit bursar allowlist (new finance routes must be allowlisted on purpose), mutation-checked; portal (home, announcements, profile), admin can create bursars with staff no./phone, StaffProfile + Django admin accept bursars; fixed latent "anything not staff renders as student" fallbacks in 3 components; root conftest clears throttle cache (order-dependent 429s). Cold attacker critic: PASS, its 2 low findings fixed with regression tests. 338 backend + 352 frontend tests; CDP check at 375/768/1280, 0 console errors
-- [ ] `backend/finance/` app: FeeItem, FeeStructure (+ copy-from-previous-term), Invoice +
+- [x] `backend/finance/` app: FeeItem, FeeStructure (+ copy-from-previous-term), Invoice +
       InvoiceLine, DocumentSequence; bursar API with idempotent "generate invoices for term";
       tests: idempotency, gapless invoice numbers, permission matrix
+      — owner decisions: fees per grade per term; optional items are a per-student opt-in (StudentFeeOption); a grade's fee table locks once invoiced (corrections = adjustment lines, void all to unlock). Tournament of 2 isolated builders vs frozen rubric (/tmp/finance-invoices/critique/rubric.md): model-level variant won (rules on models/querysets, so admin/shell/item 3 can't bypass them); round 1 fixes + grafts, round 2 critic PASS (8/8 MUSTs, 32/36 mutants killed), its 2 low findings fixed. Invoice numbers INV-<term year>-NNNNN, school order, gapless incl. rollback; concurrency test run on PostgreSQL. 430 backend tests (sqlite) + 121 finance/bursar tests on PostgreSQL
 - [ ] Payments + receipts + void + student statements; data migration from `FeeRecord`
       (balances identical before/after); `/api/fees/` served from finance with unchanged
       response shape; object-level tests (student A cannot read B's invoice/receipt by ID);

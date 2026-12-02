@@ -9,7 +9,9 @@ import pytest
 from school.models import SchoolClass
 
 from .conftest import client_for
-from .models import DocumentSequence, Invoice
+from django.core.exceptions import ValidationError
+
+from .models import DocumentSequence, ImmutableRowError, Invoice, InvoiceLine
 
 D = Decimal
 GENERATE = "/api/finance/invoices/generate/"
@@ -136,3 +138,66 @@ def test_voiding_never_frees_a_number(school):
     assert numbers == ["INV-2027-00001", "INV-2027-00002", "INV-2027-00003", "INV-2027-00004"]
     assert Invoice.objects.get(student=school.amy, voided_at__isnull=True).number == "INV-2027-00004"
     assert DocumentSequence.objects.get(prefix="INV", year=2027).last_value == 4
+
+
+# --- critic round 2 ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/api/finance/invoices/", "/api/finance/fee-structures/", "/api/finance/fee-options/"])
+@pytest.mark.parametrize("value", ["²", "१", "１", "1.0", "-1"])
+def test_id_filters_never_500_and_never_accept_non_ascii_digits(school, path, value):
+    param = "student" if path.endswith("fee-options/") else "term"
+    res = client_for(school.bursar).get(path, {param: value})
+    assert res.status_code == 400, res.content
+    assert param in res.json()
+
+
+def test_hand_picked_invoice_numbers_are_refused(school):
+    inv = Invoice(number="INV-2027-00999", student=school.amy, term=school.t1, school_class=school.g4_blue,
+                  grade="grade-4", issued_by=school.bursar)
+    with pytest.raises(ValidationError, match="assigned automatically"):
+        inv.save()
+    assert not Invoice.objects.exists()
+    assert not DocumentSequence.objects.exists()
+
+
+def test_invoices_cannot_be_bulk_created(school):
+    inv = Invoice(student=school.amy, term=school.t1, school_class=school.g4_blue,
+                  grade="grade-4", issued_by=school.bursar)
+    with pytest.raises(ImmutableRowError):
+        Invoice.objects.bulk_create([inv])
+    assert not Invoice.objects.exists()
+
+
+def test_an_invalid_invoice_does_not_burn_a_number(school):
+    bad = Invoice(student=school.amy, term=school.t1, school_class=school.g4_blue,
+                  grade="grade-7", issued_by=school.bursar)  # grade doesn't match the class
+    with pytest.raises(ValidationError):
+        bad.save()
+    generate(school)
+    assert sorted(Invoice.objects.values_list("number", flat=True))[0] == "INV-2027-00001"
+
+
+def test_a_discount_saved_directly_can_never_push_a_total_below_zero(school):
+    generate(school)
+    inv = Invoice.objects.get(student=school.amy)  # total 19750.50
+    over = InvoiceLine(invoice=inv, kind="discount", amount=D("19750.51"), description="Too much",
+                       created_by=school.bursar)
+    with pytest.raises(ValidationError, match="more than this invoice's total"):
+        over.save()
+    InvoiceLine(invoice=inv, kind="discount", amount=D("19750.50"), description="Full bursary",
+                created_by=school.bursar).save()
+    inv.refresh_from_db()
+    assert inv.total == D("0.00")
+    with pytest.raises(ValidationError, match="more than this invoice's total"):
+        InvoiceLine(invoice=inv, kind="discount", amount=D("0.01"), description="One cent more",
+                    created_by=school.bursar).save()
+
+
+def test_discounts_cannot_be_bulk_created(school):
+    generate(school)
+    inv = Invoice.objects.get(student=school.amy)
+    with pytest.raises(ValidationError, match="one at a time"):
+        InvoiceLine.objects.bulk_create([InvoiceLine(invoice=inv, kind="discount", amount=D("1.00"),
+                                                     description="Bulk", created_by=school.bursar)])
+    assert not inv.lines.filter(kind="discount").exists()
