@@ -3,18 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { portalLayout as copy, portalShell } from "@/content/portal";
+import { portalLayout as copy, portalShell, type PortalRole } from "@/content/portal";
 import type { User } from "@/lib/api";
 import { InitialsBadge } from "./InitialsBadge";
 import { PortalIcon } from "./PortalIcon";
 import { PortalProfileProvider, useSchoolProfile } from "./PortalProfile";
 
-type PortalRole = "student" | "staff";
-
-/** "Grade 5 Blue" for a student, "Class teacher, Grade 5 Blue" for a class teacher; the role until the profile loads. */
+/**
+ * "Grade 5 Blue" for a student, "Class teacher, Grade 5 Blue" for a class teacher,
+ * "Bursar" for the bursar; the role until the profile loads.
+ */
 function RoleLine({ role }: { role: PortalRole }) {
   const profile = useSchoolProfile();
-  if (profile.status !== "ready") return <>{copy.roleLine[role]}</>;
+  if (role === "bursar" || profile.status !== "ready") return <>{copy.roleLine[role]}</>;
   const p = profile.data;
   if (role === "student") return <>{p.school_class ? p.school_class.name : copy.noClassShort}</>;
   const lead = p.class_teacher_of?.[0];
@@ -22,7 +23,8 @@ function RoleLine({ role }: { role: PortalRole }) {
 }
 
 function Frame({ user, onLogout, children }: { user: User; onLogout: () => void; children: ReactNode }) {
-  const role: PortalRole = user.role === "staff" ? "staff" : "student";
+  // PortalShell never renders this layout for admins (they keep their own tabs).
+  const role = user.role as PortalRole;
   const pathname = usePathname() ?? "";
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
   const ids = useId();
@@ -141,7 +143,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
 }
 
 /**
- * Student and staff portal layout: a sidebar with the user's profile card,
+ * Student, staff and bursar portal layout: a sidebar with the user's profile card,
  * grouped navigation and Log out (>= lg), or a compact bar with a Menu button
  * that opens the same panel (< lg). Admin pages keep their own tabs.
  */

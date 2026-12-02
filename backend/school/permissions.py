@@ -1,6 +1,6 @@
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-STUDENT, STAFF, ADMIN = "student", "staff", "admin"
+STUDENT, STAFF, ADMIN, BURSAR = "student", "staff", "admin", "bursar"
 
 
 def role_of(user) -> str | None:
@@ -26,7 +26,8 @@ class PublishedResultsLockedForStaff(BasePermission):
 
 
 class StudentsReadOnly(BasePermission):
-    """Students may read (their own, scoped) data but never write."""
+    """Only staff and admins write. Students (and the bursar, where a view lets
+    them read at all) get safe methods only."""
 
     def has_permission(self, request, view):
         return request.method in SAFE_METHODS or role_of(request.user) in (STAFF, ADMIN)

@@ -17,11 +17,11 @@ export function detailsFromForm(fd: FormData, role: Role): Partial<AdminUserInpu
   if (role === "student") {
     return { date_of_birth: get("date_of_birth") || null, guardian_name: get("guardian_name"), guardian_phone: get("guardian_phone") };
   }
-  if (role === "staff") return { staff_number: get("staff_number"), phone: get("phone") };
+  if (role === "staff" || role === "bursar") return { staff_number: get("staff_number"), phone: get("phone") };
   return {};
 }
 
-/** Office-only profile details for a student (DOB, guardian) or staff member (staff no., phone). */
+/** Office-only profile details for a student (DOB, guardian) or a staff member or bursar (staff no., phone). */
 export function AdminProfileFields({ idPrefix, role, user }: { idPrefix: string; role: Role; user?: AdminUser }) {
   if (role === "admin") return null;
   const field = (name: string, label: string, props: Record<string, unknown> = {}) => (
@@ -44,7 +44,11 @@ export function AdminProfileFields({ idPrefix, role, user }: { idPrefix: string;
     </>
   ) : (
     <>
-      {field("staff_number", copy.staffNumber, { maxLength: 30, defaultValue: user?.staff_number ?? "" })}
+      {/* TSC numbers are for teachers; a bursar just has the school's staff number. */}
+      {field("staff_number", role === "staff" ? copy.staffNumber : copy.employeeNumber, {
+        maxLength: 30,
+        defaultValue: user?.staff_number ?? "",
+      })}
       {field("phone", copy.phone, { ...phone, defaultValue: user?.phone ?? "" })}
     </>
   );

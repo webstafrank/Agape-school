@@ -59,7 +59,7 @@ per CLAUDE.md before being checked off.
       global announcements; edit admissions enquiries status
       — adminapi app (/api/admin/*, admin-only): users (create w/ one-time generated password, class placement, deactivate, reset), classes + teaching assignments, terms (current/publish), media approve/hide/delete, enquiry status, overview counts; 7 portal pages; subjects/timetable/fees stay in Django admin; useApi keeps data on refresh; 57 backend + 15 frontend tests, mutation-checked; CDP E2E 16/16
 
-## Phase 4 — Polish and deploy
+## Phase 4 — Polish
 
 - [x] Loading, empty, and error states for every portal page; friendly 404/500
       — not-found/error/global-error pages (Next 16 unstable_retry, digest shown, no raw message); portal errors classified (session ended → sign-in link back, forbidden, offline, server) + shared actionError for every action, mark sheet keeps scores on session expiry; API JSON 404/500 when DEBUG=False; news detail moved off ISR (failed first ISR render gave a bare 500) — verified on a prod build; 4 backend + 19 frontend tests
@@ -72,6 +72,39 @@ per CLAUDE.md before being checked off.
       UPDATE 2026-12-01 (owner decision): the hero background video (all devices) makes the video's first
       frame the Lighthouse LCP by design, so Home measures ~82 on mobile with hero videos approved (93 without).
       Budget for Home relaxed accordingly; the motto itself still paints at ~0.2s and no video loads before `load`
+
+## Phase 5 — Finance (school fees + expenditure)
+
+Design: `docs/finance.md`. Owner decisions 2026-12-02: new `bursar` role runs finance,
+admin gets read-only reports, staff get nothing; payments entered by hand (cash / bank /
+M-Pesa code / cheque) with numbered receipts; no parent role yet.
+
+- [x] Bursar role: `User.Role.BURSAR`, `BURSAR` in `school/permissions.py`, portal routing
+      to `/portal/bursar` (shell page), admin can create bursar users; tests: bursar gets 403
+      on results, users and gallery-admin endpoints
+      — owner decisions: bursar edits own email/phone like staff; sees school-wide announcements read-only. Sweep test walks every /api/ route x method and demands 403 outside an explicit bursar allowlist (new finance routes must be allowlisted on purpose), mutation-checked; portal (home, announcements, profile), admin can create bursars with staff no./phone, StaffProfile + Django admin accept bursars; fixed latent "anything not staff renders as student" fallbacks in 3 components; root conftest clears throttle cache (order-dependent 429s). Cold attacker critic: PASS, its 2 low findings fixed with regression tests. 338 backend + 352 frontend tests; CDP check at 375/768/1280, 0 console errors
+- [ ] `backend/finance/` app: FeeItem, FeeStructure (+ copy-from-previous-term), Invoice +
+      InvoiceLine, DocumentSequence; bursar API with idempotent "generate invoices for term";
+      tests: idempotency, gapless invoice numbers, permission matrix
+- [ ] Payments + receipts + void + student statements; data migration from `FeeRecord`
+      (balances identical before/after); `/api/fees/` served from finance with unchanged
+      response shape; object-level tests (student A cannot read B's invoice/receipt by ID);
+      duplicate M-Pesa/bank reference rejected
+- [ ] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
+- [ ] Report endpoints (term summary, defaulters, expenses by category, income vs
+      expenditure by month) with `?format=csv`; tests assert exact Decimal totals
+- [ ] Bursar UI: fee setup + invoice generation
+- [ ] Bursar UI: record payments, printable receipt page; student portal "My receipts"
+- [ ] Bursar UI: expenses
+- [ ] Bursar UI: dashboard + reports; admin read-only Finance page; demo finance data in
+      `seed_demo_school`
+- [ ] Drop `FeeRecord` model, admin and serializer once nothing reads it
+
+Later (not scheduled): M-Pesa Daraja C2B auto-import + reconciliation, parent role,
+SMS/email fee reminders, per-category budgets.
+
+## Phase 6 — Deploy
+
 - [ ] Deploy backend to Railway with production Postgres, env vars, DEBUG=False,
       migrations run; `/api/health/` returns 200 in production
 - [ ] Deploy frontend to Vercel with production env vars pointing at the API;

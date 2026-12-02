@@ -37,6 +37,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
 
     STUDENT_DETAILS = ("date_of_birth", "guardian_name", "guardian_phone")
     STAFF_DETAILS = ("staff_number", "phone")
+    # Employees whose staff number and phone the office keeps (admins edit their own phone on /me).
+    EMPLOYEE_ROLES = ("staff", "bursar")
 
     class Meta:
         model = User
@@ -49,7 +51,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
         return getattr(user, "student_profile", None) if user.role == "student" else None
 
     def _staff_profile(self, user):
-        return getattr(user, "staff_profile", None) if user.role == "staff" else None
+        return getattr(user, "staff_profile", None) if user.role in self.EMPLOYEE_ROLES else None
 
     def get_class_name(self, user):
         profile = self._profile(user)
@@ -90,8 +92,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
             if attrs.get(name) not in (None, "") and role != "student":
                 errors[name] = "Only students have this detail."
         for name in self.STAFF_DETAILS:
-            if attrs.get(name) not in (None, "") and role != "staff":
-                errors[name] = "Only staff have this detail."
+            if attrs.get(name) not in (None, "") and role not in self.EMPLOYEE_ROLES:
+                errors[name] = "Only staff and bursars have this detail."
         if errors:
             raise serializers.ValidationError(errors)
         for name in ("guardian_name", "staff_number", "guardian_phone", "phone"):
@@ -123,7 +125,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
                 values["school_class"] = school_class
             profile, _ = StudentProfile.objects.update_or_create(user=user, defaults=values)
             user.student_profile = profile  # replace the cached (stale) profile for the response
-        elif user.role == "staff":
+        elif user.role in self.EMPLOYEE_ROLES:
             values = {n: details[n] for n in self.STAFF_DETAILS if n in details}
             if values or not StaffProfile.objects.filter(user=user).exists():
                 profile, _ = StaffProfile.objects.update_or_create(user=user, defaults=values)

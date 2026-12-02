@@ -4,10 +4,10 @@ import { portalHome, portals } from "@/content/portal";
 import { ProfileSummary } from "./ProfileSummary";
 import { usePortalUser } from "./PortalShell";
 
-/** Greeting band at the top of the student and staff home pages, with the profile summary card. */
+/** Greeting band at the top of the student, staff and bursar home pages, with the profile summary card. */
 export function PortalWelcome() {
   const user = usePortalUser();
-  const role = user.role === "staff" ? "staff" : "student";
+  const role = user.role;
   return (
     <header className="rounded-3xl bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 p-5 text-ink-inverse shadow-sm sm:p-8">
       <div className="grid gap-6 md:grid-cols-2 md:items-center">

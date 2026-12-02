@@ -55,7 +55,7 @@ class UserViewSet(AdminOnly, mixins.ListModelMixin, mixins.RetrieveModelMixin, m
     def get_queryset(self):
         qs = User.objects.select_related("student_profile__school_class", "staff_profile").order_by("role", "username")
         p = self.request.query_params
-        if p.get("role") in ("student", "staff", "admin"):
+        if p.get("role") in User.Role.values:
             qs = qs.filter(role=p["role"])
         if p.get("school_class", "").isdigit():
             qs = qs.filter(student_profile__school_class_id=int(p["school_class"]))

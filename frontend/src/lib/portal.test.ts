@@ -6,6 +6,15 @@ describe("portal routing", () => {
     expect(portalPath("student")).toBe("/portal/student");
     expect(portalPath("staff")).toBe("/portal/staff");
     expect(portalPath("admin")).toBe("/portal/admin");
+    expect(portalPath("bursar")).toBe("/portal/bursar");
+  });
+
+  it("keeps the bursar inside the bursar portal", () => {
+    expect(afterLoginPath("bursar", "/portal/bursar/profile")).toBe("/portal/bursar/profile");
+    expect(afterLoginPath("bursar", "/portal/admin/users")).toBe("/portal/bursar");
+    expect(afterLoginPath("bursar", "/portal/student/fees")).toBe("/portal/bursar");
+    expect(afterLoginPath("bursar", "/portal/bursarX")).toBe("/portal/bursar");
+    expect(afterLoginPath("student", "/portal/bursar")).toBe("/portal/student");
   });
 
   it("honours next only inside the user's own portal", () => {

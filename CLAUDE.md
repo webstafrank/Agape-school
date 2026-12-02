@@ -38,6 +38,12 @@ stop and explain why instead.
   posts announcements to own classes.
 - `admin` — manages users, classes, terms, site content, gallery, global
   announcements.
+- `bursar` — runs finance: fee structures, invoices, payments, receipts,
+  expenses, financial reports. No access to results, users or site content.
+  Admin sees finance reports read-only. Design: `docs/finance.md`.
+- Finance records (invoices, payments, expenses) are never edited or deleted
+  after posting, only voided with a reason. Balances are derived, never stored.
+  Students may read only their own statement and receipts.
 - Students must NEVER be able to read other students' results, even by
   guessing IDs. Every results endpoint needs an object-level permission test.
 - This site involves children: no public listing of student names or photos.
