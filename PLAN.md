@@ -78,3 +78,32 @@ per CLAUDE.md before being checked off.
       production homepage returns 200 and contains "Your future is here"
 - [ ] End-to-end smoke test against production: login as seeded test student
       and staff, load each portal dashboard, then document the URLs in README
+
+## Phase 5 — Finance (school fees + expenditure)
+
+Design: `docs/finance.md`. Owner decisions 2026-12-02: new `bursar` role runs finance,
+admin gets read-only reports, staff get nothing; payments entered by hand (cash / bank /
+M-Pesa code / cheque) with numbered receipts; no parent role yet.
+
+- [ ] Bursar role: `User.Role.BURSAR`, `BURSAR` in `school/permissions.py`, portal routing
+      to `/portal/bursar` (shell page), admin can create bursar users; tests: bursar gets 403
+      on results, users and gallery-admin endpoints
+- [ ] `backend/finance/` app: FeeItem, FeeStructure (+ copy-from-previous-term), Invoice +
+      InvoiceLine, DocumentSequence; bursar API with idempotent "generate invoices for term";
+      tests: idempotency, gapless invoice numbers, permission matrix
+- [ ] Payments + receipts + void + student statements; data migration from `FeeRecord`
+      (balances identical before/after); `/api/fees/` served from finance with unchanged
+      response shape; object-level tests (student A cannot read B's invoice/receipt by ID);
+      duplicate M-Pesa/bank reference rejected
+- [ ] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
+- [ ] Report endpoints (term summary, defaulters, expenses by category, income vs
+      expenditure by month) with `?format=csv`; tests assert exact Decimal totals
+- [ ] Bursar UI: fee setup + invoice generation
+- [ ] Bursar UI: record payments, printable receipt page; student portal "My receipts"
+- [ ] Bursar UI: expenses
+- [ ] Bursar UI: dashboard + reports; admin read-only Finance page; demo finance data in
+      `seed_demo_school`
+- [ ] Drop `FeeRecord` model, admin and serializer once nothing reads it
+
+Later (not scheduled): M-Pesa Daraja C2B auto-import + reconciliation, parent role,
+SMS/email fee reminders, per-category budgets.
