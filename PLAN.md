@@ -59,7 +59,7 @@ per CLAUDE.md before being checked off.
       global announcements; edit admissions enquiries status
       — adminapi app (/api/admin/*, admin-only): users (create w/ one-time generated password, class placement, deactivate, reset), classes + teaching assignments, terms (current/publish), media approve/hide/delete, enquiry status, overview counts; 7 portal pages; subjects/timetable/fees stay in Django admin; useApi keeps data on refresh; 57 backend + 15 frontend tests, mutation-checked; CDP E2E 16/16
 
-## Phase 4 — Polish and deploy
+## Phase 4 — Polish
 
 - [x] Loading, empty, and error states for every portal page; friendly 404/500
       — not-found/error/global-error pages (Next 16 unstable_retry, digest shown, no raw message); portal errors classified (session ended → sign-in link back, forbidden, offline, server) + shared actionError for every action, mark sheet keeps scores on session expiry; API JSON 404/500 when DEBUG=False; news detail moved off ISR (failed first ISR render gave a bare 500) — verified on a prod build; 4 backend + 19 frontend tests
@@ -72,12 +72,6 @@ per CLAUDE.md before being checked off.
       UPDATE 2026-12-01 (owner decision): the hero background video (all devices) makes the video's first
       frame the Lighthouse LCP by design, so Home measures ~82 on mobile with hero videos approved (93 without).
       Budget for Home relaxed accordingly; the motto itself still paints at ~0.2s and no video loads before `load`
-- [ ] Deploy backend to Railway with production Postgres, env vars, DEBUG=False,
-      migrations run; `/api/health/` returns 200 in production
-- [ ] Deploy frontend to Vercel with production env vars pointing at the API;
-      production homepage returns 200 and contains "Your future is here"
-- [ ] End-to-end smoke test against production: login as seeded test student
-      and staff, load each portal dashboard, then document the URLs in README
 
 ## Phase 5 — Finance (school fees + expenditure)
 
@@ -107,3 +101,12 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
 
 Later (not scheduled): M-Pesa Daraja C2B auto-import + reconciliation, parent role,
 SMS/email fee reminders, per-category budgets.
+
+## Phase 6 — Deploy
+
+- [ ] Deploy backend to Railway with production Postgres, env vars, DEBUG=False,
+      migrations run; `/api/health/` returns 200 in production
+- [ ] Deploy frontend to Vercel with production env vars pointing at the API;
+      production homepage returns 200 and contains "Your future is here"
+- [ ] End-to-end smoke test against production: login as seeded test student
+      and staff, load each portal dashboard, then document the URLs in README

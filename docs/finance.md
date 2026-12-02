@@ -1,6 +1,6 @@
 # Finance module: school fees + expenditure
 
-Status: approved design (2026-12-02). Build order is Phase 5 of `PLAN.md`.
+Status: approved design (2026-12-02). Build order is Phase 5 of `PLAN.md`, ahead of deploy (Phase 6).
 
 ## Why
 
