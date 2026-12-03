@@ -779,10 +779,25 @@ export type GenerateInvoicesReport = {
   invoice_numbers: string[];
 };
 
+/** Counts behind the "set up a term" steps, from GET /api/finance/setup-status/?term=. */
+export type FinanceSetupStatus = {
+  term: number;
+  active_items: number;
+  active_optional_items: number;
+  /** Grades with at least one compulsory fee this term (they can be invoiced), in school order. */
+  grades_priced: Grade[];
+  /** Grades with a non-void invoice this term: their fee rows are locked. */
+  grades_locked: Grade[];
+  /** Opt-ins of active students (opt-ins are not per term). */
+  opt_ins: number;
+  open_invoices: number;
+};
+
 const flag = (b?: boolean) => (b === undefined ? undefined : String(b));
 
 export const financeApi = {
   terms: () => getTerms(),
+  setupStatus: (term: number) => apiFetch<FinanceSetupStatus>(`/api/finance/setup-status/${qs({ term })}`),
 
   feeItems: (active?: boolean) => apiFetch<FeeItem[]>(`/api/finance/fee-items/${qs({ active: flag(active) })}`),
   createFeeItem: (data: FeeItemInput) => apiFetch<FeeItem>("/api/finance/fee-items/", { method: "POST", body: data }),

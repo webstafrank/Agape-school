@@ -10,10 +10,11 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from django.contrib.auth import get_user_model
 
-from school.models import Grade
+from school.models import Grade, Term
 
 from .models import FeeItem, FeeStructure, Invoice, InvoiceLine, StudentFeeOption
 from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
@@ -199,3 +200,32 @@ class InvoiceViewSet(FinanceView, viewsets.ReadOnlyModelViewSet):
         s.is_valid(raise_exception=True)
         invoice.void(by=request.user, reason=s.validated_data["reason"])
         return self._fresh(invoice.pk)
+
+
+class SetupStatusView(FinanceView, APIView):
+    """Counts for the bursar's "set up a term" steps, in a handful of aggregate queries.
+
+    The UI shows where a term stands (items -> fees -> optional items -> invoices) on every
+    finance page; fetching every invoice and opt-in to count them client-side does not scale.
+    """
+
+    def get(self, request):
+        term_id = self.int_param("term")
+        if term_id is None:
+            raise ValidationError({"term": "term is required."})
+        term = Term.objects.filter(pk=term_id).first()
+        if term is None:
+            raise ValidationError({"term": "No term with that id."})
+        order = [g for g, _ in Grade.choices]
+        priced = set(FeeStructure.objects.filter(term=term, fee_item__is_optional=False)
+                     .values_list("grade", flat=True).distinct())
+        locked = FeeStructure.objects.locked_grades(term)
+        return Response({
+            "term": term.pk,
+            "active_items": FeeItem.objects.filter(is_active=True).count(),
+            "active_optional_items": FeeItem.objects.filter(is_active=True, is_optional=True).count(),
+            "grades_priced": [g for g in order if g in priced],
+            "grades_locked": [g for g in order if g in locked],
+            "opt_ins": StudentFeeOption.objects.filter(student__is_active=True).count(),
+            "open_invoices": Invoice.objects.filter(term=term, voided_at__isnull=True).count(),
+        })

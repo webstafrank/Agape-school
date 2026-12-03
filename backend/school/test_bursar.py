@@ -57,6 +57,7 @@ BURSAR_ALLOWED = {
     "api/finance/fee-options/": {"get", "post"},
     "api/finance/fee-options/<pk>/": {"get", "delete"},
     "api/finance/students/": {"get"},
+    "api/finance/setup-status/": {"get"},
     "api/finance/invoices/": {"get"},
     "api/finance/invoices/<pk>/": {"get"},
     "api/finance/invoices/generate/": {"post"},

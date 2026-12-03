@@ -6,6 +6,7 @@ This list must stay narrow: name, admission number and class, nothing a guardian
 import pytest
 
 from .conftest import client_for
+from .models import Invoice
 
 URL = "/api/finance/students/"
 
@@ -70,3 +71,50 @@ def test_fee_options_filter_by_class(school, bursar):
     assert res.status_code == 200
     assert [r["id"] for r in res.json()] == [a.pk]
     assert bursar.get("/api/finance/fee-options/", {"school_class": "x"}).status_code == 400
+
+
+# --- GET /api/finance/setup-status/ -------------------------------------------------
+
+STATUS = "/api/finance/setup-status/"
+
+
+def test_setup_status_counts_one_term(school, bursar):
+    school.opt_in(school.amy, school.lunch)
+    school.opt_in(school.cal, school.lunch)
+    Invoice.objects.generate_for_term(school.t1, issued_by=school.bursar)
+    res = bursar.get(STATUS, {"term": school.t1.pk})
+    assert res.status_code == 200
+    assert res.json() == {
+        "term": school.t1.pk,
+        "active_items": 4,
+        "active_optional_items": 2,
+        "grades_priced": ["grade-4", "grade-7"],  # pp1 has only an optional row: not priced
+        "grades_locked": ["grade-4", "grade-7"],
+        "opt_ins": 2,
+        "open_invoices": 3,
+    }
+    empty = bursar.get(STATUS, {"term": school.t2.pk}).json()
+    assert (empty["grades_priced"], empty["grades_locked"], empty["open_invoices"]) == ([], [], 0)
+
+
+def test_setup_status_ignores_voided_invoices_and_inactive_items(school, bursar):
+    Invoice.objects.generate_for_term(school.t1, issued_by=school.bursar)
+    for inv in Invoice.objects.filter(grade="grade-7"):
+        inv.void(by=school.bursar, reason="wrong class")
+    school.activity.is_active = False
+    school.activity.save()
+    body = bursar.get(STATUS, {"term": school.t1.pk}).json()
+    assert body["open_invoices"] == 2
+    assert body["grades_locked"] == ["grade-4"]
+    assert body["active_items"] == 3
+
+
+@pytest.mark.parametrize("params", [{}, {"term": "x"}, {"term": 999999}])
+def test_setup_status_needs_a_real_term(bursar, params):
+    assert bursar.get(STATUS, params).status_code == 400
+
+
+def test_setup_status_refuses_staff_and_students(school):
+    assert client_for(school.teacher).get(STATUS, {"term": school.t1.pk}).status_code == 403
+    assert client_for(school.amy).get(STATUS, {"term": school.t1.pk}).status_code == 403
+    assert client_for(school.admin).get(STATUS, {"term": school.t1.pk}).status_code == 200
