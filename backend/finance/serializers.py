@@ -93,6 +93,25 @@ class StudentFeeOptionSerializer(StrictModelSerializer):
         return display_name(obj.created_by)
 
 
+class StudentListSerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
+    school_class = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ("id", "username", "name", "school_class")
+        read_only_fields = fields
+
+    def get_name(self, obj):
+        return display_name(obj)
+
+    def get_school_class(self, obj):
+        cls = getattr(getattr(obj, "student_profile", None), "school_class", None)
+        if cls is None:
+            return None
+        return {"id": cls.pk, "name": cls.name, "grade": cls.grade, "grade_label": grade_label(cls.grade), "year": cls.year}
+
+
 class InvoiceLineSerializer(StrictModelSerializer):
     amount = serializers.DecimalField(**MONEY_FIELD)
     fee_item = StrictPrimaryKeyRelatedField(queryset=FeeItem.objects.all(), required=False, allow_null=True)

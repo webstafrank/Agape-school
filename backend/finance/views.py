@@ -4,12 +4,14 @@ Views only parse input and call the models; the rules (locking, numbering, appen
 invoices, Decimal totals) live in finance/models.py so every route gets them for free.
 """
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch, ProtectedError
+from django.db.models import Prefetch, ProtectedError, Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from django.contrib.auth import get_user_model
 
 from school.models import Grade
 
@@ -23,10 +25,12 @@ from .serializers import (
     InvoiceLineSerializer,
     InvoiceSerializer,
     StudentFeeOptionSerializer,
+    StudentListSerializer,
     VoidSerializer,
 )
 
 GRADES = {g for g, _ in Grade.choices}
+User = get_user_model()
 
 
 def as_drf_error(exc: DjangoValidationError) -> ValidationError:
@@ -114,10 +118,35 @@ class StudentFeeOptionViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListM
             qs = qs.filter(student_id=student)
         if (item := self.int_param("fee_item")) is not None:
             qs = qs.filter(fee_item_id=item)
+        if (cls := self.int_param("school_class")) is not None:
+            qs = qs.filter(student__student_profile__school_class_id=cls)
         return qs
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+
+class StudentListViewSet(FinanceView, mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Who can be billed: active students with their current class. List only, no detail route.
+
+    The bursar cannot read /api/admin/users/; this is the narrow slice finance needs (name,
+    admission number, class) to tick opt-ins and pick a student. No guardian, birth date or
+    contact fields, so it reveals nothing the invoice list doesn't already.
+    """
+
+    serializer_class = StudentListSerializer
+
+    def get_queryset(self):
+        qs = (User.objects.filter(role="student", is_active=True)
+              .select_related("student_profile__school_class")
+              .order_by("first_name", "last_name", "username"))
+        if (cls := self.int_param("school_class")) is not None:
+            qs = qs.filter(student_profile__school_class_id=cls)
+        if grade := self.grade_param():
+            qs = qs.filter(student_profile__school_class__grade=grade)
+        if q := (self.request.query_params.get("q") or "").strip()[:60]:
+            qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+        return qs
 
 
 class InvoiceViewSet(FinanceView, viewsets.ReadOnlyModelViewSet):
