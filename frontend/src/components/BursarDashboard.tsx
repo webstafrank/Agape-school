@@ -1,14 +1,17 @@
 "use client";
 
+import { setupSteps } from "@/content/finance";
 import { bursarPortal as copy, portalHome as home, studentPortal } from "@/content/portal";
 import { getAnnouncements, type StaffDetails } from "@/lib/api";
 import { hintFrom, newThisWeek } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
+import { nextStep, useSetupProgress } from "@/lib/useSetupProgress";
 import { ActionGrid } from "./ActionGrid";
 import { ActionTile } from "./ActionTile";
 import { AnnouncementPreview } from "./AnnouncementPreview";
 import { AsyncView } from "./AsyncView";
 import { DashboardCard } from "./DashboardCard";
+import { FeeSetupSteps } from "./FeeSetupSteps";
 import { PortalWelcome } from "./PortalWelcome";
 import { useSchoolProfile } from "./PortalProfile";
 import { usePortalUser } from "./PortalShell";
@@ -16,22 +19,33 @@ import { usePortalUser } from "./PortalShell";
 const loadAnnouncements = () => getAnnouncements();
 
 /**
- * Bursar home: who you are, what you can do, and school-wide news. Finance tiles
- * (fees, payments, expenses, reports) join the action grid as each one ships.
+ * Bursar home: who you are, where this term's fee setup stands (and the next step),
+ * what you can do, and school-wide news. Payments, expenses and reports join the
+ * action grid as each one ships.
  */
 export function BursarDashboard() {
   const user = usePortalUser();
   const announcements = useApi(loadAnnouncements);
   const profile = useSchoolProfile();
+  const progress = useSetupProgress();
+  const next = progress.status === "ready" ? nextStep(progress.data) : null;
   const a = copy.actions;
   const h = copy.hints;
+  const s = setupSteps.steps;
   const phone = profile.status === "ready" ? (profile.data.details as StaffDetails | undefined)?.phone : undefined;
 
   return (
     <div className="space-y-10">
       <PortalWelcome />
 
-      <ActionGrid columns={2}>
+      <FeeSetupSteps state={progress} />
+
+      <ActionGrid columns={3}>
+        <ActionTile tone={next === "items" ? "featured" : "primary"} {...a.feeItems} hint={hintFrom(progress, (p) => s.items.status(p.activeItems))} />
+        <ActionTile tone={next === "fees" ? "featured" : "primary"} {...a.fees} hint={hintFrom(progress, (p) => s.fees.status(p.gradesPriced.length))} />
+        <ActionTile {...a.optIns} hint={hintFrom(progress, (p) => s.optIns.status(p.ticks))} />
+        <ActionTile tone={next === "generate" ? "featured" : "primary"} {...a.generate} hint={hintFrom(progress, (p) => s.generate.status(p.invoices))} />
+        <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
         <ActionTile
           tone="accent"
           {...a.announcements}

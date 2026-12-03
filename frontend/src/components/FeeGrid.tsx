@@ -1,0 +1,554 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { feeGrid as copy, gradeLabels, moneyProblems } from "@/content/finance";
+import { ApiError, financeApi, type FeeItem, type FeeStructure, type Grade, type Term } from "@/lib/api";
+import { actionError, describeError } from "@/lib/errors";
+import { cellKey, diffFeeGrid, gridItems, GRADES, initialValues, lockedGrades, type FeeChange } from "@/lib/finance";
+import { centsToInput, formatCents, parseMoney, toCents, type Cents } from "@/lib/money";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useUnsavedGuard } from "@/lib/useUnsavedGuard";
+import { PortalIcon } from "./PortalIcon";
+
+type Status =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "done"; ok: number; failed: number }
+  | { kind: "blocked"; count: number }
+  | { kind: "error"; message: string };
+
+/** What a cell should count as for totals: its typed amount when valid, else nothing. */
+function centsOf(value: string | undefined): Cents | null {
+  const p = parseMoney(value ?? "");
+  return p.ok && !p.empty ? p.cents : null;
+}
+
+/** First message in a 400 body for `field`, or null. */
+function messageFor(data: unknown, field: string): string | null {
+  if (!data || typeof data !== "object") return null;
+  const v = (data as Record<string, unknown>)[field];
+  const msg = [v].flat().filter((m): m is string => typeof m === "string").join(" ");
+  return msg || null;
+}
+
+function run(term: Term, c: FeeChange): Promise<FeeStructure | null> {
+  switch (c.op) {
+    case "create":
+      return financeApi.createFeeStructure({ term: term.id, grade: c.grade, fee_item: c.item, amount: c.amount });
+    case "update":
+      return financeApi.updateFeeStructure(c.id, c.amount);
+    case "delete":
+      return financeApi.deleteFeeStructure(c.id);
+  }
+}
+
+/**
+ * The term's fee table: fee items down the side, grades across the top, every
+ * cell an amount. One explicit Save sends only what changed (create, update or
+ * delete per cell). Each cell saves on its own, so if some fail the rest still
+ * land, and the failed ones stay typed in with the reason next to them (or next to
+ * the grade, when the whole grade is locked). Phones get one card per grade.
+ */
+export function FeeGrid({
+  term,
+  items,
+  structures,
+  onSaved,
+  onDirtyChange,
+}: {
+  term: Term;
+  items: FeeItem[];
+  structures: FeeStructure[];
+  onSaved?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
+  const wide = useMediaQuery("(min-width: 1024px)", true);
+  // Fixed for this mount: an inactive item whose last price is cleared stays visible until reload.
+  const [shown] = useState(() => gridItems(items, structures));
+  const [rows, setRows] = useState(structures);
+  const [values, setValues] = useState(() => initialValues(shown, structures));
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [gradeErrors, setGradeErrors] = useState<Partial<Record<Grade, string>>>({});
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
+  const [attempted, setAttempted] = useState(false);
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const inputs = useRef(new Map<string, HTMLInputElement | null>());
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const latest = useRef(values);
+  useEffect(() => {
+    latest.current = values;
+  }, [values]);
+
+  const locked = useMemo(() => lockedGrades(rows), [rows]);
+  const saved = useMemo(() => new Map(rows.map((r) => [cellKey(r.fee_item, r.grade), r])), [rows]);
+  const { changes, invalid } = diffFeeGrid(shown, rows, values);
+  const changedKeys = new Set([...changes.map((c) => c.key), ...invalid.keys()]);
+  const dirty = changedKeys.size > 0;
+  const saving = status.kind === "saving";
+
+  useUnsavedGuard(dirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  const errorFor = (key: string): string | undefined => {
+    const problem = invalid.get(key);
+    if (problem) return attempted || touched.has(key) ? moneyProblems[problem] : undefined;
+    return changedKeys.has(key) ? serverErrors[key] : undefined;
+  };
+
+  // Reading order for keyboard moves: down a grade's column on the table, down the card on a phone.
+  const compulsory = shown.filter((i) => !i.is_optional);
+  const optional = shown.filter((i) => i.is_optional);
+  const ordered = [...compulsory, ...optional];
+  const editable = (item: FeeItem, grade: Grade) =>
+    !locked.has(grade) && (item.is_active || saved.has(cellKey(item.id, grade)));
+
+  function focusKey(key: string) {
+    const el = inputs.current.get(key);
+    if (!el) return;
+    el.focus();
+    el.select();
+  }
+
+  function update(key: string, value: string) {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    setServerErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (status.kind !== "idle" && status.kind !== "saving") setStatus({ kind: "idle" });
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>, item: FeeItem, grade: Grade) {
+    const r = ordered.findIndex((i) => i.id === item.id);
+    const g = GRADES.indexOf(grade);
+    const key = cellKey(item.id, grade);
+    if (e.key === "Enter") {
+      e.preventDefault(); // Enter never submits from a cell: it moves on.
+      if (e.shiftKey) {
+        if (r > 0) focusKey(cellKey(ordered[r - 1].id, grade));
+        else if (g > 0) focusKey(cellKey(ordered[ordered.length - 1].id, GRADES[g - 1]));
+      } else if (r < ordered.length - 1) focusKey(cellKey(ordered[r + 1].id, grade));
+      else if (g < GRADES.length - 1) focusKey(cellKey(ordered[0].id, GRADES[g + 1]));
+      else saveButton.current?.focus();
+    } else if (e.key === "ArrowDown" && r < ordered.length - 1) {
+      e.preventDefault();
+      focusKey(cellKey(ordered[r + 1].id, grade));
+    } else if (e.key === "ArrowUp" && r > 0) {
+      e.preventDefault();
+      focusKey(cellKey(ordered[r - 1].id, grade));
+    } else if (e.key === "Escape") {
+      const original = saved.get(key);
+      const back = original ? centsToInput(toCents(original.amount)) : "";
+      if (values[key] !== back) {
+        e.preventDefault();
+        update(key, back);
+      }
+    }
+  }
+
+  async function save() {
+    // The ref is set synchronously, so a double click can't send everything twice.
+    if (inFlight.current || saving || !dirty) return;
+    if (invalid.size) {
+      setAttempted(true);
+      setStatus({ kind: "blocked", count: invalid.size });
+      const first = ordered.flatMap((i) => GRADES.map((g) => cellKey(i.id, g))).find((k) => invalid.has(k));
+      if (first) focusKey(first);
+      return;
+    }
+    inFlight.current = true;
+    setStatus({ kind: "saving" });
+    const sent = changes.map((c) => ({ change: c, value: values[c.key] ?? "" }));
+    const results = await Promise.allSettled(sent.map(({ change }) => run(term, change)));
+
+    let next = rows;
+    const cellErrors: Record<string, string> = {};
+    const newGradeErrors: Partial<Record<Grade, string>> = {};
+    const succeeded = new Map<string, string>(); // key -> what the cell should now show
+    let sessionEnded = false;
+    results.forEach((res, i) => {
+      const { change, value } = sent[i];
+      if (res.status === "fulfilled") {
+        if (change.op === "delete") {
+          next = next.filter((r) => r.id !== change.id);
+          succeeded.set(change.key, value);
+        } else {
+          const row = res.value as FeeStructure;
+          next = change.op === "create" ? [...next, row] : next.map((r) => (r.id === row.id ? row : r));
+          succeeded.set(change.key, value);
+        }
+        return;
+      }
+      const err = res.reason;
+      if (describeError(err).kind === "session") sessionEnded = true;
+      const gradeMsg = err instanceof ApiError && err.status === 400 ? messageFor(err.data, "grade") : null;
+      if (gradeMsg) {
+        newGradeErrors[change.grade] = gradeMsg;
+        cellErrors[change.key] = copy.seeGradeNote;
+      } else {
+        const fieldMsg =
+          err instanceof ApiError && err.status === 400
+            ? (messageFor(err.data, "amount") ?? messageFor(err.data, "fee_item") ?? messageFor(err.data, "non_field_errors"))
+            : null;
+        cellErrors[change.key] = fieldMsg ?? actionError(err, copy.failed);
+      }
+    });
+    const failed = Object.keys(cellErrors).length;
+
+    // A lock error means the server knows something we don't: fetch the table again so
+    // newly locked grades turn read-only. If that fails, keep what we worked out locally.
+    if (Object.keys(newGradeErrors).length) {
+      try {
+        next = await financeApi.feeStructures({ term: term.id });
+      } catch {
+        // keep `next`
+      }
+    }
+    const nowLocked = lockedGrades(next);
+    const freshSaved = new Map(next.map((r) => [cellKey(r.fee_item, r.grade), r]));
+
+    // Saved cells show the saved amount, unless the bursar typed over them during the save.
+    setValues((prev) => {
+      const out = { ...prev };
+      for (const [key, value] of succeeded) {
+        if ((latest.current[key] ?? "") !== value) continue;
+        const row = freshSaved.get(key);
+        out[key] = row ? centsToInput(toCents(row.amount)) : "";
+      }
+      // Locked grades always show what is saved: nothing typed there can be kept.
+      for (const item of shown) {
+        for (const grade of nowLocked) {
+          const key = cellKey(item.id, grade);
+          const row = freshSaved.get(key);
+          out[key] = row ? centsToInput(toCents(row.amount)) : "";
+        }
+      }
+      return out;
+    });
+    setRows(next);
+    setServerErrors(cellErrors);
+    setGradeErrors(newGradeErrors);
+    setTouched(new Set());
+    setAttempted(false);
+    inFlight.current = false;
+    setStatus(sessionEnded ? { kind: "error", message: copy.sessionEnded } : { kind: "done", ok: succeeded.size, failed });
+    if (succeeded.size) onSaved?.();
+    if (failed) {
+      const first = sent.find(({ change }) => cellErrors[change.key] && !nowLocked.has(change.grade));
+      if (first) focusKey(first.change.key);
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void save();
+  }
+
+  // Ctrl/Cmd+S saves from anywhere on the page, never the browser's "Save page".
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Totals per grade, from what is on screen (so they move as you type), in integer cents.
+  const totals = new Map<Grade, { compulsory: Cents; optional: Cents; optionalList: string[] }>();
+  for (const grade of GRADES) {
+    let comp = 0;
+    let opt = 0;
+    const list: string[] = [];
+    for (const item of shown) {
+      const c = centsOf(values[cellKey(item.id, grade)]);
+      if (c === null) continue;
+      if (item.is_optional) {
+        opt += c;
+        list.push(`${item.name} ${formatCents(c)}`);
+      } else comp += c;
+    }
+    totals.set(grade, { compulsory: comp, optional: opt, optionalList: list });
+  }
+
+  const lockedList = GRADES.filter((g) => locked.has(g));
+  const lockedNoteId = `fee-locked-note-${term.id}`;
+  const captionId = `fee-caption-${term.id}`;
+
+  function renderInput(item: FeeItem, grade: Grade, label: string) {
+    const key = cellKey(item.id, grade);
+    const value = values[key] ?? "";
+    const canEdit = editable(item, grade);
+    const error = errorFor(key);
+    const isChanged = changedKeys.has(key);
+    const removing = isChanged && value.trim() === "" && saved.has(key);
+    const noteId = `fee-note-${item.id}-${grade}`;
+    const describedBy = [error || isChanged ? noteId : null, locked.has(grade) ? lockedNoteId : null].filter(Boolean).join(" ");
+    const style = error
+      ? "border-2 border-accent-700 bg-accent-50 font-bold text-accent-900"
+      : isChanged
+        ? "border-2 border-dashed border-primary-500 bg-primary-50 font-bold text-primary-900"
+        : !canEdit
+          ? "border border-surface-border bg-surface-muted text-ink-muted"
+          : "border border-surface-border bg-surface text-ink";
+    return (
+      <div className="flex flex-col gap-1">
+        <input
+          ref={(el) => {
+            inputs.current.set(key, el);
+          }}
+          type="text"
+          inputMode="decimal"
+          enterKeyHint="next"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          readOnly={!canEdit}
+          aria-readonly={!canEdit || undefined}
+          aria-label={label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => !touched.has(key) && setTouched((prev) => new Set(prev).add(key))}
+          onChange={(e) => canEdit && update(key, e.target.value)}
+          onKeyDown={(e) => onKeyDown(e, item, grade)}
+          className={`min-h-11 w-full rounded-lg px-2.5 py-2 text-right text-base tabular-nums shadow-sm ${style} ${!canEdit ? "cursor-not-allowed" : ""}`}
+        />
+        {error ? (
+          <span id={noteId} className="text-xs leading-snug font-semibold text-accent-800">
+            {error}
+          </span>
+        ) : isChanged ? (
+          <span id={noteId} className="text-xs font-semibold text-primary-700">
+            {removing ? copy.willRemove : copy.changed}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  const lockBadge = (
+    <span className="inline-flex items-center gap-1 text-xs font-bold text-accent-800">
+      <PortalIcon name="lock" className="h-3.5 w-3.5" />
+      {copy.lockedShort}
+    </span>
+  );
+
+  let message = "";
+  if (saving) message = copy.saving;
+  else if (status.kind === "blocked") message = copy.fixFirst(status.count);
+  else if (status.kind === "error") message = status.message;
+  else if (status.kind === "done")
+    message =
+      status.failed === 0
+        ? dirty
+          ? `${copy.savedAll(status.ok)} ${copy.unsaved(changedKeys.size)}`
+          : copy.savedAll(status.ok)
+        : status.ok === 0
+          ? copy.savedNone(status.failed)
+          : copy.savedSome(status.ok, status.failed);
+  else message = dirty ? copy.unsaved(changedKeys.size) : copy.noChanges;
+  const problem = status.kind === "blocked" || status.kind === "error" || (status.kind === "done" && status.failed > 0);
+  const tone = problem ? "text-accent-800" : dirty ? "text-primary-800" : "text-ink-muted";
+  const saveDisabled = !dirty || saving;
+
+  const groupRow = (label: string) => (
+    <tr>
+      <th
+        scope="colgroup"
+        colSpan={GRADES.length + 1}
+        className="sticky left-0 border-b border-surface-border bg-primary-50 px-3 py-2 text-left text-xs font-bold tracking-wide text-primary-800 uppercase"
+      >
+        {label}
+      </th>
+    </tr>
+  );
+
+  const itemHeader = (item: FeeItem) => (
+    <th
+      scope="row"
+      className="sticky left-0 z-10 min-w-40 max-w-48 border-b border-surface-border bg-surface px-3 py-2 text-left align-top"
+    >
+      <span className={`block font-semibold ${item.is_active ? "text-primary-900" : "text-ink-muted"}`}>{item.name}</span>
+      {!item.is_active && <span className="block text-xs font-bold text-ink-muted">{copy.inactive}</span>}
+    </th>
+  );
+
+  const table = (
+    <div className="relative max-h-[70vh] max-w-full overflow-auto rounded-2xl border border-surface-border bg-surface">
+      <table aria-labelledby={captionId} className="w-full border-separate border-spacing-0 text-sm">
+        <thead>
+          <tr>
+            <th scope="col" className="sticky top-0 left-0 z-30 border-b border-surface-border bg-surface-muted px-3 py-3 text-left font-bold text-primary-900">
+              {copy.item}
+            </th>
+            {GRADES.map((g) => (
+              <th
+                key={g}
+                scope="col"
+                className={`sticky top-0 z-20 min-w-28 border-b border-surface-border px-2 py-3 text-center align-top font-bold text-primary-900 ${
+                  locked.has(g) ? "bg-accent-50" : "bg-surface-muted"
+                }`}
+              >
+                <span className="block whitespace-nowrap">{gradeLabels[g]}</span>
+                {locked.has(g) && lockBadge}
+                {gradeErrors[g] && <span className="mt-1 block text-left text-xs font-semibold text-accent-800">{gradeErrors[g]}</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {compulsory.length > 0 && groupRow(copy.compulsoryGroup)}
+          {compulsory.map((item) => (
+            <tr key={item.id}>
+              {itemHeader(item)}
+              {GRADES.map((g) => (
+                <td key={g} className={`border-b border-surface-border px-2 py-2 align-top ${locked.has(g) ? "bg-surface-muted" : ""}`}>
+                  {renderInput(item, g, copy.cellLabel(item.name, gradeLabels[g]))}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {optional.length > 0 && groupRow(copy.optionalGroup)}
+          {optional.map((item) => (
+            <tr key={item.id}>
+              {itemHeader(item)}
+              {GRADES.map((g) => (
+                <td key={g} className={`border-b border-surface-border px-2 py-2 align-top ${locked.has(g) ? "bg-surface-muted" : ""}`}>
+                  {renderInput(item, g, copy.cellLabel(item.name, gradeLabels[g]))}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" className="sticky left-0 z-10 border-t border-surface-border bg-surface-muted px-3 py-3 text-left font-bold text-primary-900">
+              {copy.compulsoryTotal}
+              <span className="block text-xs font-normal text-ink-muted">{copy.perStudent}</span>
+            </th>
+            {GRADES.map((g) => (
+              <td key={g} className="border-t border-surface-border bg-surface-muted px-2 py-3 text-right font-bold whitespace-nowrap text-primary-900 tabular-nums">
+                {totals.get(g)!.compulsory ? formatCents(totals.get(g)!.compulsory) : "-"}
+              </td>
+            ))}
+          </tr>
+          {optional.length > 0 && (
+            <tr>
+              <th scope="row" className="sticky left-0 z-10 bg-surface-muted px-3 py-3 text-left font-semibold text-ink-muted">
+                {copy.optionalTotal}
+              </th>
+              {GRADES.map((g) => (
+                <td key={g} className="bg-surface-muted px-2 py-3 text-right whitespace-nowrap text-ink-muted tabular-nums">
+                  {totals.get(g)!.optional ? `+ ${formatCents(totals.get(g)!.optional)}` : "-"}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tfoot>
+      </table>
+    </div>
+  );
+
+  const cards = (
+    <ul aria-labelledby={captionId} className="grid gap-4 md:grid-cols-2">
+      {GRADES.map((g) => {
+        const t = totals.get(g)!;
+        const isLocked = locked.has(g);
+        return (
+          <li key={g} className={`rounded-2xl border p-4 ${isLocked ? "border-accent-300 bg-surface-muted" : "border-surface-border bg-surface"}`}>
+            <h3 className="flex items-center justify-between gap-2 text-lg font-bold text-primary-900">
+              {gradeLabels[g]}
+              {isLocked && lockBadge}
+            </h3>
+            {isLocked && <p className="mt-1 text-sm font-semibold text-accent-900">{copy.locked}</p>}
+            {gradeErrors[g] && <p className="mt-1 text-sm font-semibold text-accent-800">{gradeErrors[g]}</p>}
+            <div className="mt-3 space-y-3">
+              {ordered.map((item, i) => (
+                <div key={item.id}>
+                  {i === compulsory.length && optional.length > 0 && (
+                    <p className="mb-2 border-t border-surface-border pt-3 text-xs font-bold tracking-wide text-primary-800 uppercase">{copy.optionalGroup}</p>
+                  )}
+                  <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-start gap-3">
+                    <span aria-hidden="true" className="pt-2.5 font-semibold text-primary-900">
+                      {item.name}
+                      {!item.is_active && <span className="ml-1 text-xs font-bold text-ink-muted">({copy.inactive})</span>}
+                    </span>
+                    {renderInput(item, g, copy.cellLabel(item.name, gradeLabels[g]))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-surface-border pt-3">
+              <span className="font-bold text-primary-900">{copy.compulsoryTotal}</span>
+              <span className="font-bold text-primary-900 tabular-nums">{t.compulsory ? formatCents(t.compulsory) : "-"}</span>
+            </p>
+            {optional.length > 0 && (
+              <p className="mt-1 text-sm text-ink-muted">{t.optionalList.length ? copy.optionalNote(t.optionalList.join(", ")) : copy.optionalNone}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    // noValidate: our own per-cell messages replace the browser's tooltips.
+    <form onSubmit={onSubmit} noValidate aria-labelledby={captionId}>
+      <h2 id={captionId} className="mb-2 text-2xl font-bold text-primary-900">
+        {copy.caption(term.label)}
+      </h2>
+      <div className="mb-4 space-y-2 text-sm text-ink-muted">
+        <p>{copy.howTo}</p>
+        {wide && (
+          <ul aria-label={copy.keysTitle} className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {copy.keys.map(([k, what]) => (
+              <li key={k}>
+                <kbd className="rounded border border-surface-border bg-surface-muted px-1.5 py-0.5 font-sans text-xs font-bold text-ink">{k}</kbd> {what}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {lockedList.length > 0 && (
+        <div id={lockedNoteId} role="note" className="mb-4 flex gap-3 rounded-xl border border-accent-300 bg-accent-50 px-4 py-3 text-accent-900">
+          <PortalIcon name="lock" className="mt-0.5 h-5 w-5" />
+          <p>
+            <span className="font-bold">{copy.lockedGrades(lockedList.map((g) => gradeLabels[g]).join(", "))}</span> {copy.locked}
+          </p>
+        </div>
+      )}
+
+      {wide ? table : cards}
+
+      <div className="sticky bottom-0 z-30 mt-4 flex flex-col-reverse gap-3 rounded-xl border border-surface-border bg-surface px-4 py-3 shadow-md sm:flex-row sm:items-center sm:justify-between">
+        <p role="status" aria-live="polite" className={`font-semibold ${tone}`}>
+          {message}
+        </p>
+        <button
+          ref={saveButton}
+          type="submit"
+          // aria-disabled (not disabled) so focus stays on the button after saving.
+          aria-disabled={saveDisabled}
+          className={`min-h-11 rounded-full bg-primary-800 px-8 py-2.5 font-bold text-ink-inverse transition-colors hover:bg-primary-700 motion-reduce:transition-none ${
+            saveDisabled ? "cursor-not-allowed opacity-60" : ""
+          }`}
+        >
+          {saving ? copy.saving : copy.save}
+        </button>
+      </div>
+    </form>
+  );
+}

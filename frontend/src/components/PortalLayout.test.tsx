@@ -69,8 +69,16 @@ describe("PortalLayout sidebar", () => {
       details: { staff_number: "EMP-0007", phone: "" } });
     renderLayout({ id: 5, username: "BURSAR-1", first_name: "Bursara", last_name: "Example", email: "", role: "bursar" });
     const menu = screen.getByRole("navigation", { name: "Bursar portal menu" });
-    expect(linkNames(menu)).toEqual(["Home", "Announcements", "My profile"]);
+    expect(linkNames(menu)).toEqual([
+      "Home", "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Announcements", "My profile",
+    ]);
     expect(within(menu).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/portal/bursar/announcements");
+    // The Finance group, in the order a term is set up.
+    const finance = within(menu).getByRole("list", { name: "Finance" });
+    expect(within(finance).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/portal/bursar/fee-items", "/portal/bursar/fees", "/portal/bursar/opt-ins",
+      "/portal/bursar/invoices/generate", "/portal/bursar/invoices",
+    ]);
     expect(within(menu).queryByRole("link", { name: /Fees|My results|Timetable|Enter results/ })).not.toBeInTheDocument();
     expect(screen.getByText("Staff ID")).toBeInTheDocument();
     expect(screen.getByText("Bursar")).toBeInTheDocument();

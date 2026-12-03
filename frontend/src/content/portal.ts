@@ -77,6 +77,11 @@ const staffActions = {
 } satisfies Record<string, PortalAction>;
 
 const bursarActions = {
+  feeItems: { href: "/portal/bursar/fee-items", icon: "tag", label: "Fee items", description: "What the school charges for: tuition, lunch, transport." },
+  fees: { href: "/portal/bursar/fees", icon: "grid", label: "Term fees", description: "Price every fee item for every grade, or copy last term." },
+  optIns: { href: "/portal/bursar/opt-ins", icon: "checklist", label: "Optional items", description: "Tick who takes lunch, transport and other extras, class by class." },
+  generate: { href: "/portal/bursar/invoices/generate", icon: "sparkles", label: "Generate invoices", description: "Bill every eligible student for a term in one step." },
+  invoices: { href: "/portal/bursar/invoices", icon: "receipt", label: "Invoices", description: "Find, print, adjust or void a student's invoice." },
   announcements: { href: "/portal/bursar/announcements", icon: "megaphone", label: "Announcements", description: "School-wide news from the office." },
   profile: { href: "/portal/bursar/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details and your password." },
 } satisfies Record<string, PortalAction>;
@@ -107,6 +112,16 @@ export const portalLayout = {
     ],
     bursar: [
       { heading: "Start here", links: [{ href: "/portal/bursar", label: "Home", icon: "home" }] },
+      {
+        heading: "Finance",
+        links: [
+          navLink(bursarActions.feeItems),
+          navLink(bursarActions.fees),
+          navLink(bursarActions.optIns),
+          navLink(bursarActions.generate),
+          navLink(bursarActions.invoices),
+        ],
+      },
       { heading: "School news", links: [navLink(bursarActions.announcements)] },
       { heading: "Me", links: [navLink(bursarActions.profile)] },
     ],
@@ -330,8 +345,7 @@ export const bursarPortal = {
   hints: {
     newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
     staffId: (id: string) => `Staff ID ${id}`,
-    addPhone: "Add your phone number",
-  },
+    addPhone: "Add your phone number",  },
   summary: {
     office: "Finance office",
     staffNumber: "Staff number",
