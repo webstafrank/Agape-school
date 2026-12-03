@@ -25,8 +25,8 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
   contact: {
     // Placeholder details — replace with the school's real contact info.
-    phone: "+254 700 000 000",
-    email: "info@agape.example",
+    phone: "+254 713 506 404",
+    email: "agapeeducationcenter@gmail.com",
     address: "Agape Education Center, Kenya",
   },
 } as const;

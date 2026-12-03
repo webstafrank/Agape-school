@@ -14,8 +14,8 @@ export const contact = {
     heading: "Office hours",
     items: [
       { days: "Monday – Friday", time: "7:30 am – 5:00 pm" },
-      { days: "Saturday", time: "8:00 am – 12:00 pm" },
-      { days: "Sundays & public holidays", time: "Closed" },
+      { days: "Sundays", time: "2:00 pm – 5:00 pm" },
+      { days: "Saturdays & public holidays", time: "Closed" },
     ],
   },
   map: {
@@ -24,7 +24,7 @@ export const contact = {
      * What Google Maps searches for. Use the school's name as listed on
      * Google Maps, a full address, or "latitude,longitude" (e.g. "-1.2921,36.8219").
      */
-    query: "Nairobi, Kenya",
+    query: "Sindo, Kenya",
     directionsLabel: "Get directions",
   },
   admissionsPrompt: {
