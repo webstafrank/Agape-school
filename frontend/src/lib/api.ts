@@ -669,3 +669,175 @@ export const adminApi = {
   setEnquiryStatus: (id: number, status: EnquiryStatus) =>
     apiFetch<AdminEnquiry>(`/api/admin/enquiries/${id}/`, { method: "PATCH", body: { status } }),
 };
+
+// --- Finance (bursar: full access; admin: read-only) ----------------------------
+// Money arrives from the API as decimal strings ("18500.00"). Never do float arithmetic
+// on them; format them for display only.
+
+export type Grade =
+  | "pp1" | "pp2" | "grade-1" | "grade-2" | "grade-3" | "grade-4" | "grade-5"
+  | "grade-6" | "grade-7" | "grade-8" | "grade-9";
+
+export type FeeItem = {
+  id: number;
+  name: string;
+  description: string;
+  is_optional: boolean;
+  is_active: boolean;
+  sort_order: number;
+  /** True once a fee row, opt-in or invoice line uses it: deactivate it then, don't delete. */
+  in_use: boolean;
+};
+export type FeeItemInput = Pick<FeeItem, "name" | "is_optional"> &
+  Partial<Pick<FeeItem, "description" | "is_active" | "sort_order">>;
+
+export type FeeStructure = {
+  id: number;
+  term: number;
+  term_label: string;
+  grade: Grade;
+  grade_label: string;
+  fee_item: number;
+  fee_item_name: string;
+  is_optional: boolean;
+  amount: string;
+  /** The (term, grade) has a non-void invoice: this row can't be created, changed or deleted. */
+  locked: boolean;
+};
+
+export type CopyFeesReport = {
+  copied: Partial<Record<Grade, number>>;
+  skipped: Partial<Record<Grade, "locked" | "already_has_fees">>;
+  skipped_inactive_items: Partial<Record<Grade, string[]>>;
+  rows_copied: number;
+};
+
+export type FinanceStudent = {
+  id: number;
+  username: string;
+  name: string;
+  school_class: { id: number; name: string; grade: Grade; grade_label: string; year: number } | null;
+};
+
+export type StudentFeeOption = {
+  id: number;
+  student: number;
+  student_name: string;
+  fee_item: number;
+  fee_item_name: string;
+  created_at: string;
+  created_by_name: string | null;
+};
+
+export type InvoiceLineKind = "charge" | "discount";
+
+export type InvoiceLine = {
+  id: number;
+  kind: InvoiceLineKind;
+  description: string;
+  fee_item: number | null;
+  fee_item_name: string | null;
+  amount: string;
+  /** Negative for discounts. */
+  signed_amount: string;
+  created_at: string;
+  created_by_name: string | null;
+};
+
+export type Invoice = {
+  id: number;
+  number: string;
+  student: { id: number; name: string; username: string };
+  school_class: { id: number; name: string };
+  grade: Grade;
+  grade_label: string;
+  term: { id: number; label: string; year: number };
+  issued_at: string;
+  issued_by_name: string | null;
+  lines: InvoiceLine[];
+  charges: string;
+  discounts: string;
+  total: string;
+  voided: boolean;
+  voided_at: string | null;
+  voided_by_name: string | null;
+  void_reason: string;
+};
+
+export type SkipReason = "inactive" | "no_class" | "class_not_in_term_year" | "no_fee_table" | "no_compulsory_fees";
+
+export type GenerateInvoicesReport = {
+  term: number;
+  created: number;
+  already_invoiced: number;
+  skipped: Partial<Record<SkipReason, number>>;
+  skipped_total: number;
+  created_by_grade: Partial<Record<Grade, number>>;
+  skipped_by_grade: Partial<Record<Grade | "unassigned", Partial<Record<SkipReason, number>>>>;
+  skipped_students: { id: number; name: string; grade: Grade | null; reason: SkipReason }[];
+  opt_ins_not_priced: number;
+  invoice_numbers: string[];
+};
+
+/** Counts behind the "set up a term" steps, from GET /api/finance/setup-status/?term=. */
+export type FinanceSetupStatus = {
+  term: number;
+  active_items: number;
+  active_optional_items: number;
+  /** Grades with at least one compulsory fee this term (they can be invoiced), in school order. */
+  grades_priced: Grade[];
+  /** Grades with a non-void invoice this term: their fee rows are locked. */
+  grades_locked: Grade[];
+  /** Grades with active students in a class of the term's year: the grades that need fees. */
+  grades_with_students: Grade[];
+  /** Students a "generate" run would bill now (priced grade, no open invoice for the term). */
+  students_to_invoice: number;
+  /** Opt-ins of active students (opt-ins are not per term). */
+  opt_ins: number;
+  open_invoices: number;
+};
+
+const flag = (b?: boolean) => (b === undefined ? undefined : String(b));
+
+export const financeApi = {
+  terms: () => getTerms(),
+  setupStatus: (term: number) => apiFetch<FinanceSetupStatus>(`/api/finance/setup-status/${qs({ term })}`),
+
+  feeItems: (active?: boolean) => apiFetch<FeeItem[]>(`/api/finance/fee-items/${qs({ active: flag(active) })}`),
+  createFeeItem: (data: FeeItemInput) => apiFetch<FeeItem>("/api/finance/fee-items/", { method: "POST", body: data }),
+  updateFeeItem: (id: number, data: Partial<FeeItemInput>) =>
+    apiFetch<FeeItem>(`/api/finance/fee-items/${id}/`, { method: "PATCH", body: data }),
+  deleteFeeItem: (id: number) => apiFetch<null>(`/api/finance/fee-items/${id}/`, { method: "DELETE" }),
+
+  feeStructures: (params: { term?: number; grade?: Grade } = {}) =>
+    apiFetch<FeeStructure[]>(`/api/finance/fee-structures/${qs(params)}`),
+  createFeeStructure: (data: { term: number; grade: Grade; fee_item: number; amount: string }) =>
+    apiFetch<FeeStructure>("/api/finance/fee-structures/", { method: "POST", body: data }),
+  updateFeeStructure: (id: number, amount: string) =>
+    apiFetch<FeeStructure>(`/api/finance/fee-structures/${id}/`, { method: "PATCH", body: { amount } }),
+  deleteFeeStructure: (id: number) => apiFetch<null>(`/api/finance/fee-structures/${id}/`, { method: "DELETE" }),
+  copyFees: (from_term: number, to_term: number) =>
+    apiFetch<CopyFeesReport>("/api/finance/fee-structures/copy/", { method: "POST", body: { from_term, to_term } }),
+
+  students: (params: { school_class?: number; grade?: Grade; q?: string } = {}) =>
+    apiFetch<FinanceStudent[]>(`/api/finance/students/${qs(params)}`),
+
+  feeOptions: (params: { student?: number; fee_item?: number; school_class?: number } = {}) =>
+    apiFetch<StudentFeeOption[]>(`/api/finance/fee-options/${qs(params)}`),
+  addFeeOption: (student: number, fee_item: number) =>
+    apiFetch<StudentFeeOption>("/api/finance/fee-options/", { method: "POST", body: { student, fee_item } }),
+  removeFeeOption: (id: number) => apiFetch<null>(`/api/finance/fee-options/${id}/`, { method: "DELETE" }),
+
+  invoices: (params: { term?: number; student?: number; school_class?: number; grade?: Grade; voided?: boolean } = {}) =>
+    apiFetch<Invoice[]>(`/api/finance/invoices/${qs({ ...params, voided: flag(params.voided) })}`),
+  invoice: (id: number) => apiFetch<Invoice>(`/api/finance/invoices/${id}/`),
+  generateInvoices: (term: number, student?: number) =>
+    apiFetch<GenerateInvoicesReport>("/api/finance/invoices/generate/", {
+      method: "POST",
+      body: student === undefined ? { term } : { term, student },
+    }),
+  addInvoiceLine: (id: number, line: { kind: InvoiceLineKind; description: string; amount: string; fee_item?: number | null }) =>
+    apiFetch<Invoice>(`/api/finance/invoices/${id}/lines/`, { method: "POST", body: line }),
+  voidInvoice: (id: number, reason: string) =>
+    apiFetch<Invoice>(`/api/finance/invoices/${id}/void/`, { method: "POST", body: { reason } }),
+};

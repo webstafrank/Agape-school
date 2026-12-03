@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchoolProfile, User } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
+import { finance, resetFinanceMock, setupStatus } from "@/test/finance";
 import { BursarDashboard } from "./BursarDashboard";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal/bursar", useRouter: () => ({ replace: vi.fn() }) }));
@@ -10,7 +11,11 @@ const bursar: User = { id: 5, username: "BURSAR-1", first_name: "Bursara", last_
 vi.mock("./PortalShell", () => ({ usePortalUser: () => bursar }));
 
 const api = vi.hoisted(() => ({ getSchoolProfile: vi.fn(), getAnnouncements: vi.fn() }));
-vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), ...api }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  ...api,
+  financeApi: (await import("@/test/finance")).finance,
+}));
 
 const PROFILE: SchoolProfile = {
   id: 5, username: "BURSAR-1", name: "Bursara Example", role: "bursar", email: "bursar@example.invalid",
@@ -18,6 +23,7 @@ const PROFILE: SchoolProfile = {
 };
 
 beforeEach(() => {
+  resetFinanceMock();
   api.getSchoolProfile.mockReset();
   api.getSchoolProfile.mockResolvedValue(PROFILE);
   api.getAnnouncements.mockReset();
@@ -45,11 +51,86 @@ describe("BursarDashboard", () => {
     render(<BursarDashboard />);
     const actions = screen.getByRole("region", { name: "What you can do" });
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(tiles).toEqual(["Announcements", "My profile & password"]);
-    expect(within(actions).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/portal/bursar/announcements");
-    expect(within(actions).getByRole("link", { name: "My profile & password" })).toHaveAttribute("href", "/portal/bursar/profile");
+    expect(tiles).toEqual([
+      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Announcements", "My profile & password",
+    ]);
+    const hrefs = {
+      "Fee items": "/portal/bursar/fee-items",
+      "Term fees": "/portal/bursar/fees",
+      "Optional items": "/portal/bursar/opt-ins",
+      "Generate invoices": "/portal/bursar/invoices/generate",
+      Invoices: "/portal/bursar/invoices",
+      Announcements: "/portal/bursar/announcements",
+      "My profile & password": "/portal/bursar/profile",
+    };
+    for (const [name, href] of Object.entries(hrefs)) {
+      expect(within(actions).getByRole("link", { name })).toHaveAttribute("href", href);
+    }
     expect(within(actions).queryByRole("link", { name: /results|Timetable|Post an announcement/i })).not.toBeInTheDocument();
     expect(await within(actions).findByText("Staff ID BURSAR-1")).toBeInTheDocument();
+  });
+
+  it("shows the term's setup steps and points at the next one", async () => {
+    // Items exist, the only grade with students is priced, nothing invoiced yet: next is Generate.
+    finance.setupStatus.mockResolvedValue(
+      setupStatus({ grades_priced: ["grade-4"], grades_with_students: ["grade-4"], students_to_invoice: 3 }),
+    );
+    render(<BursarDashboard />);
+    const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
+    expect(await within(steps).findByText("Progress for Term 2 2027")).toBeInTheDocument();
+    const generate = within(steps).getByRole("link", { name: /Generate invoices/ });
+    expect(generate).toHaveAttribute("href", "/portal/bursar/invoices/generate");
+    expect(within(generate).getByText("Next step")).toBeInTheDocument();
+    const fees = within(steps).getByRole("link", { name: /Term fees/ });
+    expect(fees).toHaveTextContent("1 of 1 grades with students priced");
+    expect(fees).toHaveTextContent("Done");
+    expect(within(steps).getByRole("link", { name: /Fee items/ })).toHaveTextContent("Done");
+    // The tile for the next step carries a live hint.
+    const tile = screen.getByRole("link", { name: "Generate invoices" }).closest("li")!;
+    expect(within(tile).getByText("Not generated yet. 3 students to bill")).toBeInTheDocument();
+    // One count-only request for the whole strip, not the fee table or invoice list.
+    expect(finance.setupStatus).toHaveBeenCalledWith(2);
+    expect(finance.feeStructures).not.toHaveBeenCalled();
+    expect(finance.invoices).not.toHaveBeenCalled();
+    expect(finance.feeOptions).not.toHaveBeenCalled();
+  });
+
+  it("never calls a partial term setup done", async () => {
+    // Two of three grades with students are priced and invoiced; Grade 7 has students but no fees.
+    finance.setupStatus.mockResolvedValue(
+      setupStatus({
+        grades_priced: ["grade-4", "grade-5"],
+        grades_with_students: ["grade-4", "grade-5", "grade-7"],
+        open_invoices: 24,
+        students_to_invoice: 0,
+      }),
+    );
+    render(<BursarDashboard />);
+    const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
+    const fees = await within(steps).findByRole("link", { name: /Term fees/ });
+    expect(await within(fees).findByText("2 of 3 grades with students priced")).toBeInTheDocument();
+    expect(within(fees).queryByText("Done")).not.toBeInTheDocument();
+    expect(within(fees).getByText("Next step")).toBeInTheDocument();
+    expect(within(steps).getByRole("link", { name: /Generate invoices/ })).toHaveTextContent("Done");
+  });
+
+  it("does not mark Generate done while billable students are still waiting", async () => {
+    finance.setupStatus.mockResolvedValue(
+      setupStatus({ grades_priced: ["grade-4"], grades_with_students: ["grade-4"], open_invoices: 20, students_to_invoice: 4 }),
+    );
+    render(<BursarDashboard />);
+    const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
+    const generate = await within(steps).findByRole("link", { name: /Generate invoices/ });
+    expect(await within(generate).findByText("20 invoices issued, 4 students still to bill")).toBeInTheDocument();
+    expect(within(generate).queryByText("Done")).not.toBeInTheDocument();
+    expect(within(generate).getByText("Next step")).toBeInTheDocument();
+  });
+
+  it("counts this term's open invoices on the Invoices tile", async () => {
+    finance.setupStatus.mockResolvedValue(setupStatus({ grades_priced: ["grade-4"], open_invoices: 2 }));
+    render(<BursarDashboard />);
+    const tile = screen.getByRole("link", { name: "Invoices" }).closest("li")!;
+    expect(await within(tile).findByText("Term 2 2027: 2 open invoices")).toBeInTheDocument();
   });
 
   it("nudges a bursar with no phone on file to add one", async () => {

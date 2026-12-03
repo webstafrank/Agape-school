@@ -94,7 +94,8 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
 - [ ] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
 - [ ] Report endpoints (term summary, defaulters, expenses by category, income vs
       expenditure by month) with `?format=csv`; tests assert exact Decimal totals
-- [ ] Bursar UI: fee setup + invoice generation
+- [x] Bursar UI: fee setup + invoice generation
+      — built ahead of the payments/expenses/report backend items on owner request (2026-12-03). Owner decisions: one fee grid per term (items x grades, per-grade cards on phones), optional items ticked class by class (saves per tick). New API: `GET /api/finance/students/` (name, admission no., class only), `fee-options?school_class=`, `GET /api/finance/setup-status/?term=` (counts for the setup steps, incl. grades with students and students still to bill). Pages: fee items, term fees, optional items, generate (readiness check + full skip report), invoice list (filters in URL), invoice detail (adjust, void, print). Tournament of 2 isolated builders vs frozen rubric (/tmp/bursar-fee-screens/critique/rubric.md): guided variant won; round 1 FAIL (locked cells as inputs), round 2 critic PASS; its follow-ups fixed (partial setup no longer shows "Done", locked grades folded last on phones, junk URL filters, save capped at 6 requests). 448 backend + 440 frontend tests; browser check at 375/768/1280, no overflow
 - [ ] Bursar UI: record payments, printable receipt page; student portal "My receipts"
 - [ ] Bursar UI: expenses
 - [ ] Bursar UI: dashboard + reports; admin read-only Finance page; demo finance data in

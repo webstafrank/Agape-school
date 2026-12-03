@@ -28,7 +28,8 @@ def test_finance_routes_are_discovered():
     assert set(finance_routes()) == {
         "api/finance/fee-items/", "api/finance/fee-items/<pk>/",
         "api/finance/fee-structures/", "api/finance/fee-structures/<pk>/", "api/finance/fee-structures/copy/",
-        "api/finance/fee-options/", "api/finance/fee-options/<pk>/",
+        "api/finance/fee-options/", "api/finance/fee-options/<pk>/", "api/finance/students/",
+        "api/finance/setup-status/",
         "api/finance/invoices/", "api/finance/invoices/<pk>/", "api/finance/invoices/generate/",
         "api/finance/invoices/<pk>/lines/", "api/finance/invoices/<pk>/void/",
     }
@@ -41,7 +42,11 @@ def real_path(school, path):
         "fee-structures": FeeStructure.objects.first().pk,
         "fee-options": school.opt.pk,
         "invoices": Invoice.objects.first().pk,
+        "students": None,  # list-only route, no <pk>
+        "setup-status": None,
     }[path.split("/")[2]]
+    if path == "api/finance/setup-status/":
+        return f"/{path}?term={school.t1.pk}"  # a real term, so a 403 can't be a disguised 400
     return "/" + path.replace("<pk>", str(pk))
 
 
