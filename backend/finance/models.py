@@ -1,0 +1,702 @@
+"""School fees: fee items, per-grade fee tables, opt-ins, invoices.
+
+Design: docs/finance.md, with the owner decisions of 2026-12-02 that override it:
+  (a) fees are set PER GRADE per term, so every stream of a grade pays the same;
+  (b) optional items (lunch, transport, clubs) are a per-student opt-in that stays
+      until removed; invoice generation bills them automatically;
+  (c) a grade's fee table for a term is LOCKED once any non-void invoice exists for
+      that term + grade. Corrections go on individual invoices as adjustment lines.
+      Voiding every invoice for that term + grade unlocks it.
+
+Every rule lives here, on the models and their managers, so anything that goes through
+the models (API, Django admin, shell, a later report job) gets the same checks. Only raw
+SQL or Django's base QuerySet can go around them; the database constraints (unique open
+invoice per student+term, positive amounts) still hold there.
+  - `DocumentSequence.next_number` hands out gapless numbers inside the caller's
+    transaction; a rollback gives the number back. `Invoice.save` is its only caller for
+    invoices and refuses a hand-picked number; invoices can't be bulk-created.
+  - `FeeStructure.save/delete` and its queryset's `update/delete/bulk_create` refuse to
+    touch a locked (term, grade). `FeeStructure.objects.copy_between` copies a term's table.
+  - `Invoice.objects.generate_for_term` issues invoices; `Invoice.add_line` and
+    `Invoice.void` are the only ways an invoice changes after it is issued. Invoice and
+    line rows refuse edits and deletes at the model and queryset level, and
+    `InvoiceLine.save` refuses lines on void invoices and any discount that would take
+    the total below zero (under a lock on the invoice row).
+
+Money is Decimal end to end. An invoice total is derived from its lines, never stored.
+"""
+from collections import Counter, defaultdict
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models, transaction
+from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
+from django.db.models.functions import Coalesce, Lower
+from django.utils import timezone
+
+from school.models import Grade, SchoolClass, Term
+
+User = settings.AUTH_USER_MODEL
+STUDENT = "student"
+CENTS = Decimal("0.01")
+ZERO = Decimal("0.00")
+MONEY = {"max_digits": 12, "decimal_places": 2}
+TOTAL_FIELD = DecimalField(max_digits=14, decimal_places=2)
+
+
+def grade_label(grade: str) -> str:
+    return dict(Grade.choices).get(grade, grade)
+
+
+def _lock_term(term_id) -> None:
+    """Serialise fee-table writes and invoice issuing for one term.
+
+    Both take this row lock first, so a fee row cannot change while invoices for the same
+    term are being generated (PostgreSQL; select_for_update is a no-op on sqlite).
+    """
+    list(Term.objects.select_for_update().filter(pk=term_id).values_list("pk", flat=True))
+
+
+class ImmutableRowError(ValidationError):
+    """Raised when code tries to edit or delete a posted invoice or invoice line."""
+
+
+# ---------------------------------------------------------------------------
+# Document numbers
+# ---------------------------------------------------------------------------
+
+
+class DocumentSequence(models.Model):
+    """The last number used per (prefix, year): INV-2027-00042, RCT-2027-00007, ..."""
+
+    prefix = models.CharField(max_length=10)
+    year = models.PositiveSmallIntegerField()
+    last_value = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("prefix", "year")
+        constraints = [models.UniqueConstraint(fields=("prefix", "year"), name="unique_sequence_per_prefix_year")]
+
+    def __str__(self) -> str:
+        return f"{self.prefix}-{self.year}: {self.last_value}"
+
+    @staticmethod
+    def format(prefix: str, year: int, value: int) -> str:
+        return f"{prefix}-{year}-{value:05d}"
+
+    @classmethod
+    def next_number(cls, prefix: str, year: int) -> str:
+        """Allocate the next number for (prefix, year), e.g. "INV-2027-00042".
+
+        Must run inside the CALLER'S transaction (the one that inserts the numbered
+        document): the row stays locked until that transaction ends, and if it rolls back
+        the increment rolls back with it, so a number is never burnt. Numbering restarts
+        at 00001 for each new year.
+        """
+        if not transaction.get_connection().in_atomic_block:
+            raise RuntimeError(
+                "DocumentSequence.next_number must run inside the transaction that saves the "
+                "numbered document, or a failed save would leave a gap."
+            )
+        # get_or_create on a select_for_update queryset locks an existing row; a row it
+        # creates is ours until commit. A concurrent first insert loses on the unique
+        # constraint (inside get_or_create's savepoint) and then reads the row FOR UPDATE.
+        seq, _ = cls.objects.select_for_update().get_or_create(prefix=prefix, year=year)
+        cls.objects.filter(pk=seq.pk).update(last_value=F("last_value") + 1)
+        seq.refresh_from_db(fields=["last_value"])
+        return cls.format(prefix, year, seq.last_value)
+
+
+# ---------------------------------------------------------------------------
+# Fee items, fee tables, opt-ins
+# ---------------------------------------------------------------------------
+
+
+class FeeItem(models.Model):
+    """Something the school charges for: Tuition, Lunch, Transport, Swimming club, ..."""
+
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=300, blank=True)
+    is_optional = models.BooleanField(
+        default=False, help_text="Optional items are billed only to students who opted in (lunch, transport, clubs)."
+    )
+    is_active = models.BooleanField(
+        default=True, help_text="Inactive items cannot be added to new fee tables or opt-ins."
+    )
+    sort_order = models.PositiveSmallIntegerField(default=0, help_text="Lower numbers come first on invoices.")
+
+    class Meta:
+        ordering = ("sort_order", "name")
+        constraints = [models.UniqueConstraint(Lower("name"), name="unique_fee_item_name_ci")]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def is_used(self) -> bool:
+        return (
+            self.structures.exists() or self.opt_ins.exists() or self.invoice_lines.exists()
+        ) if self.pk else False
+
+    def clean(self):
+        self.name = (self.name or "").strip()
+        if not self.name:
+            raise ValidationError({"name": "Give the fee item a name."})
+        if FeeItem.objects.filter(name__iexact=self.name).exclude(pk=self.pk).exists():
+            raise ValidationError({"name": f'A fee item called "{self.name}" already exists.'})
+        if self.pk:
+            before = FeeItem.objects.filter(pk=self.pk).values_list("is_optional", flat=True).first()
+            if before is not None and before != self.is_optional and self.is_used():
+                raise ValidationError({"is_optional": (
+                    "This item is already on fee tables, opt-ins or invoices, so it cannot switch between "
+                    "optional and compulsory. Create a new item instead."
+                )})
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            # clean() checks the case-insensitive name with a field-keyed message; the
+            # Lower(name) constraint stays as the database backstop.
+            self.full_clean(validate_constraints=False)
+            super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.is_used():
+            raise ValidationError({"name": (
+                f'"{self.name}" is already used on fee tables, opt-ins or invoices, so it cannot be deleted. '
+                "Mark it inactive instead."
+            )})
+        return super().delete(*args, **kwargs)
+
+
+class FeeStructureQuerySet(models.QuerySet):
+    """Fee-table rows. Bulk writes check the lock too, so nothing slips past it."""
+
+    def locked_for(self, term, grade) -> bool:
+        """True when (term, grade) has a non-void invoice, which freezes its fee table."""
+        return Invoice.objects.filter(term=term, grade=grade, voided_at__isnull=True).exists()
+
+    def locked_grades(self, term) -> set[str]:
+        return set(
+            Invoice.objects.filter(term=term, voided_at__isnull=True).values_list("grade", flat=True).distinct()
+        )
+
+    def _assert_unlocked(self, pairs) -> None:
+        for term_id in sorted({t for t, _ in pairs}):
+            _lock_term(term_id)
+        for term_id, grade in sorted(set(pairs)):
+            if self.locked_for(term_id, grade):
+                raise ValidationError({"grade": FeeStructure.locked_message(term_id, grade)})
+
+    def update(self, **kwargs):
+        with transaction.atomic(using=self.db):
+            pairs = set(self.values_list("term_id", "grade"))
+            new_term = kwargs.get("term_id", getattr(kwargs.get("term"), "pk", kwargs.get("term")))
+            new_grade = kwargs.get("grade")
+            if new_term is not None or new_grade is not None:
+                pairs |= {(new_term or t, new_grade or g) for t, g in pairs}
+            self._assert_unlocked(pairs)
+            return super().update(**kwargs)
+
+    update.queryset_only = True
+
+    def delete(self):
+        with transaction.atomic(using=self.db):
+            self._assert_unlocked(set(self.values_list("term_id", "grade")))
+            return super().delete()
+
+    delete.queryset_only = True
+
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        with transaction.atomic(using=self.db):
+            self._assert_unlocked({(o.term_id, o.grade) for o in objs})
+            for o in objs:
+                o.full_clean(validate_unique=False, validate_constraints=False)
+            return super().bulk_create(objs, *args, **kwargs)
+
+    def copy_between(self, from_term, to_term) -> dict:
+        """Copy from_term's fee table into to_term, grade by grade.
+
+        Only grades with NO rows in to_term receive rows, so nothing is ever overwritten.
+        Locked grades are never touched. Inactive items are not copied. Returns a report.
+        """
+        if from_term.pk == to_term.pk:
+            raise ValidationError({"to_term": "Choose a different term to copy into."})
+        with transaction.atomic(using=self.db):
+            _lock_term(to_term.pk)
+            source = defaultdict(list)
+            for row in self.filter(term=from_term).select_related("fee_item"):
+                source[row.grade].append(row)
+            if not source:
+                # Copying nothing would answer 200 and look like it worked.
+                raise ValidationError({"from_term": f"{from_term} has no fees set, so there is nothing to copy."})
+            existing = set(self.filter(term=to_term).values_list("grade", flat=True).distinct())
+            locked = self.locked_grades(to_term)
+            report = {
+                "from_term": from_term.pk, "to_term": to_term.pk,
+                "copied": {}, "skipped": {}, "skipped_inactive_items": {}, "rows_copied": 0,
+            }
+            for grade in [g for g, _ in Grade.choices if g in source]:
+                if grade in locked:
+                    report["skipped"][grade] = "locked"
+                    continue
+                if grade in existing:
+                    report["skipped"][grade] = "already_has_fees"
+                    continue
+                active = [r for r in source[grade] if r.fee_item.is_active]
+                inactive = [r.fee_item.name for r in source[grade] if not r.fee_item.is_active]
+                if inactive:
+                    report["skipped_inactive_items"][grade] = inactive
+                for row in active:
+                    FeeStructure(term=to_term, grade=grade, fee_item=row.fee_item, amount=row.amount).save()
+                if active:
+                    report["copied"][grade] = len(active)
+                    report["rows_copied"] += len(active)
+            return report
+
+
+class FeeStructure(models.Model):
+    """One line of a grade's fee table for a term: e.g. Term 1 2027, Grade 4, Tuition, 18,500.00."""
+
+    term = models.ForeignKey(Term, on_delete=models.PROTECT, related_name="fee_structures")
+    grade = models.CharField(max_length=10, choices=Grade.choices)
+    fee_item = models.ForeignKey(FeeItem, on_delete=models.PROTECT, related_name="structures")
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
+
+    objects = FeeStructureQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("term", "grade", "fee_item__sort_order", "fee_item__name")
+        constraints = [
+            models.UniqueConstraint(fields=("term", "grade", "fee_item"), name="unique_fee_per_term_grade_item"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="fee_structure_amount_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.term} {grade_label(self.grade)}: {self.fee_item} {self.amount}"
+
+    @staticmethod
+    def locked_message(term_id, grade) -> str:
+        term = Term.objects.filter(pk=term_id).first()
+        return (
+            f"The {grade_label(grade)} fee table for {term or 'this term'} is locked because invoices have "
+            "been issued. Add an adjustment line to the invoices that need correcting, or void every "
+            f"{grade_label(grade)} invoice for that term to unlock it."
+        )
+
+    def _pairs(self) -> set:
+        pairs = {(self.term_id, self.grade)}
+        if self.pk:
+            before = FeeStructure.objects.filter(pk=self.pk).values_list("term_id", "grade").first()
+            if before:
+                pairs.add(before)
+        return pairs
+
+    def clean(self):
+        if self.term_id and self.grade:
+            for term_id, grade in self._pairs():
+                if FeeStructure.objects.locked_for(term_id, grade):
+                    raise ValidationError({"grade": self.locked_message(term_id, grade)})
+        if self.fee_item_id:
+            before = FeeStructure.objects.filter(pk=self.pk).values_list("fee_item_id", flat=True).first()
+            if before != self.fee_item_id and not self.fee_item.is_active:
+                raise ValidationError({"fee_item": f'"{self.fee_item}" is inactive. Reactivate it first.'})
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            for term_id in sorted({t for t, _ in self._pairs() if t}):
+                _lock_term(term_id)
+            self.full_clean()
+            super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        with transaction.atomic():
+            FeeStructure.objects.filter(pk=self.pk)._assert_unlocked(self._pairs())
+            return super().delete(*args, **kwargs)
+
+
+class StudentFeeOption(models.Model):
+    """A student's opt-in to an optional item. Stays in place term after term until removed."""
+
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name="fee_options",
+                                limit_choices_to={"role": STUDENT})
+    fee_item = models.ForeignKey(FeeItem, on_delete=models.PROTECT, related_name="opt_ins",
+                                 limit_choices_to={"is_optional": True})
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ("student__username", "fee_item__sort_order", "fee_item__name")
+        constraints = [models.UniqueConstraint(fields=("student", "fee_item"), name="unique_opt_in_per_student_item")]
+
+    def __str__(self) -> str:
+        return f"{self.student} opts in to {self.fee_item}"
+
+    def clean(self):
+        if self.student_id and self.student.role != STUDENT:
+            raise ValidationError({"student": "Only students can opt in to fee items."})
+        if self.fee_item_id:
+            if not self.fee_item.is_optional:
+                raise ValidationError({"fee_item": f'"{self.fee_item}" is compulsory; every student pays it already.'})
+            if not self.pk and not self.fee_item.is_active:
+                raise ValidationError({"fee_item": f'"{self.fee_item}" is inactive. Reactivate it first.'})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ImmutableRowError("Opt-ins are not edited. Remove this one and add a new one.")
+        with transaction.atomic():
+            self.full_clean()
+            super().save(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Invoices
+# ---------------------------------------------------------------------------
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    """Posted finance rows are never bulk-edited or deleted."""
+
+    def update(self, **kwargs):
+        raise ImmutableRowError("Posted finance records cannot be edited. Void the invoice or add an adjustment line.")
+
+    update.queryset_only = True
+
+    def delete(self):
+        raise ImmutableRowError("Posted finance records cannot be deleted. Void the invoice instead.")
+
+    delete.queryset_only = True
+
+
+class SkipReason:
+    INACTIVE = "inactive"
+    NO_CLASS = "no_class"
+    CLASS_NOT_IN_TERM_YEAR = "class_not_in_term_year"
+    NO_FEE_TABLE = "no_fee_table"
+    NO_COMPULSORY_FEES = "no_compulsory_fees"
+    ALL = (INACTIVE, NO_CLASS, CLASS_NOT_IN_TERM_YEAR, NO_FEE_TABLE, NO_COMPULSORY_FEES)
+    LABELS = {
+        INACTIVE: "Account is deactivated",
+        NO_CLASS: "Not in a class",
+        CLASS_NOT_IN_TERM_YEAR: "Class is not in this term's year",
+        NO_FEE_TABLE: "No fee table for this grade and term",
+        NO_COMPULSORY_FEES: "Fee table has no compulsory items",
+    }
+
+
+_GRADE_ORDER = {value: i for i, value in enumerate(Grade.values)}
+
+
+def _billing_order(student):
+    """Invoice numbers run grade by grade in school order (PP1, PP2, Grade 1...; as text,
+    "grade-*" would sort before "pp*"), then class name, then admission number.
+    Students without a class sort last."""
+    profile = getattr(student, "student_profile", None)
+    cls = profile.school_class if profile else None
+    if cls is None:
+        return (len(_GRADE_ORDER), "", student.username)
+    return (_GRADE_ORDER.get(cls.grade, len(_GRADE_ORDER)), cls.name, student.username)
+
+
+class InvoiceQuerySet(AppendOnlyQuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        # bulk_create skips save(), so it would skip numbering, the term lock and validation.
+        raise ImmutableRowError("Invoices are issued one at a time by generate_for_term.")
+
+    bulk_create.queryset_only = True
+
+    def open(self):
+        return self.filter(voided_at__isnull=True)
+
+    def with_totals(self):
+        """Annotate `computed_total` (Decimal) with charges minus discounts, in the database."""
+        signed = Case(
+            When(lines__kind=InvoiceLine.Kind.DISCOUNT, then=-F("lines__amount")),
+            default=F("lines__amount"),
+            output_field=TOTAL_FIELD,
+        )
+        return self.annotate(computed_total=Coalesce(Sum(signed), Value(ZERO), output_field=TOTAL_FIELD))
+
+    def generate_for_term(self, term, issued_by, student=None) -> dict:
+        """Issue one invoice per eligible student for `term`. Atomic and idempotent.
+
+        Eligible: an active student whose class is in the term's year, whose grade has a fee
+        table for the term with at least one compulsory row, and who has no non-void invoice
+        for the term yet. Lines: every compulsory row of the grade, then every optional row
+        the student opted in to. Everyone else is counted in the report, by reason and grade.
+        """
+        UserModel = get_user_model()
+        with transaction.atomic(using=self.db):
+            _lock_term(term.pk)
+            table = defaultdict(lambda: {"compulsory": [], "optional": {}})
+            for row in FeeStructure.objects.filter(term=term).select_related("fee_item"):
+                if row.fee_item.is_optional:
+                    table[row.grade]["optional"][row.fee_item_id] = row
+                else:
+                    table[row.grade]["compulsory"].append(row)
+            invoiced = set(self.filter(term=term, voided_at__isnull=True).values_list("student_id", flat=True))
+            opt_ins = defaultdict(set)
+            for sid, item_id in StudentFeeOption.objects.values_list("student_id", "fee_item_id"):
+                opt_ins[sid].add(item_id)
+
+            students = UserModel.objects.filter(role=STUDENT).select_related("student_profile__school_class")
+            if student is not None:
+                students = students.filter(pk=student.pk)
+
+            created, created_by_grade = [], Counter()
+            skipped, skipped_by_grade, skipped_students = Counter(), defaultdict(Counter), []
+            already, opt_ins_not_priced = 0, 0
+            for s in sorted(students, key=_billing_order):
+                profile = getattr(s, "student_profile", None)
+                cls = profile.school_class if profile else None
+                grade = cls.grade if cls else None
+                reason = None
+                # An open invoice is final whatever has happened to the student since it was
+                # issued (deactivated, moved class, left the year): count it, never "skip" it.
+                if s.pk in invoiced:
+                    already += 1
+                    continue
+                if not s.is_active:
+                    reason = SkipReason.INACTIVE
+                elif cls is None:
+                    reason = SkipReason.NO_CLASS
+                elif cls.year != term.year:
+                    reason = SkipReason.CLASS_NOT_IN_TERM_YEAR
+                elif grade not in table:
+                    reason = SkipReason.NO_FEE_TABLE
+                elif not table[grade]["compulsory"]:
+                    reason = SkipReason.NO_COMPULSORY_FEES
+                if reason:
+                    skipped[reason] += 1
+                    skipped_by_grade[grade or "unassigned"][reason] += 1
+                    skipped_students.append({"id": s.pk, "name": s.get_full_name() or s.username,
+                                             "grade": grade, "reason": reason})
+                    continue
+
+                compulsory = sorted(table[grade]["compulsory"], key=lambda r: (r.fee_item.sort_order, r.fee_item.name))
+                chosen = opt_ins.get(s.pk, set())
+                optional = sorted((r for i, r in table[grade]["optional"].items() if i in chosen),
+                                  key=lambda r: (r.fee_item.sort_order, r.fee_item.name))
+                opt_ins_not_priced += len(chosen - set(table[grade]["optional"]))
+                invoice = self._issue(s, term, cls, issued_by, compulsory + optional)
+                created.append(invoice.number)
+                created_by_grade[grade] += 1
+
+            return {
+                "term": term.pk,
+                "created": len(created),
+                "already_invoiced": already,
+                "skipped": {r: skipped[r] for r in SkipReason.ALL if skipped[r]},
+                "skipped_total": sum(skipped.values()),
+                "created_by_grade": dict(created_by_grade),
+                "skipped_by_grade": {g: dict(c) for g, c in skipped_by_grade.items()},
+                "skipped_students": skipped_students,
+                "opt_ins_not_priced": opt_ins_not_priced,
+                "invoice_numbers": created,
+            }
+
+    def _issue(self, student, term, school_class, issued_by, rows) -> "Invoice":
+        invoice = Invoice(student=student, term=term, school_class=school_class, grade=school_class.grade,
+                          issued_by=issued_by)
+        invoice.save()  # allocates the number inside this transaction
+        InvoiceLine.objects.bulk_create([
+            InvoiceLine(invoice=invoice, fee_item=r.fee_item, description=r.fee_item.name,
+                        kind=InvoiceLine.Kind.CHARGE, amount=r.amount, created_by=issued_by)
+            for r in rows
+        ])
+        return invoice
+
+
+class Invoice(models.Model):
+    """What one student is billed for one term. Never edited or deleted: void it, or add a line."""
+
+    PREFIX = "INV"
+
+    number = models.CharField(max_length=20, unique=True, editable=False)
+    student = models.ForeignKey(User, on_delete=models.PROTECT, related_name="invoices",
+                                limit_choices_to={"role": STUDENT})
+    term = models.ForeignKey(Term, on_delete=models.PROTECT, related_name="invoices")
+    school_class = models.ForeignKey(SchoolClass, on_delete=models.PROTECT, related_name="invoices",
+                                     help_text="The student's class when the invoice was issued.")
+    grade = models.CharField(max_length=10, choices=Grade.choices,
+                             help_text="The class's grade when the invoice was issued.")
+    issued_at = models.DateTimeField(default=timezone.now)
+    issued_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    objects = InvoiceQuerySet.as_manager()
+
+    VOID_FIELDS = ("voided_at", "voided_by", "void_reason")
+
+    class Meta:
+        ordering = ("-issued_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("student", "term"), condition=Q(voided_at__isnull=True), name="one_open_invoice_per_student_term",
+                violation_error_message="This student already has an invoice for this term. Void it first.",
+            ),
+            models.CheckConstraint(
+                condition=(Q(voided_at__isnull=True, voided_by__isnull=True, void_reason="")
+                           | (Q(voided_at__isnull=False, voided_by__isnull=False) & ~Q(void_reason=""))),
+                name="invoice_void_fields_complete",
+                violation_error_message="A voided invoice needs who voided it, when, and why.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+    @property
+    def is_void(self) -> bool:
+        return self.voided_at is not None
+
+    @property
+    def total(self) -> Decimal:
+        """Charges minus discounts, exact. Uses prefetched lines when present."""
+        return self.charges - self.discounts
+
+    @property
+    def charges(self) -> Decimal:
+        """Sum of charge lines (what was billed before any discount or bursary)."""
+        return sum((l.amount for l in self.lines.all() if l.kind == InvoiceLine.Kind.CHARGE), ZERO)
+
+    @property
+    def discounts(self) -> Decimal:
+        """Sum of discount lines (bursaries, sibling discounts...), as a positive amount."""
+        return sum((l.amount for l in self.lines.all() if l.kind == InvoiceLine.Kind.DISCOUNT), ZERO)
+
+    def clean(self):
+        if self.student_id and self.student.role != STUDENT:
+            raise ValidationError({"student": "Invoices can only be issued to students."})
+        if self.school_class_id and self.grade != self.school_class.grade:
+            raise ValidationError({"grade": "The grade must match the class it was issued to."})
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            if self.pk:
+                self._assert_only_voiding()
+            else:
+                if self.number:
+                    # Only the sequence hands out numbers, so a hand-picked one can never jump
+                    # ahead, collide later, or leave a gap.
+                    raise ValidationError({"number": "Invoice numbers are assigned automatically when it is issued."})
+                _lock_term(self.term_id)
+                self.number = DocumentSequence.next_number(self.PREFIX, self.term.year)
+                try:
+                    self.full_clean()
+                except ValidationError:
+                    self.number = ""  # the transaction rolls back, and the number with it
+                    raise
+            super().save(*args, **kwargs)
+
+    def _assert_only_voiding(self):
+        before = Invoice.objects.filter(pk=self.pk).values().first()
+        if before is None:
+            raise ImmutableRowError("This invoice no longer exists.")
+        for field in self._meta.concrete_fields:
+            if field.attname in ("id",) or field.name in self.VOID_FIELDS:
+                continue
+            if getattr(self, field.attname) != before[field.attname]:
+                raise ImmutableRowError(f"Issued invoices cannot be edited ({field.name}). Add an adjustment line.")
+        if before["voided_at"] is not None:
+            raise ImmutableRowError("This invoice is already void.")
+
+    def delete(self, *args, **kwargs):
+        raise ImmutableRowError("Invoices are never deleted. Void it instead.")
+
+    def add_line(self, *, kind, amount, description, created_by, fee_item=None) -> "InvoiceLine":
+        """Append an adjustment line (a charge or a discount) to a non-void invoice."""
+        with transaction.atomic():
+            locked = Invoice.objects.select_for_update().get(pk=self.pk)
+            if locked.is_void:
+                raise ValidationError({"invoice": "This invoice is void. Adjust the student's current invoice instead."})
+            line = InvoiceLine(invoice=locked, kind=kind, amount=amount, description=(description or "").strip(),
+                               fee_item=fee_item, created_by=created_by)
+            line.save()  # InvoiceLine.save enforces "not void" and "discount <= total"
+            return line
+
+    def void(self, *, by, reason) -> "Invoice":
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError({"reason": "Say why this invoice is being voided."})
+        with transaction.atomic():
+            locked = Invoice.objects.select_for_update().get(pk=self.pk)
+            if locked.is_void:
+                raise ValidationError({"invoice": "This invoice is already void."})
+            locked.voided_at, locked.voided_by, locked.void_reason = timezone.now(), by, reason[:300]
+            locked.save()
+        self.refresh_from_db()
+        return self
+
+
+class InvoiceLineQuerySet(AppendOnlyQuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        invoice_ids = {o.invoice_id for o in objs}
+        if any(o.kind == InvoiceLine.Kind.DISCOUNT for o in objs):
+            # The "discount <= total" check needs each line in order; InvoiceLine.save does that.
+            raise ValidationError({"kind": "Add discounts one at a time (Invoice.add_line)."})
+        with transaction.atomic(using=self.db):
+            if Invoice.objects.filter(pk__in=invoice_ids, voided_at__isnull=False).exists():
+                raise ValidationError({"invoice": "Lines cannot be added to a void invoice."})
+            for o in objs:
+                o.full_clean(exclude=("invoice",), validate_unique=False, validate_constraints=False)
+            return super().bulk_create(objs, *args, **kwargs)
+
+
+class InvoiceLine(models.Model):
+    """One charge or discount on an invoice. Append-only."""
+
+    class Kind(models.TextChoices):
+        CHARGE = "charge", "Charge"
+        DISCOUNT = "discount", "Discount"
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="lines")
+    fee_item = models.ForeignKey(FeeItem, null=True, blank=True, on_delete=models.PROTECT, related_name="invoice_lines")
+    description = models.CharField(max_length=200)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CHARGE)
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
+    created_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+
+    objects = InvoiceLineQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("invoice", "id")
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="invoice_line_amount_positive")]
+
+    def __str__(self) -> str:
+        return f"{self.invoice} {self.kind} {self.description} {self.amount}"
+
+    @property
+    def signed_amount(self) -> Decimal:
+        return -self.amount if self.kind == self.Kind.DISCOUNT else self.amount
+
+    def clean(self):
+        self.description = (self.description or "").strip()
+        if not self.description:
+            raise ValidationError({"description": "Describe this line, e.g. \"Sibling discount\"."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ImmutableRowError("Invoice lines cannot be edited. Add another line to correct it.")
+        with transaction.atomic():
+            # Lock the invoice so two discounts saved at once can't both pass the total check.
+            invoice = Invoice.objects.select_for_update().filter(pk=self.invoice_id).first()
+            if invoice is not None and invoice.is_void:
+                raise ValidationError({"invoice": "Lines cannot be added to a void invoice."})
+            self.full_clean()
+            if self.kind == self.Kind.DISCOUNT:
+                total = invoice.total  # fresh from the database, under the lock
+                if self.amount > total:
+                    raise ValidationError({"amount": (
+                        f"A discount of {self.amount:,.2f} is more than this invoice's total of {total:,.2f}."
+                    )})
+            super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ImmutableRowError("Invoice lines are never deleted. Add a correcting line instead.")
