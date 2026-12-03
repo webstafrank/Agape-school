@@ -39,7 +39,7 @@ export const TERM_2: Term = {
 };
 
 export const setupStatus = (o: Partial<FinanceSetupStatus> = {}): FinanceSetupStatus => ({
-  term: TERM_2.id, active_items: 4, active_optional_items: 2, grades_priced: [], grades_locked: [], opt_ins: 0, open_invoices: 0, ...o,
+  term: TERM_2.id, active_items: 4, active_optional_items: 2, grades_priced: [], grades_locked: [], grades_with_students: [], students_to_invoice: 0, opt_ins: 0, open_invoices: 0, ...o,
 });
 
 export const item = (o: Partial<FeeItem> & Pick<FeeItem, "id" | "name">): FeeItem => ({

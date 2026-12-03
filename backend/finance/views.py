@@ -220,12 +220,22 @@ class SetupStatusView(FinanceView, APIView):
         priced = set(FeeStructure.objects.filter(term=term, fee_item__is_optional=False)
                      .values_list("grade", flat=True).distinct())
         locked = FeeStructure.objects.locked_grades(term)
+        # Same eligibility as Invoice.objects.generate_for_term: active, in a class of the term's year.
+        enrolled = User.objects.filter(role="student", is_active=True,
+                                       student_profile__school_class__year=term.year)
+        with_students = set(enrolled.values_list("student_profile__school_class__grade", flat=True).distinct())
+        to_invoice = (enrolled.filter(student_profile__school_class__grade__in=priced)
+                      .exclude(invoices__term=term, invoices__voided_at__isnull=True).count())
         return Response({
             "term": term.pk,
             "active_items": FeeItem.objects.filter(is_active=True).count(),
             "active_optional_items": FeeItem.objects.filter(is_active=True, is_optional=True).count(),
             "grades_priced": [g for g in order if g in priced],
             "grades_locked": [g for g in order if g in locked],
+            # Grades with active students in a class of this term's year: the ones that need fees.
+            "grades_with_students": [g for g in order if g in with_students],
+            # Students a "generate" run would bill right now (priced grade, no open invoice).
+            "students_to_invoice": to_invoice,
             "opt_ins": StudentFeeOption.objects.filter(student__is_active=True).count(),
             "open_invoices": Invoice.objects.filter(term=term, voided_at__isnull=True).count(),
         })

@@ -135,3 +135,29 @@ export function initialValues(items: FeeItem[], structures: FeeStructure[]): Rec
   for (const s of structures) values[cellKey(s.fee_item, s.grade)] = centsToInput(toCents(s.amount));
   return values;
 }
+
+/**
+ * Like Promise.allSettled, but at most `limit` calls run at once. Results keep input order.
+ * The fee grid's first save can be 60+ writes; the server serialises them per term anyway,
+ * so firing them all at once only risks a phone's flaky connection, not speed.
+ */
+export async function settleLimited<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await fn(items[i]) };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return results;
+}

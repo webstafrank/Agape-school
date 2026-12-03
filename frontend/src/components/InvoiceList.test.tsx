@@ -78,6 +78,23 @@ describe("InvoiceList", () => {
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Cara Wanjiru")]);
   });
 
+  it.each([
+    ["status=constructor", "inherited object key"],
+    ["status=toString", "inherited object key"],
+    ["class=999", "class with no invoices this term"],
+    ["class=1e3", "number in exponent form"],
+    ["class=-6", "negative id"],
+    ["class=6.0", "decimal id"],
+  ])("treats junk filter ?%s (%s) as no filter, so dropdown and list agree", async (junk) => {
+    nav.search = `term=2&${junk}`;
+    render(<InvoiceList />);
+    await screen.findByRole("table");
+    expect(screen.getByLabelText("Class")).toHaveValue("");
+    expect(screen.getByLabelText("Status")).toHaveValue("all");
+    expect(rows()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  });
+
   it("searches by name or admission number on the page", async () => {
     render(<InvoiceList />);
     await screen.findByRole("table");

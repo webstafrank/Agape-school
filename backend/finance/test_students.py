@@ -90,6 +90,8 @@ def test_setup_status_counts_one_term(school, bursar):
         "active_optional_items": 2,
         "grades_priced": ["grade-4", "grade-7"],  # pp1 has only an optional row: not priced
         "grades_locked": ["grade-4", "grade-7"],
+        "grades_with_students": ["grade-4", "grade-7"],
+        "students_to_invoice": 0,
         "opt_ins": 2,
         "open_invoices": 3,
     }
@@ -107,6 +109,22 @@ def test_setup_status_ignores_voided_invoices_and_inactive_items(school, bursar)
     assert body["open_invoices"] == 2
     assert body["grades_locked"] == ["grade-4"]
     assert body["active_items"] == 3
+
+
+def test_setup_status_counts_students_still_to_invoice(school, bursar):
+    """Matches generate_for_term's eligibility: a partial run must not look finished."""
+    school.student("S-PIP", school.pp1, first_name="Pip")          # pp1: only an optional fee
+    school.student("S-OLD", school.g4_2026, first_name="Old")      # class from another year
+    school.student("S-OFF", school.g7, active=False, first_name="Off")
+    school.student("S-NEW", None, first_name="New")                # not in a class
+    before = bursar.get(STATUS, {"term": school.t1.pk}).json()
+    assert before["students_to_invoice"] == 3                     # Amy, Ben, Cal
+    assert before["grades_with_students"] == ["pp1", "grade-4", "grade-7"]
+
+    Invoice.objects.generate_for_term(school.t1, issued_by=school.bursar)
+    assert bursar.get(STATUS, {"term": school.t1.pk}).json()["students_to_invoice"] == 0
+    Invoice.objects.get(student=school.cal, term=school.t1).void(by=school.bursar, reason="re-issue")
+    assert bursar.get(STATUS, {"term": school.t1.pk}).json()["students_to_invoice"] == 1
 
 
 @pytest.mark.parametrize("params", [{}, {"term": "x"}, {"term": 999999}])

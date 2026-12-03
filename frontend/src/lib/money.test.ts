@@ -81,7 +81,11 @@ describe("parseMoney", () => {
       const r = parseMoney(input);
       return r.ok ? null : r.problem;
     };
-    expect(problem("-500")).toBe("format");
+    // A negative is a sign problem, not a format one: the bursar is told it must be more than 0.
+    expect(problem("-500")).toBe("zero");
+    expect(problem("−500")).toBe("zero");
+    expect(problem(" - 18,500")).toBe("zero");
+    expect(problem("-")).toBe("format");
     expect(problem("abc")).toBe("format");
     expect(problem("1,85,00")).toBe("format");
     expect(problem("1e5")).toBe("format");

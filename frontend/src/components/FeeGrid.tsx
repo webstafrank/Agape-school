@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { feeGrid as copy, gradeLabels, moneyProblems } from "@/content/finance";
 import { ApiError, financeApi, type FeeItem, type FeeStructure, type Grade, type Term } from "@/lib/api";
 import { actionError, describeError } from "@/lib/errors";
-import { cellKey, diffFeeGrid, gridItems, GRADES, initialValues, lockedGrades, type FeeChange } from "@/lib/finance";
+import { cellKey, diffFeeGrid, gridItems, GRADES, initialValues, lockedGrades, settleLimited, type FeeChange } from "@/lib/finance";
 import { centsToInput, formatCents, parseMoney, toCents, type Cents } from "@/lib/money";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard";
 import { PortalIcon } from "./PortalIcon";
+
+/** Fee rows written at once on Save: enough to be quick, few enough for a phone on a weak link. */
+const SAVE_CONCURRENCY = 6;
 
 type Status =
   | { kind: "idle" }
@@ -221,7 +224,7 @@ export function FeeGrid({
     inFlight.current = true;
     setStatus({ kind: "saving" });
     const sent = changes.map((c) => ({ change: c, value: values[c.key] ?? "" }));
-    const results = await Promise.allSettled(sent.map(({ change }) => run(term, change)));
+    const results = await settleLimited(sent, SAVE_CONCURRENCY, ({ change }) => run(term, change));
 
     let next = rows;
     const cellErrors: Record<string, string> = {};
@@ -541,46 +544,78 @@ export function FeeGrid({
     </div>
   );
 
+  // On a phone, grades still to edit come first; locked grades follow as short folded cards,
+  // so the bursar is not scrolling past every invoiced grade to reach the work.
+  const openGrades = GRADES.filter((g) => !locked.has(g));
+  const closedGrades = GRADES.filter((g) => locked.has(g));
+  const cardRows = (g: Grade) => (
+    <div className="mt-3 space-y-3">
+      {ordered.map((item, i) => (
+        <div key={item.id}>
+          {i === compulsory.length && optional.length > 0 && (
+            <p className="mb-2 border-t border-surface-border pt-3 text-xs font-bold tracking-wide text-primary-800 uppercase">{copy.optionalGroup}</p>
+          )}
+          <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-start gap-3">
+            <span aria-hidden="true" className="pt-2.5 font-semibold text-primary-900">
+              {item.name}
+              {!item.is_active && <span className="ml-1 text-xs font-bold text-ink-muted">({copy.inactive})</span>}
+            </span>
+            {renderInput(item, g, copy.cellLabel(item.name, gradeLabels[g]))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const card = (g: Grade) => {
+    const t = totals.get(g)!;
+    const isLocked = locked.has(g);
+    return (
+      <li key={g} className={`rounded-2xl border p-4 ${isLocked ? "border-accent-300 bg-surface-muted" : "border-surface-border bg-surface"}`}>
+        <h3 className="flex items-center justify-between gap-2 text-lg font-bold text-primary-900">
+          {gradeLabels[g]}
+          {isLocked && lockBadge(false)}
+        </h3>
+        {gradeErrors[g] && <p className="mt-1 text-sm font-semibold text-accent-800">{gradeErrors[g]}</p>}
+        {isLocked ? (
+          <details className="mt-1">
+            <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary-800 underline">{copy.showLockedFees}</summary>
+            <p className="mt-1 text-sm font-semibold text-accent-900">{copy.locked}</p>
+            {cardRows(g)}
+          </details>
+        ) : (
+          cardRows(g)
+        )}
+        <p className={`flex items-baseline justify-between gap-3 border-t border-surface-border ${isLocked ? "mt-2 pt-2" : "mt-4 pt-3"}`}>
+          <span className="font-bold text-primary-900">{copy.compulsoryTotal}</span>
+          <span className="font-bold text-primary-900 tabular-nums">{t.compulsory ? formatCents(t.compulsory) : "-"}</span>
+        </p>
+        {optional.length > 0 && (
+          <p className="mt-1 text-sm text-ink-muted">{t.optionalList.length ? copy.optionalNote(t.optionalList.join(", ")) : copy.optionalNone}</p>
+        )}
+      </li>
+    );
+  };
+
   const cards = (
-    <ul aria-labelledby={captionId} className="grid gap-4 md:grid-cols-2">
-      {GRADES.map((g) => {
-        const t = totals.get(g)!;
-        const isLocked = locked.has(g);
-        return (
-          <li key={g} className={`rounded-2xl border p-4 ${isLocked ? "border-accent-300 bg-surface-muted" : "border-surface-border bg-surface"}`}>
-            <h3 className="flex items-center justify-between gap-2 text-lg font-bold text-primary-900">
-              {gradeLabels[g]}
-              {isLocked && lockBadge(false)}
-            </h3>
-            {isLocked && <p className="mt-1 text-sm font-semibold text-accent-900">{copy.locked}</p>}
-            {gradeErrors[g] && <p className="mt-1 text-sm font-semibold text-accent-800">{gradeErrors[g]}</p>}
-            <div className="mt-3 space-y-3">
-              {ordered.map((item, i) => (
-                <div key={item.id}>
-                  {i === compulsory.length && optional.length > 0 && (
-                    <p className="mb-2 border-t border-surface-border pt-3 text-xs font-bold tracking-wide text-primary-800 uppercase">{copy.optionalGroup}</p>
-                  )}
-                  <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-start gap-3">
-                    <span aria-hidden="true" className="pt-2.5 font-semibold text-primary-900">
-                      {item.name}
-                      {!item.is_active && <span className="ml-1 text-xs font-bold text-ink-muted">({copy.inactive})</span>}
-                    </span>
-                    {renderInput(item, g, copy.cellLabel(item.name, gradeLabels[g]))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-surface-border pt-3">
-              <span className="font-bold text-primary-900">{copy.compulsoryTotal}</span>
-              <span className="font-bold text-primary-900 tabular-nums">{t.compulsory ? formatCents(t.compulsory) : "-"}</span>
-            </p>
-            {optional.length > 0 && (
-              <p className="mt-1 text-sm text-ink-muted">{t.optionalList.length ? copy.optionalNote(t.optionalList.join(", ")) : copy.optionalNone}</p>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-6">
+      {openGrades.length > 0 && (
+        <ul aria-labelledby={captionId} className="grid gap-4 md:grid-cols-2">
+          {openGrades.map(card)}
+        </ul>
+      )}
+      {closedGrades.length > 0 && (
+        <section aria-labelledby={`${captionId}-locked`}>
+          <h3 id={`${captionId}-locked`} className="mb-1 flex items-center gap-2 text-lg font-bold text-primary-900">
+            <PortalIcon name="lock" className="h-4 w-4" />
+            {copy.lockedCardsTitle(closedGrades.length)}
+          </h3>
+          <p className="mb-3 text-sm text-ink-muted">{copy.locked}</p>
+          <ul aria-labelledby={`${captionId}-locked`} className="grid gap-3 md:grid-cols-2">
+            {closedGrades.map(card)}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 
   return (

@@ -54,7 +54,13 @@ export const setupSteps = {
       label: "Term fees",
       href: "/portal/bursar/fees",
       what: "Price each item for each grade.",
-      status: (graded: number) => (graded === 0 ? "No grade priced yet" : `${graded} of 11 grades priced`),
+      /** `needed` is the number of grades with students this year (0 when nobody is placed yet). */
+      status: (priced: number, needed: number) =>
+        needed > 0
+          ? `${priced} of ${needed} grades with students priced`
+          : priced === 0
+            ? "No grade priced yet"
+            : `${priced} of 11 grades priced`,
     },
     optIns: {
       label: "Optional items",
@@ -66,7 +72,14 @@ export const setupSteps = {
       label: "Generate invoices",
       href: "/portal/bursar/invoices/generate",
       what: "Bill every student in one go.",
-      status: (n: number) => (n === 0 ? "Not generated yet" : `${plural(n, "invoice")} issued`),
+      status: (issued: number, waiting: number) =>
+        issued === 0
+          ? waiting > 0
+            ? `Not generated yet. ${plural(waiting, "student")} to bill`
+            : "Not generated yet"
+          : waiting > 0
+            ? `${plural(issued, "invoice")} issued, ${plural(waiting, "student")} still to bill`
+            : `${plural(issued, "invoice")} issued`,
     },
   },
 };
@@ -159,6 +172,10 @@ export const feeGrid = {
   perStudent: "per student",
   locked: "Invoiced: fees locked. Void this grade's invoices to change them, or add an adjustment on one invoice.",
   lockedShort: "Locked",
+  /** Phone cards: a locked grade folds its read-only rows away behind this. */
+  showLockedFees: "See this grade's fees",
+  /** Phone cards: heading above the locked grades, which follow the ones still to edit. */
+  lockedCardsTitle: (n: number) => `Invoiced grades (${n}): fees locked`,
   noFee: "no fee",
   lockedGrades: (grades: string) => `Locked: ${grades}.`,
   inactive: "Inactive",
@@ -342,6 +359,7 @@ export const invoiceDetail = {
   lineAmount: "Amount (KES)",
   lineItem: "Fee item (optional)",
   noItem: "None",
+  inactiveItem: (name: string) => `${name} (inactive)`,
   addLine: "Add line",
   addingLine: "Adding…",
   lineAdded: "Line added. The total is updated.",

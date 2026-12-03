@@ -151,7 +151,7 @@ export function InvoiceLineForm({ invoice, items, onAdded }: { invoice: Invoice;
           >
             <option value="">{copy.noItem}</option>
             {sortItems(items).map((i) => (
-              <option key={i.id} value={i.id}>{i.name}</option>
+              <option key={i.id} value={i.id}>{i.is_active ? i.name : copy.inactiveItem(i.name)}</option>
             ))}
           </select>
           {err("fee_item", "line-item-error")}

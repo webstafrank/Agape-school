@@ -5,7 +5,7 @@ import { bursarPortal as copy, portalHome as home, studentPortal } from "@/conte
 import { getAnnouncements, type StaffDetails } from "@/lib/api";
 import { hintFrom, newThisWeek } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
-import { nextStep, useSetupProgress } from "@/lib/useSetupProgress";
+import { nextStep, pricedOfNeeded, useSetupProgress } from "@/lib/useSetupProgress";
 import { ActionGrid } from "./ActionGrid";
 import { ActionTile } from "./ActionTile";
 import { AnnouncementPreview } from "./AnnouncementPreview";
@@ -42,9 +42,9 @@ export function BursarDashboard() {
 
       <ActionGrid columns={3}>
         <ActionTile tone={next === "items" ? "featured" : "primary"} {...a.feeItems} hint={hintFrom(progress, (p) => s.items.status(p.activeItems))} />
-        <ActionTile tone={next === "fees" ? "featured" : "primary"} {...a.fees} hint={hintFrom(progress, (p) => s.fees.status(p.gradesPriced.length))} />
+        <ActionTile tone={next === "fees" ? "featured" : "primary"} {...a.fees} hint={hintFrom(progress, (p) => s.fees.status(pricedOfNeeded(p), p.gradesNeeded.length))} />
         <ActionTile {...a.optIns} hint={hintFrom(progress, (p) => s.optIns.status(p.ticks))} />
-        <ActionTile tone={next === "generate" ? "featured" : "primary"} {...a.generate} hint={hintFrom(progress, (p) => s.generate.status(p.invoices))} />
+        <ActionTile tone={next === "generate" ? "featured" : "primary"} {...a.generate} hint={hintFrom(progress, (p) => s.generate.status(p.invoices, p.studentsToInvoice))} />
         <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
         <ActionTile
           tone="accent"

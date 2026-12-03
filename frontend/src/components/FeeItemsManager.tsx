@@ -40,6 +40,8 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  // Set synchronously, so no second create can start before React re-renders with `adding`.
+  const addInFlight = useRef(false);
 
   function replace(item: FeeItem) {
     setItems((prev) => sortItems(prev.map((i) => (i.id === item.id ? item : i))));
@@ -48,13 +50,14 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
-    if (adding) return;
+    if (addInFlight.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setAddErrors({ name: copy.nameRequired });
       nameInput.current?.focus();
       return;
     }
+    addInFlight.current = true;
     setAdding(true);
     setAddErrors({});
     try {
@@ -69,6 +72,7 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
       setAddErrors(Object.keys(fields).length ? fields : { form: actionError(err, copy.failed) });
       nameInput.current?.focus();
     } finally {
+      addInFlight.current = false;
       setAdding(false);
     }
   }

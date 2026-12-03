@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { setupSteps as copy } from "@/content/finance";
 import type { ApiState } from "@/lib/useApi";
-import { nextStep, type SetupProgress, type SetupStep } from "@/lib/useSetupProgress";
+import { feesDone, generateDone, nextStep, pricedOfNeeded, type SetupProgress, type SetupStep } from "@/lib/useSetupProgress";
 import { PortalIcon } from "./PortalIcon";
 
 const ORDER: SetupStep[] = ["items", "fees", "optIns", "generate"];
@@ -14,11 +14,11 @@ function status(step: SetupStep, p: SetupProgress): { text: string; done: boolea
     case "items":
       return { text: s.items.status(p.activeItems), done: p.activeItems > 0 };
     case "fees":
-      return { text: s.fees.status(p.gradesPriced.length), done: p.gradesPriced.length > 0 };
+      return { text: s.fees.status(pricedOfNeeded(p), p.gradesNeeded.length), done: feesDone(p) };
     case "optIns":
       return { text: s.optIns.status(p.ticks), done: false };
     case "generate":
-      return { text: s.generate.status(p.invoices), done: p.invoices > 0 };
+      return { text: s.generate.status(p.invoices, p.studentsToInvoice), done: generateDone(p) };
   }
 }
 

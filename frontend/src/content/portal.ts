@@ -345,7 +345,8 @@ export const bursarPortal = {
   hints: {
     newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
     staffId: (id: string) => `Staff ID ${id}`,
-    addPhone: "Add your phone number",  },
+    addPhone: "Add your phone number",
+  },
   summary: {
     office: "Finance office",
     staffNumber: "Staff number",

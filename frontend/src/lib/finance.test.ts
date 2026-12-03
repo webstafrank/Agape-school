@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTIVITY, fee, item, LUNCH, student, TERM_1, TERM_2, TRANSPORT, TUITION } from "@/test/finance";
-import { cellKey, classesFrom, defaultTerm, diffFeeGrid, gridItems, initialValues, previousTerm, sortItems } from "./finance";
+import { cellKey, classesFrom, defaultTerm, diffFeeGrid, gridItems, initialValues, previousTerm, settleLimited, sortItems } from "./finance";
 
 const TERM_3 = { ...TERM_2, id: 3, label: "Term 3 2027", start_date: "2027-08-30", is_current: false };
 
@@ -75,7 +75,8 @@ describe("diffFeeGrid", () => {
     values[cellKey(TUITION.id, "grade-6")] = "1.234";
     const { changes, invalid } = diffFeeGrid(items, [t4], values);
     expect(changes).toEqual([]);
-    expect(Object.fromEntries(invalid)).toEqual({ "1:grade-4": "format", "1:grade-6": "decimals" });
+    // "-5" is refused as "must be more than 0" (a sign problem, not a format one).
+    expect(Object.fromEntries(invalid)).toEqual({ "1:grade-4": "zero", "1:grade-6": "decimals" });
   });
 
   it("never touches a locked grade, whatever is typed there", () => {
@@ -91,5 +92,27 @@ describe("diffFeeGrid", () => {
     const values = initialValues([off], []);
     values[cellKey(off.id, "grade-2")] = "1000";
     expect(diffFeeGrid([off], [], values).changes).toEqual([]);
+  });
+});
+
+describe("settleLimited", () => {
+  it("never runs more than the limit at once, and keeps results in input order", async () => {
+    let running = 0;
+    let peak = 0;
+    const results = await settleLimited([5, 1, 4, 2, 3, 0, 6], 3, async (n) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, n));
+      running -= 1;
+      if (n === 4) throw new Error("refused");
+      return n * 10;
+    });
+    expect(peak).toBe(3);
+    expect(results.map((r) => (r.status === "fulfilled" ? r.value : "x"))).toEqual([50, 10, "x", 20, 30, 0, 60]);
+    expect((results[2] as PromiseRejectedResult).reason).toEqual(new Error("refused"));
+  });
+
+  it("handles no work", async () => {
+    expect(await settleLimited([], 6, async () => 1)).toEqual([]);
   });
 });

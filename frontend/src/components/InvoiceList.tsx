@@ -71,10 +71,12 @@ function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] 
   const params = useSearchParams();
   // Class and status live in the URL (?class=&status=), so a filtered list can be shared,
   // reloaded or reached with Back. Defaults (all classes, all statuses) are left out of it.
-  const rawClass = Number(params.get("class"));
-  const classId: number | "" = Number.isInteger(rawClass) && rawClass > 0 ? rawClass : "";
+  const rawClass = params.get("class") ?? "";
+  // Digits only: Number() would turn "1e3" or " 7 " into a class id.
+  const urlClass: number | "" = /^[1-9]\d{0,9}$/.test(rawClass) ? Number(rawClass) : "";
   const rawStatus = params.get("status");
-  const status: StatusFilter = rawStatus && rawStatus in copy.statuses ? (rawStatus as StatusFilter) : "all";
+  // Own keys only: `in` would also accept "constructor" or "toString".
+  const status: StatusFilter = rawStatus && Object.hasOwn(copy.statuses, rawStatus) ? (rawStatus as StatusFilter) : "all";
   const [query, setQuery] = useState("");
 
   function setFilters(next: { class?: number | ""; status?: StatusFilter }) {
@@ -102,6 +104,9 @@ function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] 
   const classes = [...new Map(invoices.map((i) => [i.school_class.id, i.school_class.name])).entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  // A class id from the URL that has no invoices this term (stale link, other term) means
+  // "all classes", so the dropdown and the list never disagree.
+  const classId: number | "" = classes.some((c) => c.id === urlClass) ? urlClass : "";
   const q = query.trim();
   const shown = invoices.filter(
     (inv) =>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
@@ -42,6 +42,19 @@ describe("FeeItemsManager", () => {
     expect(within(row("Swimming")).getByText("Opt-in")).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("");
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("sends one create while the first is still saving", async () => {
+    let finish: (v: ReturnType<typeof item>) => void = () => {};
+    finance.createFeeItem.mockImplementation(() => new Promise((r) => (finish = r)));
+    render(<FeeItemsManager initial={ITEMS} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Swimming" } });
+    const form = screen.getByRole("button", { name: "Add item" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form); // second submit while the first request is pending
+    expect(finance.createFeeItem).toHaveBeenCalledTimes(1);
+    finish(item({ id: 9, name: "Swimming" }));
+    expect(await screen.findByText("Swimming added.")).toBeInTheDocument();
   });
 
   it("puts a server refusal next to the name field", async () => {

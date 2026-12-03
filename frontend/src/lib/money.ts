@@ -83,6 +83,8 @@ export type ParsedMoney =
 export function parseMoney(input: string): ParsedMoney {
   let t = input.trim().replace(/^(KES|KSH|Ksh|ksh|kes)\.?\s*/, "");
   if (t === "") return { ok: true, empty: true };
+  // "-5" or "−5": say what is wrong (must be more than 0), not "wrong format".
+  if (/^[-−]\s*[\d.,]/.test(t)) return { ok: false, problem: "zero" };
   t = t.replace(/[\s ]/g, "");
   // "450,5" or "450,50": a decimal comma, not a thousands separator.
   if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(",", ".");

@@ -788,6 +788,10 @@ export type FinanceSetupStatus = {
   grades_priced: Grade[];
   /** Grades with a non-void invoice this term: their fee rows are locked. */
   grades_locked: Grade[];
+  /** Grades with active students in a class of the term's year: the grades that need fees. */
+  grades_with_students: Grade[];
+  /** Students a "generate" run would bill now (priced grade, no open invoice for the term). */
+  students_to_invoice: number;
   /** Opt-ins of active students (opt-ins are not per term). */
   opt_ins: number;
   open_invoices: number;

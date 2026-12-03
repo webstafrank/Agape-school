@@ -161,7 +161,7 @@ describe("FeeGrid", () => {
     type(box("Lunch", "Grade 7"), "12.345");
     await save();
     expect(status()).toHaveTextContent("Fix 2 amounts before saving.");
-    expect(box("Tuition", "Grade 7")).toHaveAccessibleDescription(/Type an amount in shillings/);
+    expect(box("Tuition", "Grade 7")).toHaveAccessibleDescription(/must be more than 0/);
     expect(box("Lunch", "Grade 7")).toHaveAccessibleDescription(/at most 2 decimal places/);
     expect(box("Tuition", "Grade 7")).toHaveFocus();
     expect(finance.createFeeStructure).not.toHaveBeenCalled();
@@ -207,18 +207,25 @@ describe("FeeGrid", () => {
     expect(box("Tuition", "Grade 3")).toHaveValue("17,000");
   });
 
-  it("on a phone, shows one card per grade instead of the wide table", () => {
+  it("on a phone, shows one card per grade: grades to edit first, locked grades folded after", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
     setup([fee(TUITION, "grade-4", "18500.00", { locked: true })]);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    const cards = within(screen.getByRole("list", { name: "Fees for Term 2 2027" })).getAllByRole("listitem");
-    expect(cards).toHaveLength(11);
-    const g4 = cards[5];
+    // The 10 editable grades, in school order, with Grade 4 taken out.
+    const open = within(screen.getByRole("list", { name: "Fees for Term 2 2027" })).getAllByRole("listitem");
+    expect(open).toHaveLength(10);
+    expect(within(open[5]).getByRole("textbox", { name: "Tuition for Grade 5" })).toBeInTheDocument();
+    // Grade 4 sits in its own "locked" list after them: heading, total, and rows folded away.
+    const closed = within(screen.getByRole("list", { name: "Invoiced grades (1): fees locked" })).getAllByRole("listitem");
+    expect(closed).toHaveLength(1);
+    const g4 = closed[0];
     expect(within(g4).getByRole("heading", { name: /Grade 4/ })).toBeInTheDocument();
+    expect(g4).toHaveTextContent("KES 18,500.00");
     expect(g4).toHaveTextContent(LOCK_TEXT);
     expect(within(g4).queryByRole("textbox")).not.toBeInTheDocument();
-    expect(within(cards[6]).getByRole("textbox", { name: "Tuition for Grade 5" })).toBeInTheDocument();
-    expect(g4).toHaveTextContent("KES 18,500.00");
+    const details = g4.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(g4).getByText("See this grade's fees")).toBeInTheDocument();
   });
 
   it("starts again from new data passed without a remount", () => {
