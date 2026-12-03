@@ -58,7 +58,7 @@ describe("InvoiceDetail", () => {
   });
 
   it("adds an adjustment line after checking the amount", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceDetail id={7} />);
     await screen.findByRole("heading", { name: "INV-2027-00007" });
     await user.click(screen.getByRole("radio", { name: /Discount/ }));
@@ -86,7 +86,7 @@ describe("InvoiceDetail", () => {
   });
 
   it("puts a server refusal on the field it is about", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.addInvoiceLine.mockRejectedValue(
       new ApiError(400, { amount: ["A discount of 50,000.00 is more than this invoice's total of 22,000.00."] }),
     );
@@ -101,7 +101,7 @@ describe("InvoiceDetail", () => {
   });
 
   it("voids only with a reason and an explicit confirm, then shows who, when and why", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceDetail id={7} />);
     await screen.findByRole("heading", { name: "INV-2027-00007" });
     await user.click(screen.getByRole("button", { name: "Void invoice…" }));
@@ -134,7 +134,7 @@ describe("InvoiceDetail", () => {
   });
 
   it("prints from a button, with portal-only parts hidden on paper", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
     render(<InvoiceDetail id={7} />);
     await screen.findByRole("heading", { name: "INV-2027-00007" });

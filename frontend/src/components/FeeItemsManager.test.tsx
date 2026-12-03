@@ -30,7 +30,7 @@ describe("FeeItemsManager", () => {
   });
 
   it("adds an optional item", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onChanged = vi.fn();
     finance.createFeeItem.mockResolvedValue(item({ id: 9, name: "Swimming", is_optional: true }));
     render(<FeeItemsManager initial={ITEMS} onChanged={onChanged} />);
@@ -45,7 +45,7 @@ describe("FeeItemsManager", () => {
   });
 
   it("puts a server refusal next to the name field", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.createFeeItem.mockRejectedValue(new ApiError(400, { name: ['A fee item called "Tuition" already exists.'] }));
     render(<FeeItemsManager initial={ITEMS} />);
     await user.click(screen.getByRole("button", { name: "Add item" }));
@@ -57,7 +57,7 @@ describe("FeeItemsManager", () => {
   });
 
   it("renames, deactivates and reactivates", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.updateFeeItem.mockImplementation(async (id, data) => ({ ...ITEMS.find((i) => i.id === id)!, ...data }));
     render(<FeeItemsManager initial={ITEMS} />);
     await user.click(within(row("Activity")).getByRole("button", { name: /Rename/ }));
@@ -75,8 +75,21 @@ describe("FeeItemsManager", () => {
     expect(finance.updateFeeItem).toHaveBeenLastCalledWith(LUNCH.id, { is_active: true });
   });
 
+  it("puts a refused rename (duplicate name) on the rename box itself", async () => {
+    const user = userEvent.setup({ delay: null });
+    finance.updateFeeItem.mockRejectedValue(new ApiError(400, { name: ['A fee item called "Tuition" already exists.'] }));
+    render(<FeeItemsManager initial={ITEMS} />);
+    await user.click(within(row("Activity")).getByRole("button", { name: /Rename/ }));
+    const input = screen.getByLabelText("New name for Activity");
+    await user.clear(input);
+    await user.type(input, "tuition{Enter}");
+    await waitFor(() => expect(input).toHaveAccessibleDescription('A fee item called "Tuition" already exists.'));
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveValue("tuition");
+  });
+
   it("deletes an unused item after asking", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     finance.deleteFeeItem.mockResolvedValue(null);
     render(<FeeItemsManager initial={ITEMS} />);
@@ -87,7 +100,7 @@ describe("FeeItemsManager", () => {
   });
 
   it("shows a refused action on the item's own row", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.updateFeeItem.mockRejectedValue(new ApiError(400, { is_optional: ["This item is already on fee tables."] }));
     render(<FeeItemsManager initial={ITEMS} />);
     await user.click(within(row("Transport")).getByRole("button", { name: /Deactivate/ }));

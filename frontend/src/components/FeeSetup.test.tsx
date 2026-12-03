@@ -29,7 +29,7 @@ describe("FeeSetup", () => {
   });
 
   it("explains copying first, then reports grade by grade in plain words", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<FeeSetup />);
     await user.click(await screen.findByRole("button", { name: /Copy fees from Term 1 2027/ }));
     expect(screen.getByRole("heading", { name: "Copy Term 1 2027 fees into Term 2 2027?" })).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("FeeSetup", () => {
   });
 
   it("shows the server's reason when copying is refused", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.copyFees.mockRejectedValue(new ApiError(400, { from_term: ["Term 1 2027 has no fees set, so there is nothing to copy."] }));
     render(<FeeSetup />);
     await user.click(await screen.findByRole("button", { name: /Copy fees from Term 1 2027/ }));
@@ -65,7 +65,7 @@ describe("FeeSetup", () => {
   });
 
   it("can't copy into the first term, and says why", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<FeeSetup />);
     await screen.findByRole("table");
     await user.selectOptions(screen.getByLabelText("Term"), "1");
@@ -75,7 +75,7 @@ describe("FeeSetup", () => {
   });
 
   it("won't copy over unsaved typing, and asks before switching term", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<FeeSetup />);
     await user.type(await screen.findByRole("textbox", { name: "Tuition for Grade 1" }), "15000");

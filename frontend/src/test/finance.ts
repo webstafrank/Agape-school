@@ -1,9 +1,9 @@
 /** Test fixtures for the bursar finance screens. */
 import { vi, type Mock } from "vitest";
-import type { FeeItem, FeeStructure, FinanceStudent, Grade, Invoice, InvoiceLine, Term } from "@/lib/api";
+import type { FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Term } from "@/lib/api";
 
 export const FINANCE_METHODS = [
-  "terms", "feeItems", "createFeeItem", "updateFeeItem", "deleteFeeItem",
+  "terms", "setupStatus", "feeItems", "createFeeItem", "updateFeeItem", "deleteFeeItem",
   "feeStructures", "createFeeStructure", "updateFeeStructure", "deleteFeeStructure", "copyFees",
   "students", "feeOptions", "addFeeOption", "removeFeeOption",
   "invoices", "invoice", "generateInvoices", "addInvoiceLine", "voidInvoice",
@@ -21,6 +21,7 @@ export const finance = Object.fromEntries(FINANCE_METHODS.map((k) => [k, vi.fn()
 export function resetFinanceMock() {
   for (const k of FINANCE_METHODS) finance[k].mockReset();
   finance.terms.mockResolvedValue([TERM_1, TERM_2]);
+  finance.setupStatus.mockImplementation(async (term: number) => setupStatus({ term }));
   finance.feeItems.mockResolvedValue(ITEMS);
   finance.feeStructures.mockResolvedValue([]);
   finance.feeOptions.mockResolvedValue([]);
@@ -36,6 +37,10 @@ export const TERM_2: Term = {
   id: 2, year: 2027, name: "term-2", label: "Term 2 2027", start_date: "2027-04-26", end_date: "2027-08-01",
   is_current: true, results_published: false,
 };
+
+export const setupStatus = (o: Partial<FinanceSetupStatus> = {}): FinanceSetupStatus => ({
+  term: TERM_2.id, active_items: 4, active_optional_items: 2, grades_priced: [], grades_locked: [], opt_ins: 0, open_invoices: 0, ...o,
+});
 
 export const item = (o: Partial<FeeItem> & Pick<FeeItem, "id" | "name">): FeeItem => ({
   description: "", is_optional: false, is_active: true, sort_order: 0, in_use: false, ...o,

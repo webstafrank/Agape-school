@@ -6,7 +6,7 @@ import { optIns as copy } from "@/content/finance";
 import { financeApi, type FeeItem, type FinanceStudent } from "@/lib/api";
 import { classesFrom, sortItems } from "@/lib/finance";
 import { useApi } from "@/lib/useApi";
-import { useSetupProgress } from "@/lib/useSetupProgress";
+import { useSetupProgress, withTickDelta } from "@/lib/useSetupProgress";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
 import { FeeSetupSteps } from "./FeeSetupSteps";
@@ -18,11 +18,12 @@ const loadSetup = () => Promise.all([financeApi.students(), financeApi.feeItems(
 export function OptIns() {
   const setup = useApi(loadSetup);
   const progress = useSetupProgress();
-  const reloadProgress = progress.reload;
-  const onChanged = useCallback(() => reloadProgress(), [reloadProgress]);
+  // Ticks move the step's count locally: no refetch per click.
+  const [delta, setDelta] = useState(0);
+  const onChanged = useCallback((on: boolean) => setDelta((d) => d + (on ? 1 : -1)), []);
   return (
     <>
-      <FeeSetupSteps state={progress} current="optIns" />
+      <FeeSetupSteps state={withTickDelta(progress, delta)} current="optIns" />
       <AsyncView state={setup} reload={setup.reload}>
         {([students, items]) => <ClassOptIns students={students} items={items} onChanged={onChanged} />}
       </AsyncView>
@@ -30,7 +31,7 @@ export function OptIns() {
   );
 }
 
-function ClassOptIns({ students, items, onChanged }: { students: FinanceStudent[]; items: FeeItem[]; onChanged: () => void }) {
+function ClassOptIns({ students, items, onChanged }: { students: FinanceStudent[]; items: FeeItem[]; onChanged: (on: boolean) => void }) {
   const classes = classesFrom(students);
   const [classId, setClassId] = useState<number | null>(classes[0]?.id ?? null);
   const optional = sortItems(items.filter((i) => i.is_optional && i.is_active));
@@ -90,7 +91,7 @@ function ClassLoader({
   classLabel: string;
   students: FinanceStudent[];
   items: FeeItem[];
-  onChanged: () => void;
+  onChanged: (on: boolean) => void;
 }) {
   const load = useCallback(() => financeApi.feeOptions({ school_class: classId }), [classId]);
   const state = useApi(load);

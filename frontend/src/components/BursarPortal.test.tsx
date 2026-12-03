@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchoolProfile, User } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
-import { fee, finance, invoice, resetFinanceMock, TUITION } from "@/test/finance";
+import { finance, resetFinanceMock, setupStatus } from "@/test/finance";
 import { BursarDashboard } from "./BursarDashboard";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal/bursar", useRouter: () => ({ replace: vi.fn() }) }));
@@ -72,7 +72,7 @@ describe("BursarDashboard", () => {
 
   it("shows the term's setup steps and points at the next one", async () => {
     // Items exist, Grade 4 is priced, nothing invoiced yet: the next step is Generate.
-    finance.feeStructures.mockResolvedValue([fee(TUITION, "grade-4", "18500.00")]);
+    finance.setupStatus.mockResolvedValue(setupStatus({ grades_priced: ["grade-4"] }));
     render(<BursarDashboard />);
     const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
     expect(await within(steps).findByText("Progress for Term 2 2027")).toBeInTheDocument();
@@ -84,15 +84,18 @@ describe("BursarDashboard", () => {
     // The tile for the next step carries a live hint.
     const tile = screen.getByRole("link", { name: "Generate invoices" }).closest("li")!;
     expect(within(tile).getByText("Not generated yet")).toBeInTheDocument();
-    expect(finance.feeStructures).toHaveBeenCalledWith({ term: 2 });
+    // One count-only request for the whole strip, not the fee table or invoice list.
+    expect(finance.setupStatus).toHaveBeenCalledWith(2);
+    expect(finance.feeStructures).not.toHaveBeenCalled();
+    expect(finance.invoices).not.toHaveBeenCalled();
+    expect(finance.feeOptions).not.toHaveBeenCalled();
   });
 
   it("counts this term's open invoices on the Invoices tile", async () => {
-    finance.invoices.mockResolvedValue([invoice(), invoice({ id: 8 })]);
+    finance.setupStatus.mockResolvedValue(setupStatus({ grades_priced: ["grade-4"], open_invoices: 2 }));
     render(<BursarDashboard />);
     const tile = screen.getByRole("link", { name: "Invoices" }).closest("li")!;
     expect(await within(tile).findByText("Term 2 2027: 2 open invoices")).toBeInTheDocument();
-    expect(finance.invoices).toHaveBeenCalledWith({ term: 2, voided: false });
   });
 
   it("nudges a bursar with no phone on file to add one", async () => {

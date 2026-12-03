@@ -63,10 +63,11 @@ export function FeeGrid({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const wide = useMediaQuery("(min-width: 1024px)", true);
-  // Fixed for this mount: an inactive item whose last price is cleared stays visible until reload.
-  const [shown] = useState(() => gridItems(items, structures));
+  // The table starts from `structures`. If the parent passes a new list without remounting,
+  // start again from it (React's "reset state when a prop changes" pattern, below).
+  const [source, setSource] = useState(structures);
   const [rows, setRows] = useState(structures);
-  const [values, setValues] = useState(() => initialValues(shown, structures));
+  const [values, setValues] = useState(() => initialValues(gridItems(items, structures), structures));
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [gradeErrors, setGradeErrors] = useState<Partial<Record<Grade, string>>>({});
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
@@ -79,6 +80,20 @@ export function FeeGrid({
   useEffect(() => {
     latest.current = values;
   }, [values]);
+
+  if (source !== structures) {
+    setSource(structures);
+    setRows(structures);
+    setValues(initialValues(gridItems(items, structures), structures));
+    setServerErrors({});
+    setGradeErrors({});
+    setTouched(new Set());
+    setAttempted(false);
+    setStatus({ kind: "idle" });
+  }
+  // Rows: every active item, plus inactive items priced when loaded or now, so a cleared
+  // inactive price stays visible (marked "Will be removed") until the next load.
+  const shown = useMemo(() => gridItems(items, [...source, ...rows]), [items, source, rows]);
 
   const locked = useMemo(() => lockedGrades(rows), [rows]);
   const saved = useMemo(() => new Map(rows.map((r) => [cellKey(r.fee_item, r.grade), r])), [rows]);
@@ -124,30 +139,71 @@ export function FeeGrid({
     if (status.kind !== "idle" && status.kind !== "saving") setStatus({ kind: "idle" });
   }
 
+  // Editable cells by position (rows in reading order, grades across); null = not editable.
+  // Keyboard moves skip locked grades and unpriced inactive items, which are plain text.
+  const grid = ordered.map((item) => GRADES.map((g) => (editable(item, g) ? cellKey(item.id, g) : null)));
+
+  function move(r: number, c: number, dr: number, dc: number): boolean {
+    for (let i = r + dr, j = c + dc; i >= 0 && i < grid.length && j >= 0 && j < GRADES.length; i += dr, j += dc) {
+      const k = grid[i][j];
+      if (k) {
+        focusKey(k);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The first (step 1) or last (step -1) editable cell of the nearest grade column beyond c. */
+  function jumpColumn(c: number, step: 1 | -1): boolean {
+    const rowsInOrder = step === 1 ? grid : [...grid].reverse();
+    for (let j = c + step; j >= 0 && j < GRADES.length; j += step) {
+      const hit = rowsInOrder.find((row) => row[j]);
+      if (hit) {
+        focusKey(hit[j]!);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>, item: FeeItem, grade: Grade) {
     const r = ordered.findIndex((i) => i.id === item.id);
-    const g = GRADES.indexOf(grade);
+    const c = GRADES.indexOf(grade);
     const key = cellKey(item.id, grade);
-    if (e.key === "Enter") {
-      e.preventDefault(); // Enter never submits from a cell: it moves on.
-      if (e.shiftKey) {
-        if (r > 0) focusKey(cellKey(ordered[r - 1].id, grade));
-        else if (g > 0) focusKey(cellKey(ordered[ordered.length - 1].id, GRADES[g - 1]));
-      } else if (r < ordered.length - 1) focusKey(cellKey(ordered[r + 1].id, grade));
-      else if (g < GRADES.length - 1) focusKey(cellKey(ordered[0].id, GRADES[g + 1]));
-      else saveButton.current?.focus();
-    } else if (e.key === "ArrowDown" && r < ordered.length - 1) {
-      e.preventDefault();
-      focusKey(cellKey(ordered[r + 1].id, grade));
-    } else if (e.key === "ArrowUp" && r > 0) {
-      e.preventDefault();
-      focusKey(cellKey(ordered[r - 1].id, grade));
-    } else if (e.key === "Escape") {
-      const original = saved.get(key);
-      const back = original ? centsToInput(toCents(original.amount)) : "";
-      if (values[key] !== back) {
-        e.preventDefault();
-        update(key, back);
+    const el = e.currentTarget;
+    const len = el.value.length;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? len;
+    const whole = start === 0 && end === len;
+    switch (e.key) {
+      case "Enter":
+        e.preventDefault(); // Enter never submits from a cell: it moves on, down the grade.
+        if (e.shiftKey) {
+          if (!move(r, c, -1, 0)) jumpColumn(c, -1);
+        } else if (!move(r, c, 1, 0) && !jumpColumn(c, 1)) saveButton.current?.focus();
+        return;
+      case "ArrowDown":
+        if (move(r, c, 1, 0)) e.preventDefault();
+        return;
+      case "ArrowUp":
+        if (move(r, c, -1, 0)) e.preventDefault();
+        return;
+      case "ArrowLeft":
+        // Leave the box only when the caret is at its start, or everything is selected.
+        if ((len === 0 || whole || end === 0) && move(r, c, 0, -1)) e.preventDefault();
+        return;
+      case "ArrowRight":
+        if ((len === 0 || whole || start === len) && move(r, c, 0, 1)) e.preventDefault();
+        return;
+      case "Escape": {
+        const original = saved.get(key);
+        const back = original ? centsToInput(toCents(original.amount)) : "";
+        if (values[key] !== back) {
+          e.preventDefault();
+          update(key, back);
+        }
+        return;
       }
     }
   }
@@ -290,19 +346,34 @@ export function FeeGrid({
   function renderInput(item: FeeItem, grade: Grade, label: string) {
     const key = cellKey(item.id, grade);
     const value = values[key] ?? "";
-    const canEdit = editable(item, grade);
+    const row = saved.get(key);
+    if (!editable(item, grade)) {
+      // Locked grades and unpriced inactive items are plain text, never a box to type in.
+      return (
+        <span className={`block min-h-11 py-2.5 text-right text-base tabular-nums ${row ? "font-semibold text-ink" : "text-ink-muted"}`}>
+          <span className="sr-only">{label}: </span>
+          {row ? (
+            centsToInput(toCents(row.amount))
+          ) : (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="sr-only"> {copy.noFee}</span>
+            </>
+          )}
+          {locked.has(grade) && <span className="sr-only"> ({copy.lockedShort})</span>}
+        </span>
+      );
+    }
     const error = errorFor(key);
     const isChanged = changedKeys.has(key);
-    const removing = isChanged && value.trim() === "" && saved.has(key);
+    const removing = isChanged && value.trim() === "" && !!row;
     const noteId = `fee-note-${item.id}-${grade}`;
-    const describedBy = [error || isChanged ? noteId : null, locked.has(grade) ? lockedNoteId : null].filter(Boolean).join(" ");
+    const describedBy = error || isChanged ? noteId : "";
     const style = error
       ? "border-2 border-accent-700 bg-accent-50 font-bold text-accent-900"
       : isChanged
         ? "border-2 border-dashed border-primary-500 bg-primary-50 font-bold text-primary-900"
-        : !canEdit
-          ? "border border-surface-border bg-surface-muted text-ink-muted"
-          : "border border-surface-border bg-surface text-ink";
+        : "border border-surface-border bg-surface text-ink";
     return (
       <div className="flex flex-col gap-1">
         <input
@@ -315,16 +386,14 @@ export function FeeGrid({
           autoComplete="off"
           spellCheck={false}
           value={value}
-          readOnly={!canEdit}
-          aria-readonly={!canEdit || undefined}
           aria-label={label}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={() => !touched.has(key) && setTouched((prev) => new Set(prev).add(key))}
-          onChange={(e) => canEdit && update(key, e.target.value)}
+          onChange={(e) => update(key, e.target.value)}
           onKeyDown={(e) => onKeyDown(e, item, grade)}
-          className={`min-h-11 w-full rounded-lg px-2.5 py-2 text-right text-base tabular-nums shadow-sm ${style} ${!canEdit ? "cursor-not-allowed" : ""}`}
+          className={`min-h-11 w-full rounded-lg px-2.5 py-2 text-right text-base tabular-nums shadow-sm ${style}`}
         />
         {error ? (
           <span id={noteId} className="text-xs leading-snug font-semibold text-accent-800">
@@ -339,10 +408,12 @@ export function FeeGrid({
     );
   }
 
-  const lockBadge = (
-    <span className="inline-flex items-center gap-1 text-xs font-bold text-accent-800">
+  // Short badge on screen; the full reason travels with it for screen readers and on hover.
+  const lockBadge = (withReason: boolean) => (
+    <span title={copy.locked} className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-900">
       <PortalIcon name="lock" className="h-3.5 w-3.5" />
       {copy.lockedShort}
+      {withReason && <span className="sr-only">. {copy.locked}</span>}
     </span>
   );
 
@@ -369,9 +440,10 @@ export function FeeGrid({
       <th
         scope="colgroup"
         colSpan={GRADES.length + 1}
-        className="sticky left-0 border-b border-surface-border bg-primary-50 px-3 py-2 text-left text-xs font-bold tracking-wide text-primary-800 uppercase"
+        className="border-b border-surface-border bg-primary-50 px-3 py-2 text-left text-xs font-bold tracking-wide text-primary-800 uppercase"
       >
-        {label}
+        {/* The cell spans the whole table, so it cannot pin itself; the label inside it can. */}
+        <span className="sticky left-3">{label}</span>
       </th>
     </tr>
   );
@@ -403,7 +475,7 @@ export function FeeGrid({
                 }`}
               >
                 <span className="block whitespace-nowrap">{gradeLabels[g]}</span>
-                {locked.has(g) && lockBadge}
+                {locked.has(g) && lockBadge(true)}
                 {gradeErrors[g] && <span className="mt-1 block text-left text-xs font-semibold text-accent-800">{gradeErrors[g]}</span>}
               </th>
             ))}
@@ -433,25 +505,32 @@ export function FeeGrid({
             </tr>
           ))}
         </tbody>
+        {/* Pinned to the bottom of the scroll box, so the totals stay in view while typing. */}
         <tfoot>
           <tr>
-            <th scope="row" className="sticky left-0 z-10 border-t border-surface-border bg-surface-muted px-3 py-3 text-left font-bold text-primary-900">
+            <th
+              scope="row"
+              className={`sticky left-0 z-30 h-12 border-t-2 border-primary-200 bg-primary-50 px-3 py-1 text-left font-bold text-primary-900 ${optional.length ? "bottom-10" : "bottom-0"}`}
+            >
               {copy.compulsoryTotal}
               <span className="block text-xs font-normal text-ink-muted">{copy.perStudent}</span>
             </th>
             {GRADES.map((g) => (
-              <td key={g} className="border-t border-surface-border bg-surface-muted px-2 py-3 text-right font-bold whitespace-nowrap text-primary-900 tabular-nums">
+              <td
+                key={g}
+                className={`sticky z-20 h-12 border-t-2 border-primary-200 bg-primary-50 px-2 py-1 text-right font-bold whitespace-nowrap text-primary-900 tabular-nums ${optional.length ? "bottom-10" : "bottom-0"}`}
+              >
                 {totals.get(g)!.compulsory ? formatCents(totals.get(g)!.compulsory) : "-"}
               </td>
             ))}
           </tr>
           {optional.length > 0 && (
             <tr>
-              <th scope="row" className="sticky left-0 z-10 bg-surface-muted px-3 py-3 text-left font-semibold text-ink-muted">
+              <th scope="row" className="sticky bottom-0 left-0 z-30 h-10 bg-surface-muted px-3 py-1 text-left text-xs font-semibold text-ink-muted">
                 {copy.optionalTotal}
               </th>
               {GRADES.map((g) => (
-                <td key={g} className="bg-surface-muted px-2 py-3 text-right whitespace-nowrap text-ink-muted tabular-nums">
+                <td key={g} className="sticky bottom-0 z-20 h-10 bg-surface-muted px-2 py-1 text-right text-xs whitespace-nowrap text-ink-muted tabular-nums">
                   {totals.get(g)!.optional ? `+ ${formatCents(totals.get(g)!.optional)}` : "-"}
                 </td>
               ))}
@@ -471,7 +550,7 @@ export function FeeGrid({
           <li key={g} className={`rounded-2xl border p-4 ${isLocked ? "border-accent-300 bg-surface-muted" : "border-surface-border bg-surface"}`}>
             <h3 className="flex items-center justify-between gap-2 text-lg font-bold text-primary-900">
               {gradeLabels[g]}
-              {isLocked && lockBadge}
+              {isLocked && lockBadge(false)}
             </h3>
             {isLocked && <p className="mt-1 text-sm font-semibold text-accent-900">{copy.locked}</p>}
             {gradeErrors[g] && <p className="mt-1 text-sm font-semibold text-accent-800">{gradeErrors[g]}</p>}

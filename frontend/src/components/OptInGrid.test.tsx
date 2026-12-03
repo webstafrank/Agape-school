@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type StudentFeeOption } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
-import { finance, ITEMS, LUNCH, resetFinanceMock, student, TRANSPORT } from "@/test/finance";
+import { finance, ITEMS, LUNCH, resetFinanceMock, setupStatus, student, TRANSPORT } from "@/test/finance";
 import { OptInGrid } from "./OptInGrid";
 import { OptIns } from "./OptIns";
 
@@ -24,7 +24,7 @@ const option = (id: number, s: number, item: number): StudentFeeOption => ({
 beforeEach(() => resetFinanceMock());
 
 function renderGrid(options: StudentFeeOption[] = [option(500, AMY.id, LUNCH.id)]) {
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   const onChanged = vi.fn();
   const view = render(<OptInGrid classLabel="Grade 4 Blue" students={[AMY, BEN]} items={[LUNCH, TRANSPORT]} options={options} onChanged={onChanged} />);
   return { user, onChanged, ...view };
@@ -87,6 +87,23 @@ describe("OptInGrid", () => {
     expect(screen.getByRole("rowheader", { name: /Amy Kamau/ })).toHaveTextContent(/Couldn't save Lunch for Amy Kamau/);
   });
 
+  it("on a phone, shows one card per student with named tick boxes and count chips", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+    const { user, container } = renderGrid();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const cards = within(screen.getByRole("list", { name: /Grade 4 Blue/ })).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole("checkbox", { name: "Lunch for Amy Kamau" })).toBeChecked();
+    expect(within(cards[1]).getByRole("checkbox", { name: "Transport for Ben Otieno" })).not.toBeChecked();
+    const chips = screen.getByRole("list", { name: "Ticked in this class" });
+    expect(chips).toHaveTextContent("Lunch: 1 of 2 ticked");
+    finance.addFeeOption.mockResolvedValue(option(502, BEN.id, TRANSPORT.id));
+    await user.click(within(cards[1]).getByRole("checkbox", { name: "Transport for Ben Otieno" }));
+    expect(chips).toHaveTextContent("Transport: 1 of 2 ticked");
+    await expectNoA11yViolations(container);
+    vi.unstubAllGlobals();
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = renderGrid();
     await expectNoA11yViolations(container);
@@ -95,7 +112,7 @@ describe("OptInGrid", () => {
 
 describe("OptIns page", () => {
   it("lists classes from the student list and loads the chosen class's ticks", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.students.mockResolvedValue([AMY, BEN, student(40, "Cara Wanjiru", PP1), student(41, "Dan Mwangi", null)]);
     finance.feeOptions.mockImplementation(async (p: { school_class?: number } = {}) =>
       p.school_class === G4.id ? [option(500, AMY.id, LUNCH.id)] : [],
@@ -111,6 +128,19 @@ describe("OptIns page", () => {
     // Only active optional items get a column.
     expect(screen.queryByRole("checkbox", { name: /Tuition/ })).not.toBeInTheDocument();
     expect(finance.feeItems).toHaveBeenCalledWith(true);
+  });
+
+  it("counts a tick in the setup steps without fetching the setup status again", async () => {
+    const user = userEvent.setup({ delay: null });
+    finance.students.mockResolvedValue([AMY, BEN]);
+    finance.setupStatus.mockResolvedValue(setupStatus({ opt_ins: 1 }));
+    finance.addFeeOption.mockResolvedValue(option(501, BEN.id, LUNCH.id));
+    render(<OptIns />);
+    const step = await screen.findByRole("link", { name: /Optional items/ });
+    await waitFor(() => expect(step).toHaveTextContent("1 tick so far"));
+    await user.click(await screen.findByRole("checkbox", { name: "Lunch for Ben Otieno" }));
+    await waitFor(() => expect(step).toHaveTextContent("2 ticks so far"));
+    expect(finance.setupStatus).toHaveBeenCalledTimes(1);
   });
 
   it("tells the bursar to add an optional item first when there is none", async () => {

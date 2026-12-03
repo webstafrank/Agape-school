@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
@@ -40,34 +40,57 @@ describe("InvoiceList", () => {
     render(<InvoiceList />);
     expect(await screen.findByRole("link", { name: "Invoice INV-2027-00007 for Amy Kamau" })).toHaveAttribute("href", "/portal/bursar/invoices/7");
     expect(finance.invoices).toHaveBeenCalledWith({ term: TERM_2.id });
-    expect(rows()).toHaveLength(3); // open only by default
+    // Default is every invoice, which is also the "cleared" state: no Clear button on first load.
+    expect(rows()).toHaveLength(4);
+    expect(screen.getByLabelText("Status")).toHaveValue("all");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     expect(rows()[1]).toHaveTextContent("INV-2027-00008Ben OtienoADM-32Grade 4 BlueKES 18,500.50Open");
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 3 of 4 invoices");
+    expect(rows()[3]).toHaveTextContent("Voided");
+    expect(screen.getByRole("status")).toHaveTextContent("4 invoices");
     expect(screen.getByRole("status")).toHaveTextContent("KES 53,500.50 billed on open invoices shown");
   });
 
-  it("filters by class, status and search", async () => {
-    const user = userEvent.setup();
+  it("writes class and status filters to the URL", async () => {
+    const user = userEvent.setup({ delay: null });
     render(<InvoiceList />);
     await screen.findByRole("table");
     await user.selectOptions(screen.getByLabelText("Status"), "voided");
-    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("INV-2027-00010")]);
-    expect(rows()[0]).toHaveTextContent("Voided");
-    await user.selectOptions(screen.getByLabelText("Status"), "all");
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2&status=voided");
     await user.selectOptions(screen.getByLabelText("Class"), "6");
-    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Cara Wanjiru")]);
-    await user.selectOptions(screen.getByLabelText("Class"), "");
-    await user.type(screen.getByLabelText("Search"), "adm-32");
-    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Ben Otieno")]);
-    await user.clear(screen.getByLabelText("Search"));
-    await user.type(screen.getByLabelText("Search"), "zzz");
-    expect(screen.getByText("No invoices match these filters.")).toBeInTheDocument();
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2&class=6");
+  });
+
+  it("reads class and status filters from the URL, and clears them", async () => {
+    const user = userEvent.setup({ delay: null });
+    nav.search = "term=2&status=voided";
+    const { unmount } = render(<InvoiceList />);
+    await screen.findByRole("table");
+    expect(screen.getByLabelText("Status")).toHaveValue("voided");
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("INV-2027-00010")]);
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2");
+    unmount();
+
+    nav.search = "term=2&class=6";
+    render(<InvoiceList />);
+    await screen.findByRole("table");
+    expect(screen.getByLabelText("Class")).toHaveValue("6");
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Cara Wanjiru")]);
+  });
+
+  it("searches by name or admission number on the page", async () => {
+    render(<InvoiceList />);
+    await screen.findByRole("table");
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "adm-32" } });
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Ben Otieno")]);
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "zzz" } });
+    expect(screen.getByText("No invoices match these filters.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rows()).toHaveLength(4);
   });
 
   it("follows ?term= and changes term through the URL", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     nav.search = "term=1";
     render(<InvoiceList />);
     await screen.findByRole("table");

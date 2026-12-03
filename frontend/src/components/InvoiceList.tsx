@@ -67,9 +67,26 @@ function matches(inv: Invoice, q: string) {
 
 function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] }) {
   const wide = useMediaQuery("(min-width: 768px)", true);
-  const [classId, setClassId] = useState<number | "">("");
-  const [status, setStatus] = useState<StatusFilter>("open");
+  const router = useRouter();
+  const params = useSearchParams();
+  // Class and status live in the URL (?class=&status=), so a filtered list can be shared,
+  // reloaded or reached with Back. Defaults (all classes, all statuses) are left out of it.
+  const rawClass = Number(params.get("class"));
+  const classId: number | "" = Number.isInteger(rawClass) && rawClass > 0 ? rawClass : "";
+  const rawStatus = params.get("status");
+  const status: StatusFilter = rawStatus && rawStatus in copy.statuses ? (rawStatus as StatusFilter) : "all";
   const [query, setQuery] = useState("");
+
+  function setFilters(next: { class?: number | ""; status?: StatusFilter }) {
+    const q = new URLSearchParams({ term: String(term.id) });
+    const c = next.class !== undefined ? next.class : classId;
+    const s = next.status ?? status;
+    if (c !== "") q.set("class", String(c));
+    if (s !== "all") q.set("status", s);
+    router.replace(`/portal/bursar/invoices?${q}`);
+  }
+  const setClassId = (c: number | "") => setFilters({ class: c });
+  const setStatus = (s: StatusFilter) => setFilters({ status: s });
 
   if (invoices.length === 0) {
     return (
@@ -148,8 +165,7 @@ function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] 
           <button
             type="button"
             onClick={() => {
-              setClassId("");
-              setStatus("all");
+              setFilters({ class: "", status: "all" });
               setQuery("");
             }}
             className="min-h-11 text-sm font-bold text-primary-800 underline"

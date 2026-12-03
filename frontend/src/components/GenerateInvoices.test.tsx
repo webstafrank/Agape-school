@@ -89,7 +89,7 @@ describe("GenerateReport", () => {
 
 describe("GenerateInvoices", () => {
   it("defaults to the current term, says what is ready and what will happen, and asks before generating", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<GenerateInvoices />);
     expect(await screen.findByLabelText("Term")).toHaveValue("2");
     expect(await screen.findByText("2 of 11 grades have fees set.")).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("GenerateInvoices", () => {
   });
 
   it("keeps the confirm step open with the reason when generating fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     finance.generateInvoices.mockRejectedValue(new ApiError(400, { term: ["Invalid pk \"9\" - object does not exist."] }));
     render(<GenerateInvoices />);
     await user.click(await screen.findByRole("button", { name: "Generate invoices for Term 2 2027" }));
