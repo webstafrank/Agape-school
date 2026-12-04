@@ -1146,7 +1146,8 @@ class ExpenseCategory(models.Model):
     An unused category may be deleted. Names are unique ignoring case.
     """
 
-    name = models.CharField(max_length=80)
+    # blank=True only so clean() gives the one friendly message; the check constraint refuses "".
+    name = models.CharField(max_length=80, blank=True)
     is_active = models.BooleanField(
         default=True, help_text="Inactive categories stay on old expenses but cannot be chosen for new ones.")
     created_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -1154,7 +1155,10 @@ class ExpenseCategory(models.Model):
     class Meta:
         ordering = ("name",)
         verbose_name_plural = "expense categories"
-        constraints = [models.UniqueConstraint(Lower("name"), name="unique_expense_category_name_ci")]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="unique_expense_category_name_ci"),
+            models.CheckConstraint(condition=~Q(name=""), name="expense_category_name_required"),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -1162,16 +1166,20 @@ class ExpenseCategory(models.Model):
     def is_used(self) -> bool:
         return bool(self.pk) and self.expenses.exists()
 
-    def _name_taken_message(self) -> str:
-        return f'A category called "{self.name}" already exists. Use that one, or reactivate it if it is inactive.'
+    def _name_taken_message(self) -> str | None:
+        other = ExpenseCategory.objects.filter(name__iexact=self.name).exclude(pk=self.pk).first()
+        if other is None:
+            return None
+        state = "" if other.is_active else " (inactive: reactivate it instead)"
+        return f'There is already a category called "{other.name}"{state}. Use that one.'
 
     def clean(self):
         # Every run of blanks (incl. U+00A0, tabs) becomes one space: "Food " and "Food" are one name.
         self.name = " ".join(unicodedata.normalize("NFKC", self.name or "").split())
         if not self.name:
             raise ValidationError({"name": "Give the category a name, e.g. \"Maintenance\"."})
-        if ExpenseCategory.objects.filter(name__iexact=self.name).exclude(pk=self.pk).exists():
-            raise ValidationError({"name": self._name_taken_message()})
+        if taken := self._name_taken_message():
+            raise ValidationError({"name": taken})
 
     def save(self, *args, **kwargs):
         try:
@@ -1181,8 +1189,8 @@ class ExpenseCategory(models.Model):
                 self.full_clean(validate_constraints=False)
                 super().save(*args, **kwargs)
         except IntegrityError:
-            if ExpenseCategory.objects.filter(name__iexact=self.name).exclude(pk=self.pk).exists():
-                raise ValidationError({"name": self._name_taken_message()}) from None
+            if taken := self._name_taken_message():
+                raise ValidationError({"name": taken}) from None
             raise
 
     def delete(self, *args, **kwargs):
@@ -1236,14 +1244,17 @@ class Expense(models.Model):
     category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name="expenses")
     amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
     paid_on = models.DateField(default=_today, help_text="The day the money was paid out. Not in the future.")
-    payee = models.CharField(max_length=PAYEE_MAX_LENGTH, help_text="Who was paid: a person or a business.")
+    # payee and description: blank=True only so clean() gives one friendly message; the check
+    # constraints below refuse "" in the database.
+    payee = models.CharField(max_length=PAYEE_MAX_LENGTH, blank=True, help_text="Who was paid: a person or a business.")
     method = models.CharField(max_length=20, choices=ExpenseMethod.choices)
     reference = models.CharField(
         max_length=REFERENCE_MAX_LENGTH, blank=True,
         help_text="M-Pesa code, bank reference or cheque number. Required except for cash. Not unique: one "
                   "transfer can pay several bills.",
     )
-    description = models.CharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, help_text="What the money was for.")
+    description = models.CharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, blank=True,
+                                   help_text="What the money was for.")
     receipt_url = models.URLField(
         max_length=RECEIPT_URL_MAX_LENGTH, blank=True, validators=[validate_image_host],
         help_text="Optional: a photo of the supplier's receipt, uploaded to cloud storage (https, allowed host).",

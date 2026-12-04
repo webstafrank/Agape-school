@@ -7,7 +7,8 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch, ProtectedError, Q
+from django.db.models import Count, Prefetch, ProtectedError, Q, Sum, Value
+from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -21,7 +22,12 @@ from school.permissions import ADMIN, STUDENT, RoleIn, role_of
 
 from .ledger import account_for, accounts_for, fee_rows, statement
 from .models import (
+    TOTAL_FIELD,
+    ZERO,
     DuplicateIdempotencyKey,
+    Expense,
+    ExpenseCategory,
+    ExpenseMethod,
     FeeItem,
     FeeStructure,
     Invoice,
@@ -33,6 +39,9 @@ from .models import (
 from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
 from .serializers import (
     CopyFeeStructuresSerializer,
+    ExpenseCategorySerializer,
+    ExpenseCreateSerializer,
+    ExpenseSerializer,
     FeeItemSerializer,
     FeeRowSerializer,
     FeeStructureSerializer,
@@ -279,6 +288,14 @@ def _bad_date(name):
     raise ValidationError({name: f"{name} must be a date like 2027-01-31."})
 
 
+def idempotency_key(request) -> str:
+    """The request's Idempotency-Key header ("" when absent). Payments and expenses share it."""
+    key = (request.headers.get(IDEMPOTENCY_HEADER) or "").strip()
+    if len(key) > 64 or not (key.isascii() and key.isprintable()):
+        raise ValidationError({"idempotency_key": [f"{IDEMPOTENCY_HEADER} must be at most 64 printable characters."]})
+    return key
+
+
 class WithAllocation:
     """List/retrieve payments with what each paid off: the accounts of every student on the
     page are loaded in one batch (finance.ledger.accounts_for), never one per row."""
@@ -334,9 +351,7 @@ class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, views
                             status_code=status_code)
 
     def create(self, request, *args, **kwargs):
-        key = (request.headers.get(IDEMPOTENCY_HEADER) or "").strip()
-        if len(key) > 64 or not (key.isascii() and key.isprintable()):
-            raise ValidationError({"idempotency_key": [f"{IDEMPOTENCY_HEADER} must be at most 64 printable characters."]})
+        key = idempotency_key(request)
         s = PaymentCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         payment = Payment(received_by=request.user, idempotency_key=key, **s.validated_data)
@@ -379,6 +394,157 @@ class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, views
         s.is_valid(raise_exception=True)
         payment.void(by=request.user, reason=s.validated_data["reason"])
         return self._fresh(payment.pk)
+
+
+# ---------------------------------------------------------------------------
+# Expenses and expense categories (bursar writes, admin reads, nobody else)
+# ---------------------------------------------------------------------------
+
+
+def bool_param(request, name):
+    raw = request.query_params.get(name)
+    if raw in (None, ""):
+        return None
+    if raw not in ("true", "false"):
+        raise ValidationError({name: f"Use {name}=true or {name}=false."})
+    return raw == "true"
+
+
+PAYEE_FILTER_MAX = 100
+
+
+class ExpenseCategoryViewSet(FinanceView, viewsets.ModelViewSet):
+    """The bursar adds, renames, deactivates and reactivates categories; deletes only unused ones.
+
+    The list shows active categories unless `?include_inactive=true`. Detail routes reach every
+    category, active or not, so an inactive one can be read, renamed and reactivated.
+    """
+
+    serializer_class = ExpenseCategorySerializer
+
+    def get_queryset(self):
+        # Explicit order: Meta.ordering is dropped from GROUP BY (annotated) queries.
+        qs = ExpenseCategory.objects.annotate(expense_count=Count("expenses")).order_by(Lower("name"), "id")
+        if self.action == "list" and not bool_param(self.request, "include_inactive"):
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def perform_destroy(self, instance):
+        instance.delete()  # ExpenseCategory.delete refuses a used category with a clear 400
+
+
+class ExpenseViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                     viewsets.GenericViewSet):
+    """Record expenses (each gets a PV voucher number), list and read them, void them. No edit, no delete.
+
+    POST honours an `Idempotency-Key` header exactly as payments do. `summary/` gives totals for
+    the same filters, incl. how many open expenses still lack a receipt photo.
+    """
+
+    serializer_class = ExpenseSerializer
+    @staticmethod
+    def base():
+        return Expense.objects.select_related("category", "recorded_by", "voided_by")
+
+    def get_queryset(self):
+        qs = self.base()
+        if (category := self.int_param("category")) is not None:
+            qs = qs.filter(category_id=category)
+        method = self.request.query_params.get("method")
+        if method not in (None, ""):
+            if method not in ExpenseMethod.values:
+                raise ValidationError({"method": f'Unknown method "{method}". Use one of: '
+                                                 f'{", ".join(ExpenseMethod.values)}.'})
+            qs = qs.filter(method=method)
+        if (voided := bool_param(self.request, "voided")) is not None:
+            qs = qs.filter(voided_at__isnull=not voided)
+        if (has_receipt := bool_param(self.request, "has_receipt")) is not None:
+            qs = qs.exclude(receipt_url="") if has_receipt else qs.filter(receipt_url="")
+        date_from, date_to = date_param(self.request, "date_from"), date_param(self.request, "date_to")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"date_to": "date_to must be on or after date_from."})
+        if date_from:
+            qs = qs.filter(paid_on__gte=date_from)
+        if date_to:
+            qs = qs.filter(paid_on__lte=date_to)
+        payee = self.request.query_params.get("payee")
+        if payee not in (None, ""):
+            payee = " ".join(payee.split())
+            if len(payee) > PAYEE_FILTER_MAX:
+                raise ValidationError({"payee": f"Search with at most {PAYEE_FILTER_MAX} characters."})
+            if payee:
+                qs = qs.filter(payee__icontains=payee)
+        return qs
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """Counts and Decimal totals for the filtered expenses, in one aggregate query.
+
+        `missing_receipt_count` / `missing_receipt_total`: open (non-void) expenses with no
+        receipt photo, so the bursar can chase them. Void expenses never count towards totals.
+        """
+        is_open = Q(voided_at__isnull=True)
+        missing = is_open & Q(receipt_url="")
+        def money(cond):
+            return Coalesce(Sum("amount", filter=cond), Value(ZERO), output_field=TOTAL_FIELD)
+
+        totals = self.get_queryset().order_by().aggregate(
+            count=Count("id"),
+            open_count=Count("id", filter=is_open),
+            open_total=money(is_open),
+            voided_count=Count("id", filter=~is_open),
+            missing_receipt_count=Count("id", filter=missing),
+            missing_receipt_total=money(missing),
+        )
+        for key in ("open_total", "missing_receipt_total"):
+            totals[key] = f"{totals[key]:.2f}"
+        return Response(totals)
+
+    def _fresh(self, pk, status_code=status.HTTP_200_OK):
+        return Response(ExpenseSerializer(self.base().get(pk=pk)).data, status=status_code)
+
+    def create(self, request, *args, **kwargs):
+        key = idempotency_key(request)
+        s = ExpenseCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        expense = Expense(recorded_by=request.user, idempotency_key=key, **s.validated_data)
+        if key and (existing := Expense.objects.filter(idempotency_key=key).first()) is not None:
+            return self._replay(existing, expense)
+        try:
+            expense.save()
+        except DuplicateIdempotencyKey as dup:  # the same key raced us and won
+            return self._replay(dup.existing, expense)
+        return self._fresh(expense.pk, status.HTTP_201_CREATED)
+
+    REPLAY_FIELDS = ("category_id", "amount", "method", "reference", "paid_on", "payee", "description", "receipt_url")
+
+    def _replay(self, existing, attempt):
+        """A repeat of an Idempotency-Key: same semantics as PaymentViewSet._replay.
+
+        Same request (every client field compared in stored form): the voucher already issued
+        (200). Any field different: 400 naming the fields. That voucher voided since: 409.
+        """
+        attempt.normalise()
+        changed = [f.removesuffix("_id") for f in self.REPLAY_FIELDS
+                   if getattr(existing, f) != getattr(attempt, f)]
+        if changed:
+            raise ValidationError({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} was already used for voucher {existing.voucher_number} with a different "
+                f"{', '.join(changed)}. Send a new key for a new expense.")]})
+        if existing.is_void:
+            return Response({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} recorded voucher {existing.voucher_number}, which has since been voided. "
+                "To record the expense again, send it with a new key.")], "voucher_number": existing.voucher_number},
+                status=status.HTTP_409_CONFLICT)
+        return self._fresh(existing.pk)
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        expense = self.get_object()
+        s = VoidSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        expense.void(by=request.user, reason=s.validated_data["reason"])
+        return self._fresh(expense.pk)
 
 
 class StudentStatementView(FinanceView, APIView):

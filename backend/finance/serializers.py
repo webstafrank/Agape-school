@@ -8,7 +8,13 @@ from .ledger import payment_allocation
 from .models import (
     CENTS,
     ENTERABLE_METHODS,
+    EXPENSE_DESCRIPTION_MAX_LENGTH,
+    PAYEE_MAX_LENGTH,
+    RECEIPT_URL_MAX_LENGTH,
     REFERENCE_MAX_LENGTH,
+    Expense,
+    ExpenseCategory,
+    ExpenseMethod,
     FeeItem,
     FeeStructure,
     Invoice,
@@ -275,6 +281,87 @@ class ReceiptSerializer(PaymentSerializer):
         fields = ("id", "receipt_number", "student", "amount", "method", "method_label", "reference", "paid_on",
                   "transaction_total", "received_by_name", "created_at", "allocation")
         read_only_fields = fields
+
+
+# ---------------------------------------------------------------------------
+# Expenses
+# ---------------------------------------------------------------------------
+
+
+class ExpenseCategorySerializer(StrictModelSerializer):
+    """`expense_count` counts every expense in the category, void ones too: any of them blocks
+    deletion. `can_delete` is the same fact as a flag for the UI."""
+
+    expense_count = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ExpenseCategory
+        fields = ("id", "name", "is_active", "created_at", "expense_count", "can_delete")
+        read_only_fields = ("created_at",)
+        # Trimming, blanks and case-insensitive uniqueness are ExpenseCategory.clean's, with
+        # bursar-friendly field-keyed messages.
+        extra_kwargs = {"name": {"validators": [], "trim_whitespace": False, "allow_blank": True}}
+
+    def get_expense_count(self, obj) -> int:
+        # Annotated by the view's queryset (one query for the whole list); counted for a fresh row.
+        count = getattr(obj, "expense_count", None)
+        return obj.expenses.count() if count is None else count
+
+    def get_can_delete(self, obj) -> bool:
+        return not self.get_expense_count(obj)
+
+
+class ExpenseCreateSerializer(serializers.Serializer):
+    """What the bursar types. Every rule (category active, references, dates, receipt link) is Expense.clean's."""
+
+    category = StrictPrimaryKeyRelatedField(
+        queryset=ExpenseCategory.objects.all(), error_messages={"does_not_exist": "No category with that id."},
+    )
+    amount = serializers.DecimalField(**MONEY_FIELD)
+    method = serializers.ChoiceField(
+        choices=ExpenseMethod.choices,
+        error_messages={"invalid_choice": f'Unknown method "{{input}}". Use one of: {", ".join(ExpenseMethod.values)}.'},
+    )
+    # The real limit applies to the stored, normalised form in validate(), as for payments.
+    reference = serializers.CharField(max_length=4 * REFERENCE_MAX_LENGTH, allow_blank=True, required=False,
+                                      default="")
+    paid_on = serializers.DateField(required=False)
+    # Blank is allowed here so the model gives the bursar-friendly message.
+    payee = serializers.CharField(max_length=PAYEE_MAX_LENGTH, allow_blank=True)
+    description = serializers.CharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, allow_blank=True)
+    receipt_url = serializers.CharField(max_length=RECEIPT_URL_MAX_LENGTH, allow_blank=True, required=False,
+                                        default="")
+
+    def validate(self, attrs):
+        if problem := reference_length_problem(attrs["method"], attrs.get("reference", "")):
+            raise serializers.ValidationError({"reference": [problem]})
+        return attrs
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    category = serializers.SerializerMethodField()
+    method_label = serializers.CharField(source="get_method_display", read_only=True)
+    has_receipt = serializers.BooleanField(read_only=True)
+    recorded_by_name = serializers.SerializerMethodField()
+    voided = serializers.BooleanField(source="is_void", read_only=True)
+    voided_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Expense
+        fields = ("id", "voucher_number", "category", "amount", "paid_on", "payee", "method", "method_label",
+                  "reference", "description", "receipt_url", "has_receipt", "recorded_by_name", "created_at",
+                  "voided", "voided_at", "voided_by_name", "void_reason")
+        read_only_fields = fields
+
+    def get_category(self, obj):
+        return {"id": obj.category_id, "name": obj.category.name, "is_active": obj.category.is_active}
+
+    def get_recorded_by_name(self, obj):
+        return display_name(obj.recorded_by)
+
+    def get_voided_by_name(self, obj):
+        return display_name(obj.voided_by)
 
 
 class FeeRowSerializer(serializers.Serializer):
