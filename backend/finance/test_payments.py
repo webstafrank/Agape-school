@@ -13,7 +13,7 @@ from django.db import IntegrityError, connection, connections, transaction
 from django.utils import timezone
 
 from .conftest import client_for
-from .models import DocumentSequence, ImmutableRowError, Invoice, Payment
+from .models import DocumentSequence, ImmutableRowError, Invoice, Payment, normalise_reference
 
 API = "/api/finance/payments/"
 
@@ -114,25 +114,55 @@ def test_malformed_mpesa_codes_are_refused(school, bad):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("method, raw", [
+    ("mpesa", "QGH7\u200bXK2L9P"),       # zero-width space
+    ("mpesa", "QGH7\u00a0XK2L9P"),       # no-break space
+    ("mpesa", "\ufeffQGH7XK2L9P"),       # byte-order mark
+    ("mpesa", "QGH7\u2060XK2L\u200d9P"),  # word joiner, zero-width joiner
+    ("mpesa", "ＱＧＨ７ＸＫ２Ｌ９Ｐ"),        # full-width letters and digits
+    ("bank", "FT2027\u200bABC"),
+    ("bank", "ft 2027\u00a0abc\u202f"),   # narrow no-break space
+    ("bank", "\ufeffFT2027ABC\u200e"),    # left-to-right mark (category Cf)
+])
+def test_invisible_and_unicode_space_variants_are_the_same_reference(school, method, raw):
+    clean = {"mpesa": "QGH7XK2L9P", "bank": "FT2027ABC"}[method]
+    original = pay(school, method=method, reference=clean)
+    assert normalise_reference(method, raw) == clean
+    with pytest.raises(ValidationError) as e:
+        pay(school, method=method, reference=raw)  # same student: a duplicate
+    assert original.receipt_number in e.value.message_dict["reference"][0]
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("method, first, again", [
     ("mpesa", "QGH7XK2L9P", "qgh7xk2l9p"),
     ("mpesa", "QGH7XK2L9P", " QGH7 XK2L9P "),
     ("bank", "FT24123ABC", "ft24123abc"),
     ("bank", "FT 24123 ABC", "FT24123ABC"),
 ])
-def test_duplicate_references_are_refused_whatever_the_case_or_spacing(school, method, first, again):
-    original = pay(school, method=method, reference=first)
+def test_a_reference_is_never_on_two_open_receipts_for_one_student(school, method, first, again):
+    original = pay(school, method=method, reference=first, transaction_total="5000.00")
     with pytest.raises(ValidationError) as e:
-        pay(school, student=school.ben, method=method, reference=again)
+        pay(school, method=method, reference=again, transaction_total="5000.00")
     assert original.receipt_number in e.value.message_dict["reference"][0]
+    assert "for this student" in e.value.message_dict["reference"][0]
 
 
 @pytest.mark.django_db
-def test_same_reference_under_a_different_method_or_on_cheques_is_allowed(school):
+def test_a_reference_without_a_split_total_cannot_go_on_a_second_child(school):
+    # No transaction_total given: it defaults to the amount, so the code is fully used.
+    original = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="3000.00")
+    with pytest.raises(ValidationError) as e:
+        pay(school, student=school.ben, method="mpesa", reference="QGH7XK2L9P", amount="1000.00")
+    assert original.receipt_number in str(e.value)
+
+
+@pytest.mark.django_db
+def test_cheque_numbers_and_other_methods_do_not_clash(school):
     pay(school, method="mpesa", reference="QGH7XK2L9P")
     pay(school, method="bank", reference="QGH7XK2L9P")  # a bank slip that happens to match
     pay(school, method="cheque", reference="000123")
-    pay(school, student=school.ben, method="cheque", reference="000123")  # another bank's cheque book
+    pay(school, method="cheque", reference="000123")  # cheques are never unique (owner decision 3)
     assert Payment.objects.count() == 4
 
 
@@ -143,17 +173,85 @@ def test_a_voided_reference_can_be_entered_again(school):
     again = pay(school, student=school.ben, method="mpesa", reference="QGH7XK2L9P")
     assert again.receipt_number != first.receipt_number
     with pytest.raises(ValidationError):
-        pay(school, method="mpesa", reference="QGH7XK2L9P")  # but only once while open
+        pay(school, student=school.ben, method="mpesa", reference="QGH7XK2L9P")  # but only once while open
 
 
 @pytest.mark.django_db
-def test_database_enforces_the_duplicate_guard_too(school):
+def test_database_enforces_one_reference_per_student_too(school):
     """Even past Payment.clean (raw ORM insert), the partial unique index refuses it."""
     first = pay(school, method="mpesa", reference="QGH7XK2L9P")
-    clone = Payment(student=school.ben, amount=D("5"), method="mpesa", reference="QGH7XK2L9P",
-                    received_by=school.bursar, receipt_number="RCT-X-1", paid_on=first.paid_on)
+    clone = Payment(student=school.amy, amount=D("5"), method="mpesa", reference="QGH7XK2L9P",
+                    transaction_total=D("5"), received_by=school.bursar, receipt_number="RCT-X-1",
+                    paid_on=first.paid_on)
     with pytest.raises(IntegrityError), transaction.atomic():
         clone.save_base(raw=True)
+
+
+# ---------------------------------------------------------------- sibling split (owner decision 5)
+
+
+@pytest.mark.django_db
+def test_one_mpesa_payment_split_between_siblings(school):
+    """The parent paid 10,000 once for Amy and Ben: two receipts, one code, one total."""
+    a = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
+    b = pay(school, student=school.ben, method="mpesa", reference="qgh7xk2l9p", amount="4000.00",
+            transaction_total="10000.00")
+    assert (a.transaction_total, b.transaction_total) == (D("10000.00"), D("10000.00"))
+    assert a.receipt_number != b.receipt_number and b.reference == "QGH7XK2L9P"
+
+
+@pytest.mark.django_db
+def test_a_split_can_never_exceed_the_transaction_total(school):
+    a = pay(school, method="bank", reference="FT2027ABC", amount="6000.00", transaction_total="10000.00")
+    with pytest.raises(ValidationError) as e:
+        pay(school, student=school.ben, method="bank", reference="FT2027ABC", amount="4000.01",
+            transaction_total="10000.00")
+    msg = e.value.message_dict["amount"][0]
+    assert a.receipt_number in msg and "at most 4,000.00 is left" in msg
+    # Exactly the rest is fine; then nothing is left for a third child.
+    pay(school, student=school.ben, method="bank", reference="FT2027ABC", amount="4000.00", transaction_total="10000.00")
+    with pytest.raises(ValidationError, match="at most 0.00 is left"):
+        pay(school, student=school.cal, method="bank", reference="FT2027ABC", amount="0.01",
+            transaction_total="10000.00")
+
+
+@pytest.mark.django_db
+def test_every_part_must_carry_the_same_total(school):
+    a = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
+    with pytest.raises(ValidationError) as e:
+        pay(school, student=school.ben, method="mpesa", reference="QGH7XK2L9P", amount="1000.00",
+            transaction_total="12000.00")
+    msg = e.value.message_dict["transaction_total"][0]
+    assert a.receipt_number in msg and "10,000.00" in msg
+
+
+@pytest.mark.django_db
+def test_a_part_larger_than_its_total_is_refused(school):
+    with pytest.raises(ValidationError, match="more than the transaction total"):
+        pay(school, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="5000.00")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("method", ["cash", "cheque"])
+def test_only_mpesa_and_bank_carry_a_transaction_total(school, method):
+    with pytest.raises(ValidationError) as e:
+        pay(school, method=method, reference="000123", transaction_total="5000.00")
+    assert "transaction_total" in e.value.message_dict
+
+
+@pytest.mark.django_db
+def test_voiding_one_part_frees_its_share(school):
+    a = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
+    pay(school, student=school.ben, method="mpesa", reference="QGH7XK2L9P", amount="4000.00",
+        transaction_total="10000.00")
+    with pytest.raises(ValidationError):
+        pay(school, student=school.cal, method="mpesa", reference="QGH7XK2L9P", amount="1.00",
+            transaction_total="10000.00")
+    a.void(by=school.bursar, reason="Amy's share was keyed wrong")
+    fixed = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="5000.00", transaction_total="10000.00")
+    cal = pay(school, student=school.cal, method="mpesa", reference="QGH7XK2L9P", amount="1000.00",
+              transaction_total="10000.00")
+    assert fixed.pk and cal.pk
 
 
 # ---------------------------------------------------------------- other model rules
@@ -272,9 +370,23 @@ def test_cannot_record_a_payment_for_a_non_student(billed):
 
 def test_duplicate_reference_via_api_names_the_earlier_receipt(billed):
     first = post(billed, method="bank", reference="FT24123ABC").json()
-    res = post(billed, student=billed.ben.pk, method="bank", reference=" ft24123abc ")
+    res = post(billed, method="bank", reference=" ft24123abc​ ")
     assert res.status_code == 400
     assert first["receipt_number"] in res.json()["reference"][0]
+
+
+def test_sibling_split_via_api(billed):
+    first = post(billed, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
+    assert first.status_code == 201 and first.json()["transaction_total"] == "10000.00"
+    over = post(billed, student=billed.ben.pk, method="mpesa", reference="QGH7XK2L9P", amount="5000.00",
+                transaction_total="10000.00")
+    assert over.status_code == 400 and first.json()["receipt_number"] in over.json()["amount"][0]
+    ok = post(billed, student=billed.ben.pk, method="mpesa", reference="QGH7XK2L9P", amount="4000.00",
+              transaction_total="10000.00")
+    assert ok.status_code == 201
+    # Without a total, an M-Pesa payment's total is its own amount.
+    assert post(billed, method="mpesa", reference="QGH7XK2L9Z", amount="700.00").json()["transaction_total"] == "700.00"
+    assert post(billed, method="cash").json()["transaction_total"] is None
 
 
 def test_payments_cannot_be_edited_or_deleted_via_api(billed):
@@ -354,11 +466,47 @@ def test_a_repeated_idempotency_key_returns_the_first_receipt(billed):
     assert Payment.objects.count() == 1
 
 
-def test_an_idempotency_key_reused_for_different_details_is_refused(billed):
-    post(billed, headers={"Idempotency-Key": "pay-1"}, amount="2500.00")
-    res = post(billed, headers={"Idempotency-Key": "pay-1"}, amount="2600.00")
-    assert res.status_code == 400 and "idempotency_key" in res.json()
+FIRST = {"amount": "2500.00", "method": "mpesa", "reference": "QGH7XK2L9P", "paid_on": "2026-11-30",
+         "note": "Paid by mother", "transaction_total": "5000.00"}
+
+
+@pytest.mark.parametrize("change", [
+    {"student": "ben"}, {"amount": "2600.00"}, {"method": "bank"}, {"reference": "QGH7XK2L9Z"},
+    {"paid_on": "2026-11-29"}, {"paid_on": None}, {"note": "Paid by father"}, {"note": ""},
+    {"transaction_total": "6000.00"}, {"transaction_total": None},
+])
+def test_an_idempotency_key_replayed_with_any_field_changed_is_refused(billed, change):
+    key = {"Idempotency-Key": "pay-1"}
+    assert post(billed, headers=key, **FIRST).status_code == 201
+    body = {**FIRST, **change}
+    if body.get("student") == "ben":
+        body["student"] = billed.ben.pk
+    body = {k: v for k, v in body.items() if v is not None}
+    res = post(billed, headers=key, **body)
+    assert res.status_code == 400, res.json()
+    field = next(iter(change)).removesuffix("_id")
+    assert field in res.json()["idempotency_key"][0]
     assert Payment.objects.count() == 1
+
+
+def test_an_idempotency_key_replayed_with_the_same_fields_in_another_spelling_is_the_same(billed):
+    key = {"Idempotency-Key": "pay-2"}
+    first = post(billed, headers=key, **FIRST).json()
+    again = post(billed, headers=key, **{**FIRST, "reference": " qgh7 xk2l9p ", "note": " Paid by mother ",
+                                          "amount": "2500", "transaction_total": "5000.0"})
+    assert again.status_code == 200 and again.json()["receipt_number"] == first["receipt_number"]
+
+
+def test_replaying_the_key_of_a_voided_receipt_is_409(billed):
+    key = {"Idempotency-Key": "pay-3"}
+    first = post(billed, headers=key, **FIRST).json()
+    client_for(billed.bursar).post(f"{API}{first['id']}/void/", {"reason": "Bounced"}, format="json")
+    res = post(billed, headers=key, **FIRST)
+    assert res.status_code == 409
+    assert "voided" in res.json()["idempotency_key"][0] and res.json()["receipt_number"] == first["receipt_number"]
+    assert Payment.objects.count() == 1
+    # A new key records it again (the voided reference is free).
+    assert post(billed, headers={"Idempotency-Key": "pay-4"}, **FIRST).status_code == 201
 
 
 def test_an_oversized_idempotency_key_is_refused(billed):
@@ -436,6 +584,32 @@ def test_the_same_mpesa_code_entered_twice_at_once_is_recorded_once(school):
     assert all(isinstance(e, ValidationError) and results[0].receipt_number in str(e) for e in errors)
     # The losers gave their numbers back: the next receipt follows straight on.
     assert pay(school).receipt_number.endswith("-00002")
+
+
+@pg_only
+@pytest.mark.django_db(transaction=True)
+def test_parallel_splits_of_one_payment_cannot_overshoot_its_total(school):
+    """Six bursar sessions each try to put 3,000 of one 10,000 M-Pesa payment on a different
+    child at the same moment. Without the ReferenceLock every check would pass (each sees no
+    other part); with it, exactly three parts fit and the sum never exceeds the total."""
+    from django.contrib.auth import get_user_model
+
+    kids = [school.amy, school.ben, school.cal] + [
+        get_user_model().objects.create_user(username=f"S-KID{i}", password="pw-not-real-123", role="student")
+        for i in range(3)]
+
+    def record(i):
+        return pay(school, student=kids[i], method="mpesa", reference="QGH7XK2L9P", amount="3000.00",
+                   transaction_total="10000.00")
+
+    for _ in range(3):  # repeat: a race that passes once by luck must not pass three times
+        results, errors = run_in_threads(len(kids), record)
+        assert len(results) == 3, errors
+        assert len(errors) == 3 and all(isinstance(e, ValidationError) and "is left" in str(e) for e in errors)
+        open_parts = Payment.objects.open().filter(reference="QGH7XK2L9P")
+        assert sum(p.amount for p in open_parts) == D("9000.00")
+        for p in open_parts:
+            p.void(by=school.bursar, reason="reset for the next round")
 
 
 @pg_only

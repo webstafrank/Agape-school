@@ -29,7 +29,6 @@ from .models import (
     Payment,
     PaymentMethod,
     StudentFeeOption,
-    normalise_reference,
 )
 from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
 from .serializers import (
@@ -337,7 +336,7 @@ class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, views
     def create(self, request, *args, **kwargs):
         key = (request.headers.get(IDEMPOTENCY_HEADER) or "").strip()
         if len(key) > 64 or not (key.isascii() and key.isprintable()):
-            raise ValidationError({"idempotency_key": f"{IDEMPOTENCY_HEADER} must be at most 64 printable characters."})
+            raise ValidationError({"idempotency_key": [f"{IDEMPOTENCY_HEADER} must be at most 64 printable characters."]})
         s = PaymentCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         payment = Payment(received_by=request.user, idempotency_key=key, **s.validated_data)
@@ -349,14 +348,28 @@ class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, views
             return self._replay(dup.existing, payment)
         return self._fresh(payment.pk, status.HTTP_201_CREATED)
 
+    REPLAY_FIELDS = ("student_id", "amount", "method", "reference", "paid_on", "note", "transaction_total")
+
     def _replay(self, existing, attempt):
-        same = (existing.student_id == attempt.student_id and existing.amount == attempt.amount
-                and existing.method == attempt.method
-                and existing.reference == normalise_reference(attempt.method, attempt.reference))
-        if not same:
-            raise ValidationError({"idempotency_key": (
-                f"This {IDEMPOTENCY_HEADER} was already used for receipt {existing.receipt_number} with different "
-                "details. Send a new key for a new payment.")})
+        """A repeat of an Idempotency-Key. Same request: the receipt already issued (200).
+
+        Every client-supplied field is compared in stored form (paid_on as sent, or today when
+        omitted, as on the first request): any difference is a 400, never a silently dropped
+        change. If that receipt has since been voided, 409: replaying must not hand back a void
+        receipt as if the payment were recorded; a new key records it again.
+        """
+        attempt.normalise()
+        changed = [f.removesuffix("_id") for f in self.REPLAY_FIELDS
+                   if getattr(existing, f) != getattr(attempt, f)]
+        if changed:
+            raise ValidationError({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} was already used for receipt {existing.receipt_number} with a different "
+                f"{', '.join(changed)}. Send a new key for a new payment.")]})
+        if existing.is_void:
+            return Response({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} recorded receipt {existing.receipt_number}, which has since been voided. "
+                "To record the payment again, send it with a new key.")], "receipt_number": existing.receipt_number},
+                status=status.HTTP_409_CONFLICT)
         return self._fresh(existing.pk)
 
     @action(detail=True, methods=["post"])

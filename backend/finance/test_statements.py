@@ -209,7 +209,7 @@ def test_student_lists_only_their_own_non_void_receipts(account):
     assert sorted(got) == sorted([s.p1.receipt_number, s.p2.receipt_number, s.p4.receipt_number])
     one = client_for(s.amy).get(f"{ME_RECEIPTS}{s.p2.pk}/").json()
     assert set(one) == {"id", "receipt_number", "student", "amount", "method", "method_label", "reference",
-                        "paid_on", "received_by_name", "created_at", "allocation"}
+                        "paid_on", "transaction_total", "received_by_name", "created_at", "allocation"}
     assert [(a["invoice_number"], a["amount"]) for a in one["allocation"]["applied"]] == [
         (s.inv1.number, "9000.00"), (s.inv2.number, "3000.00")]
 

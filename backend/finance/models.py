@@ -30,6 +30,7 @@ invoice per student+term, positive amounts) still hold there.
 Money is Decimal end to end. An invoice total is derived from its lines, never stored, and
 what a payment paid off is derived by finance/allocation.py, never stored either.
 """
+import unicodedata
 from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
@@ -179,14 +180,19 @@ class FeeItem(models.Model):
 class FeeStructureQuerySet(models.QuerySet):
     """Fee-table rows. Bulk writes check the lock too, so nothing slips past it."""
 
+    @staticmethod
+    def _locking_invoices():
+        """Invoices priced from a fee table. Invoices migrated from FeeRecords were not (their
+        amount is the old FeeRecord's), and their grade may be a guess for past terms, so they
+        never lock a fee table (critic round 1, defect 5)."""
+        return Invoice.objects.filter(voided_at__isnull=True, migrated_from__isnull=True)
+
     def locked_for(self, term, grade) -> bool:
-        """True when (term, grade) has a non-void invoice, which freezes its fee table."""
-        return Invoice.objects.filter(term=term, grade=grade, voided_at__isnull=True).exists()
+        """True when (term, grade) has a non-void, fee-table-priced invoice, which freezes its fee table."""
+        return self._locking_invoices().filter(term=term, grade=grade).exists()
 
     def locked_grades(self, term) -> set[str]:
-        return set(
-            Invoice.objects.filter(term=term, voided_at__isnull=True).values_list("grade", flat=True).distinct()
-        )
+        return set(self._locking_invoices().filter(term=term).values_list("grade", flat=True).distinct())
 
     def _assert_unlocked(self, pairs) -> None:
         for term_id in sorted({t for t, _ in pairs}):
@@ -729,7 +735,8 @@ class PaymentMethod(models.TextChoices):
 # What the bursar can record by hand. OPENING_BALANCE is deliberately not here.
 ENTERABLE_METHODS = (PaymentMethod.CASH, PaymentMethod.MPESA, PaymentMethod.BANK, PaymentMethod.CHEQUE)
 REFERENCE_REQUIRED = (PaymentMethod.MPESA, PaymentMethod.BANK, PaymentMethod.CHEQUE)
-# One open payment per reference for these. Cheque numbers repeat across banks, so they don't.
+# Guarded references: one open payment per (reference, student); several students may share
+# one transaction (siblings) up to its total. Cheque numbers repeat across banks, so not them.
 REFERENCE_UNIQUE = (PaymentMethod.MPESA, PaymentMethod.BANK)
 REFERENCE_LABEL = {PaymentMethod.MPESA: "M-Pesa code", PaymentMethod.BANK: "bank reference",
                    PaymentMethod.CHEQUE: "cheque number", PaymentMethod.CASH: "reference"}
@@ -737,17 +744,44 @@ MPESA_CODE_LENGTH = 10
 EARLIEST_PAID_ON = date(2000, 1, 1)
 
 
-def normalise_reference(method: str, raw) -> str:
-    """The form a reference is stored and compared in.
+# Unicode categories that print as nothing or as blank space: space separators (incl. U+00A0),
+# line/paragraph separators, control characters (tab, newline) and format characters
+# (U+200B zero-width space, U+200D, U+FEFF byte-order mark, U+2060 word joiner...).
+_INVISIBLE = {"Zs", "Zl", "Zp", "Cc", "Cf"}
 
-    All methods: trimmed, inner runs of whitespace collapsed to one space.
-    M-Pesa and bank: upper-cased with no spaces at all, so "qgh7 xk2l9p" and "QGH7XK2L9P"
-    are the same code and the duplicate guard (a plain DB unique index) sees them as one.
+
+def normalise_reference(method: str, raw) -> str:
+    """The form a reference is stored and compared in (owner decision 3, 2026-12-04).
+
+    First NFKC (full-width "ＱＧＨ" -> "QGH"). M-Pesa and bank: every invisible character
+    (see _INVISIBLE) removed and upper-cased, so "qgh7 xk2l9p", "QGH7\u200bXK2L9P" and
+    "QGH7XK2L9P" are one code and the duplicate guard (a plain DB unique index) sees one.
+    Cheque and cash: format characters removed, other blanks collapsed to single spaces.
     """
-    text = " ".join(str(raw or "").split())
+    text = unicodedata.normalize("NFKC", str(raw or ""))
     if method in REFERENCE_UNIQUE:
-        text = text.replace(" ", "").upper()
-    return text
+        return "".join(ch for ch in text if unicodedata.category(ch) not in _INVISIBLE).upper()
+    text = "".join(" " if unicodedata.category(ch) in _INVISIBLE - {"Cf"} else ch
+                   for ch in text if unicodedata.category(ch) != "Cf")
+    return " ".join(text.split())
+
+
+class ReferenceLock(models.Model):
+    """One row per M-Pesa code / bank reference ever recorded: the row a split payment locks.
+
+    Two bursars splitting one transaction at once both lock this row first (select_for_update),
+    so the second waits, then sees the first part and cannot push the sum past the total.
+    A plain row lock, not an advisory lock, so it is the same mechanism as DocumentSequence.
+    """
+
+    method = models.CharField(max_length=20)
+    reference = models.CharField(max_length=60)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("method", "reference"), name="unique_reference_lock")]
+
+    def __str__(self) -> str:
+        return f"{self.method}:{self.reference}"
 
 
 class DuplicateIdempotencyKey(Exception):
@@ -796,6 +830,12 @@ class Payment(models.Model):
     paid_on = models.DateField(default=_today, help_text="The day the money was received. Not in the future.")
     received_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     note = models.CharField(max_length=300, blank=True)
+    transaction_total = models.DecimalField(
+        **MONEY, null=True, blank=True, validators=[MinValueValidator(CENTS)],
+        help_text="M-Pesa and bank only: the whole transaction's amount. One payment split between siblings "
+                  "is several receipts with the same reference and total; their amounts never add up to more. "
+                  "Defaults to this payment's amount.",
+    )
     # Opening balances only: the migrated invoice this money was recorded against before
     # finance existed. The allocation pays that invoice first, so per-term figures survive
     # the migration unchanged. Ordinary payments never carry it (oldest debt first).
@@ -819,10 +859,17 @@ class Payment(models.Model):
         ordering = ("-paid_on", "-id")
         constraints = [
             models.UniqueConstraint(
-                fields=("method", "reference"),
+                fields=("method", "reference", "student"),
                 condition=Q(voided_at__isnull=True, method__in=list(REFERENCE_UNIQUE)),
-                name="unique_open_payment_reference",
-                violation_error_message="This reference is already on another receipt.",
+                name="unique_open_payment_reference_per_student",
+                violation_error_message="This reference is already on a receipt for this student.",
+            ),
+            models.CheckConstraint(
+                condition=(Q(method__in=list(REFERENCE_UNIQUE), transaction_total__gte=F("amount"))
+                           | (~Q(method__in=list(REFERENCE_UNIQUE)) & Q(transaction_total__isnull=True))),
+                name="payment_transaction_total_valid",
+                violation_error_message="M-Pesa and bank payments carry a transaction total of at least their "
+                                        "amount; other methods carry none.",
             ),
             models.UniqueConstraint(
                 fields=("idempotency_key",), condition=~Q(idempotency_key=""), name="unique_payment_idempotency_key",
@@ -852,12 +899,19 @@ class Payment(models.Model):
     def is_void(self) -> bool:
         return self.voided_at is not None
 
-    def _earlier_receipt(self):
-        """The open payment that already carries this reference, if any."""
+    def siblings(self):
+        """Other open payments carrying the same M-Pesa code / bank reference (a split), oldest first."""
         if self.method not in REFERENCE_UNIQUE or not self.reference:
-            return None
-        return (Payment.objects.open().filter(method=self.method, reference=self.reference)
-                .exclude(pk=self.pk).order_by("id").first())
+            return []
+        return list(Payment.objects.open().filter(method=self.method, reference=self.reference)
+                    .exclude(pk=self.pk).select_related("student").order_by("id"))
+
+    def normalise(self):
+        """Put client input in stored form. Idempotent; clean() and idempotency replays use it."""
+        self.reference = normalise_reference(self.method, self.reference)
+        self.note = (self.note or "").strip()
+        if self.method in REFERENCE_UNIQUE and self.transaction_total is None:
+            self.transaction_total = self.amount
 
     def clean(self):
         errors = {}
@@ -866,9 +920,10 @@ class Payment(models.Model):
         if self.method == PaymentMethod.OPENING_BALANCE:
             errors["method"] = ("Opening balances come only from the fee-record migration. "
                                 "Record the payment as cash, M-Pesa, bank or cheque.")
-        self.reference = normalise_reference(self.method, self.reference)
-        self.note = (self.note or "").strip()
+        self.normalise()
         label = REFERENCE_LABEL.get(self.method, "reference")
+        if self.transaction_total is not None and self.method not in REFERENCE_UNIQUE:
+            errors["transaction_total"] = "Only M-Pesa and bank payments carry a transaction total."
         if self.method in REFERENCE_REQUIRED and not self.reference:
             errors["reference"] = f"Enter the {label}. It is required for {self.get_method_display()} payments."
         elif self.method == PaymentMethod.MPESA and not (
@@ -876,8 +931,8 @@ class Payment(models.Model):
         ):
             errors["reference"] = (f"An M-Pesa code is {MPESA_CODE_LENGTH} letters and digits, like QGH7XK2L9P. "
                                    f'"{self.reference}" is not.')
-        elif (earlier := self._earlier_receipt()) is not None:
-            errors["reference"] = self.duplicate_message(earlier)
+        elif self.method in REFERENCE_UNIQUE and (problem := self.split_problem()):
+            errors.update(problem)
         if self.paid_on and self.paid_on > _today():
             errors["paid_on"] = (f"{self.paid_on:%d %b %Y} is in the future. Enter the day the money was "
                                  "actually received.")
@@ -887,10 +942,39 @@ class Payment(models.Model):
         if errors:
             raise ValidationError(errors)
 
-    def duplicate_message(self, earlier) -> str:
-        label = REFERENCE_LABEL.get(self.method, "reference")
-        return (f"{label[0].upper()}{label[1:]} {self.reference} is already on receipt {earlier.receipt_number} "
-                f"({earlier.paid_on:%d %b %Y}). Void that receipt first if it was entered by mistake.")
+    def split_problem(self) -> dict | None:
+        """Owner decision 5: the guarded sibling split. None when this part may be recorded.
+
+        - never the same reference twice for one student (among open payments);
+        - every part of one reference carries the same transaction total;
+        - the open parts never add up to more than that total.
+        Authoritative only under the ReferenceLock row lock taken in save().
+        """
+        if self.amount is None or self.transaction_total is None:
+            return None
+        label = REFERENCE_LABEL[self.method]
+        name = f"{label[0].upper()}{label[1:]} {self.reference}"
+        if self.amount > self.transaction_total:
+            return {"amount": f"{self.amount:,.2f} is more than the transaction total of {self.transaction_total:,.2f}."}
+        parts = self.siblings()
+        if not parts:
+            return None
+        listed = ", ".join(f"{p.receipt_number} ({p.student.get_full_name() or p.student.username}, "
+                           f"{p.amount:,.2f})" for p in parts)
+        mine = [p for p in parts if p.student_id == self.student_id]
+        if mine:
+            return {"reference": (f"{name} is already on receipt {mine[0].receipt_number} "
+                                  f"({mine[0].paid_on:%d %b %Y}) for this student. Void that receipt first if it "
+                                  "was entered by mistake.")}
+        total = parts[0].transaction_total
+        if any(p.transaction_total != total for p in parts) or self.transaction_total != total:
+            return {"transaction_total": (f"{name} is already on receipt(s) {listed} with a transaction total of "
+                                          f"{total:,.2f}. A split must use that same total.")}
+        used = sum((p.amount for p in parts), ZERO)
+        if used + self.amount > total:
+            return {"amount": (f"{name} totals {total:,.2f}; receipt(s) {listed} already use {used:,.2f}, "
+                               f"so at most {total - used:,.2f} is left.")}
+        return None
 
     def save(self, *args, **kwargs):
         if self.pk:
@@ -900,6 +984,11 @@ class Payment(models.Model):
         if self.receipt_number:
             raise ValidationError({"receipt_number": "Receipt numbers are assigned automatically."})
         with transaction.atomic():
+            self.normalise()
+            if self.method in REFERENCE_UNIQUE and self.reference:
+                # Serialise every write for this reference: the split checks in clean() then
+                # see all committed parts, so two parallel parts cannot overshoot the total.
+                ReferenceLock.objects.select_for_update().get_or_create(method=self.method, reference=self.reference)
             self.full_clean(exclude=("receipt_number",))
             # Allocated inside this transaction: if the insert below fails, the increment
             # rolls back with it and the number is handed out again (no gaps).
@@ -918,8 +1007,8 @@ class Payment(models.Model):
             existing = Payment.objects.filter(idempotency_key=self.idempotency_key).first()
             if existing is not None:
                 raise DuplicateIdempotencyKey(existing)
-        if (earlier := self._earlier_receipt()) is not None:
-            raise ValidationError({"reference": self.duplicate_message(earlier)})
+        if self.method in REFERENCE_UNIQUE and (problem := self.split_problem()):
+            raise ValidationError(problem)
 
     def _assert_only_voiding(self):
         before = Payment.objects.filter(pk=self.pk).values().first()
@@ -952,19 +1041,38 @@ class Payment(models.Model):
 
 
 class MigratedFeeRecord(models.Model):
-    """Audit trail of the FeeRecord -> finance migration: one row per FeeRecord moved.
+    """Audit trail of the FeeRecord -> finance migration: one row per FeeRecord (partly) moved.
 
     `fee_record_id` is a plain integer, not a foreign key, so this history outlives the
     FeeRecord table (dropped in the last Phase 5 item). A FeeRecord with no row here was not
-    migrated; `manage.py fee_records_report` lists those with the reason.
+    migrated at all; `manage.py fee_records_report` lists those with the reason. Outcomes
+    (owner decision 4, 2026-12-04):
+      - complete: an invoice for amount_due (`invoice`) and, if anything was paid, an
+        opening-balance payment earmarked to it.
+      - kept_finance_invoice: finance had already billed that student + term, so that invoice
+        stays the bill and amount_due is NOT migrated; amount_paid moved as an opening balance
+        earmarked to the existing invoice (`payment.applies_to`). `invoice` stays empty.
+      - awaiting_class: the student had no class, so no invoice could be issued; amount_paid
+        moved as an opening-balance credit (no earmark) and amount_due waits. Once the
+        student is in a class, `fee_records_report --migrate` issues the invoice and this row
+        becomes `complete`. `fee_records_report --check` fails while any row waits with due > 0.
+    Only finance/fee_records.py (historical models) writes or updates these rows.
     """
+
+    class Outcome(models.TextChoices):
+        COMPLETE = "complete", "Invoice and payment migrated"
+        KEPT_FINANCE_INVOICE = "kept_finance_invoice", "Finance invoice kept; only the money moved"
+        AWAITING_CLASS = "awaiting_class", "Money moved as credit; amount due waits for a class"
 
     fee_record_id = models.PositiveIntegerField(unique=True)
     student = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     term = models.ForeignKey(Term, on_delete=models.PROTECT, related_name="+")
     amount_due = models.DecimalField(max_digits=12, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
-    invoice = models.OneToOneField(Invoice, on_delete=models.PROTECT, related_name="migrated_from")
+    outcome = models.CharField(max_length=30, choices=Outcome.choices, default=Outcome.COMPLETE)
+    # The invoice the migration issued (complete only). Migrated invoices never lock a fee table.
+    invoice = models.OneToOneField(Invoice, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="migrated_from")
     payment = models.OneToOneField(Payment, null=True, blank=True, on_delete=models.PROTECT,
                                    related_name="migrated_from")
     migrated_at = models.DateTimeField(default=timezone.now)

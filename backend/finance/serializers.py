@@ -208,6 +208,9 @@ class PaymentCreateSerializer(serializers.Serializer):
     reference = serializers.CharField(max_length=100, allow_blank=True, required=False, default="")
     paid_on = serializers.DateField(required=False)
     note = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    transaction_total = serializers.DecimalField(
+        **MONEY_FIELD, required=False, allow_null=True, default=None,
+        help_text="M-Pesa and bank: the whole transaction when it is split between siblings (default: amount).")
 
     def validate_method(self, value):
         if value == PaymentMethod.OPENING_BALANCE:
@@ -237,7 +240,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ("id", "receipt_number", "student", "amount", "method", "method_label", "reference", "paid_on",
-                  "received_by_name", "note", "created_at", "voided", "voided_at", "voided_by_name", "void_reason",
+                  "transaction_total", "received_by_name", "note", "created_at", "voided", "voided_at",
+                  "voided_by_name", "void_reason",
                   "allocation")
         read_only_fields = fields
 
@@ -259,7 +263,7 @@ class ReceiptSerializer(PaymentSerializer):
 
     class Meta(PaymentSerializer.Meta):
         fields = ("id", "receipt_number", "student", "amount", "method", "method_label", "reference", "paid_on",
-                  "received_by_name", "created_at", "allocation")
+                  "transaction_total", "received_by_name", "created_at", "allocation")
         read_only_fields = fields
 
 
