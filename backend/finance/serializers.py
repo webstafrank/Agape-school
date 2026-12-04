@@ -8,6 +8,7 @@ from .ledger import payment_allocation
 from .models import (
     CENTS,
     ENTERABLE_METHODS,
+    REFERENCE_MAX_LENGTH,
     FeeItem,
     FeeStructure,
     Invoice,
@@ -16,6 +17,7 @@ from .models import (
     PaymentMethod,
     StudentFeeOption,
     grade_label,
+    reference_length_problem,
 )
 
 User = get_user_model()
@@ -205,7 +207,10 @@ class PaymentCreateSerializer(serializers.Serializer):
     )
     amount = serializers.DecimalField(**MONEY_FIELD)
     method = serializers.CharField(max_length=20)
-    reference = serializers.CharField(max_length=100, allow_blank=True, required=False, default="")
+    # The real limit (REFERENCE_MAX_LENGTH) applies to the stored, normalised form in validate();
+    # this raw cap only bounds the request, with room for blanks the bursar typed between groups.
+    reference = serializers.CharField(max_length=4 * REFERENCE_MAX_LENGTH, allow_blank=True, required=False,
+                                      default="")
     paid_on = serializers.DateField(required=False)
     note = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
     transaction_total = serializers.DecimalField(
@@ -219,6 +224,11 @@ class PaymentCreateSerializer(serializers.Serializer):
         if value not in ENTERABLE_METHODS:
             raise serializers.ValidationError(f'Unknown method "{value}". Use one of: {", ".join(ENTERABLE_METHODS)}.')
         return value
+
+    def validate(self, attrs):
+        if problem := reference_length_problem(attrs["method"], attrs.get("reference", "")):
+            raise serializers.ValidationError({"reference": [problem]})
+        return attrs
 
 
 class PaymentSerializer(serializers.ModelSerializer):

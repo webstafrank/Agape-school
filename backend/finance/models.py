@@ -741,6 +741,10 @@ REFERENCE_UNIQUE = (PaymentMethod.MPESA, PaymentMethod.BANK)
 REFERENCE_LABEL = {PaymentMethod.MPESA: "M-Pesa code", PaymentMethod.BANK: "bank reference",
                    PaymentMethod.CHEQUE: "cheque number", PaymentMethod.CASH: "reference"}
 MPESA_CODE_LENGTH = 10
+# Longest reference stored, after normalise_reference. One number for Payment.reference,
+# ReferenceLock.reference and the API serializer, so typable input can never reach the
+# database too long for its column (critic round 2 defect A: a pasted bank narration was a 500).
+REFERENCE_MAX_LENGTH = 60
 EARLIEST_PAID_ON = date(2000, 1, 1)
 
 
@@ -766,6 +770,17 @@ def normalise_reference(method: str, raw) -> str:
     return " ".join(text.split())
 
 
+def reference_length_problem(method: str, reference) -> str | None:
+    """The error for a reference too long to store, or None. `reference` in any form: it is
+    measured normalised, so blanks the bursar typed do not count against the limit."""
+    stored = normalise_reference(method, reference)
+    if len(stored) <= REFERENCE_MAX_LENGTH:
+        return None
+    label = REFERENCE_LABEL.get(method, "reference")
+    return (f"The {label} is {len(stored)} characters; at most {REFERENCE_MAX_LENGTH} fit. "
+            "Enter only the code or reference number, not the whole bank narration.")
+
+
 class ReferenceLock(models.Model):
     """One row per M-Pesa code / bank reference ever recorded: the row a split payment locks.
 
@@ -775,7 +790,7 @@ class ReferenceLock(models.Model):
     """
 
     method = models.CharField(max_length=20)
-    reference = models.CharField(max_length=60)
+    reference = models.CharField(max_length=REFERENCE_MAX_LENGTH)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("method", "reference"), name="unique_reference_lock")]
@@ -824,7 +839,7 @@ class Payment(models.Model):
     amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
     method = models.CharField(max_length=20, choices=PaymentMethod.choices)
     reference = models.CharField(
-        max_length=60, blank=True,
+        max_length=REFERENCE_MAX_LENGTH, blank=True,
         help_text="M-Pesa code, bank reference or cheque number. Required except for cash.",
     )
     paid_on = models.DateField(default=_today, help_text="The day the money was received. Not in the future.")
@@ -913,6 +928,11 @@ class Payment(models.Model):
         if self.method in REFERENCE_UNIQUE and self.transaction_total is None:
             self.transaction_total = self.amount
 
+    def check_reference_length(self):
+        """Refuse a reference longer than REFERENCE_MAX_LENGTH (in stored, normalised form)."""
+        if problem := reference_length_problem(self.method, self.reference):
+            raise ValidationError({"reference": problem})
+
     def clean(self):
         errors = {}
         if self.student_id and self.student.role != STUDENT:
@@ -964,8 +984,8 @@ class Payment(models.Model):
         mine = [p for p in parts if p.student_id == self.student_id]
         if mine:
             return {"reference": (f"{name} is already on receipt {mine[0].receipt_number} "
-                                  f"({mine[0].paid_on:%d %b %Y}) for this student. Void that receipt first if it "
-                                  "was entered by mistake.")}
+                                  f"({mine[0].get_method_display()}, {mine[0].paid_on:%d %b %Y}) for this student. "
+                                  "Void that receipt first if it was entered by mistake.")}
         total = parts[0].transaction_total
         if any(p.transaction_total != total for p in parts) or self.transaction_total != total:
             return {"transaction_total": (f"{name} is already on receipt(s) {listed} with a transaction total of "
@@ -985,6 +1005,10 @@ class Payment(models.Model):
             raise ValidationError({"receipt_number": "Receipt numbers are assigned automatically."})
         with transaction.atomic():
             self.normalise()
+            # Before the lock: the lock row's column is as long as ours, so an over-long
+            # reference must be refused here as a ValidationError, never reach the INSERT
+            # below as a DataError (HTTP 500).
+            self.check_reference_length()
             if self.method in REFERENCE_UNIQUE and self.reference:
                 # Serialise every write for this reference: the split checks in clean() then
                 # see all committed parts, so two parallel parts cannot overshoot the total.

@@ -167,6 +167,32 @@ def test_cheque_numbers_and_other_methods_do_not_clash(school):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("method, reference", [
+    ("mpesa", "Q" * 61),
+    ("bank", "A" * 61),
+    ("bank", "A" * 100),
+    ("bank", "FT26338XYZ/School fees John Doe Grade 4 Blue term 1 balance, activity fee and transport"),
+    ("cheque", "0" * 80),
+])
+def test_an_over_long_reference_is_a_validation_error_not_a_database_error(school, method, reference):
+    """Critic round 2 defect A: a 61+ character M-Pesa/bank reference reached the ReferenceLock
+    INSERT (varchar 60) before any check and raised DataError. Now refused before the lock."""
+    with pytest.raises(ValidationError) as e:
+        pay(school, method=method, reference=reference, amount="10.00")
+    assert "at most 60" in e.value.message_dict["reference"][0]
+    assert not Payment.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_reference_of_exactly_the_maximum_length_is_accepted(school):
+    p = pay(school, method="bank", reference="A" * 60, amount="10.00")
+    assert p.reference == "A" * 60
+    # Blanks typed between groups do not count: 60 characters once normalised.
+    q = pay(school, student=school.ben, method="bank", reference=" ".join(["B" * 10] * 6), amount="10.00")
+    assert q.reference == "B" * 60
+
+
+@pytest.mark.django_db
 def test_a_voided_reference_can_be_entered_again(school):
     first = pay(school, method="mpesa", reference="QGH7XK2L9P")
     first.void(by=school.bursar, reason="Entered against the wrong student")
@@ -361,6 +387,23 @@ def test_bad_payment_input_is_a_400_naming_the_field(billed, data, field):
     assert res.status_code == 400, res.json()
     assert field in res.json()
     assert not Payment.objects.exists()
+
+
+@pytest.mark.parametrize("method, reference", [("mpesa", "Q" * 61), ("bank", "A" * 61), ("bank", "A" * 100)])
+def test_an_over_long_reference_via_api_is_a_400_with_a_clear_message(billed, method, reference):
+    res = post(billed, method=method, reference=reference, amount="10.00")
+    assert res.status_code == 400, res.content
+    assert "at most 60" in res.json()["reference"][0]
+    assert not Payment.objects.exists()
+
+
+def test_an_over_long_reference_via_api_counts_only_stored_characters(billed):
+    """The 60 limit is on the stored form, so blanks between groups do not push it over."""
+    res = post(billed, method="bank", reference=" ".join(["C" * 10] * 6), amount="10.00")
+    assert res.status_code == 201, res.json()
+    assert res.json()["reference"] == "C" * 60
+    res = post(billed, method="bank", reference="D" * 241, amount="10.00")
+    assert res.status_code == 400 and "reference" in res.json()
 
 
 def test_cannot_record_a_payment_for_a_non_student(billed):
