@@ -192,7 +192,7 @@ describe("financeApi: payments, receipts, statements", () => {
 
   it("recordPayment sends the Idempotency-Key header when given, and nothing extra otherwise", async () => {
     fetchMock.mockImplementation(async () => json(201, { receipt_number: "RCT-2027-00001" }));
-    const data = { student: 7, amount: "5000.00", method: "mpesa" as const, reference: "QGH7XK2L9P" };
+    const data = { student: 7, amount: "5000.00", method: "mpesa" as const, reference: "QGH7XK2L9P", transaction_total: "8000.00" };
     await financeApi.recordPayment(data, "form-123");
     await financeApi.recordPayment(data);
     expect(init(0).method).toBe("POST");

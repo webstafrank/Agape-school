@@ -819,10 +819,15 @@ export type Payment = {
   amount: string;
   method: PaymentMethod | "opening_balance";
   method_label: string;
-  /** Normalised by the server (M-Pesa and bank: upper-case, no spaces). */
+  /** Normalised by the server (M-Pesa and bank: upper-case, every space and invisible character removed). */
   reference: string;
   /** "YYYY-MM-DD" */
   paid_on: string;
+  /**
+   * M-Pesa and bank only (null otherwise): the whole transaction. One payment split between
+   * siblings is several receipts with the same reference and total; their amounts never exceed it.
+   */
+  transaction_total: string | null;
   received_by_name: string | null;
   note: string;
   created_at: string;
@@ -842,6 +847,11 @@ export type PaymentInput = {
   /** Defaults to today on the server; future dates are refused. */
   paid_on?: string;
   note?: string;
+  /**
+   * M-Pesa and bank only: the transaction's full amount when one payment covers several children.
+   * Defaults to amount. Every part must send the same total; the parts may not add up to more.
+   */
+  transaction_total?: string;
 };
 
 export type PaymentFilters = {
@@ -857,7 +867,7 @@ export type PaymentFilters = {
 export type Receipt = Pick<
   Payment,
   "id" | "receipt_number" | "student" | "amount" | "method" | "method_label" | "reference" | "paid_on"
-  | "received_by_name" | "created_at" | "allocation"
+  | "transaction_total" | "received_by_name" | "created_at" | "allocation"
 >;
 
 export type StatementInvoice = {
@@ -976,7 +986,8 @@ export const financeApi = {
   /**
    * Record a payment. Pass one `idempotencyKey` per payment form (e.g. crypto.randomUUID()
    * when the form opens) and reuse it on retries: a double submit then returns the receipt
-   * already issued instead of creating a second one.
+   * already issued instead of creating a second one. The same key with any field changed is a
+   * 400; the same key after that receipt was voided is a 409 (record it again with a new key).
    */
   recordPayment: (data: PaymentInput, idempotencyKey?: string) =>
     apiFetch<Payment>("/api/finance/payments/", {

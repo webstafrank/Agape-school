@@ -44,12 +44,23 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
 - **Overpayment is accepted and becomes credit** on the student's account. Credit is not a
   row: it is the money the allocation could not place, and it pays the next invoice issued
   the next time the allocation runs.
-- **References**: required for M-Pesa, bank and cheque, optional for cash. Stored normalised
-  (trimmed, whitespace collapsed; M-Pesa and bank also upper-cased with no spaces). An M-Pesa
-  code must be 10 letters and digits. The same M-Pesa code or bank reference cannot be on two
-  open payments (model check naming the earlier receipt + partial unique index). Cheque
-  numbers may repeat (different banks). A voided payment's reference can be entered again.
-- **FeeRecord migration is full, with checks** (see "Migrating FeeRecord" below).
+- **References**: required for M-Pesa, bank and cheque, optional for cash. Stored normalised:
+  NFKC first; M-Pesa and bank then lose every space and invisible character (Unicode Zs, Zl,
+  Zp, Cc, Cf: tab, U+00A0, U+200B, U+200D, U+2060, U+FEFF...) and are upper-cased (owner
+  decision 3, 2026-12-04); cheque and cash lose format characters and have blanks collapsed.
+  An M-Pesa code must be 10 letters and digits. Cheque numbers are required, never unique
+  (different banks). A voided payment's reference can be entered again.
+- **Siblings sharing one M-Pesa / bank payment: a guarded split** (owner decision 5,
+  2026-12-04). One code may be on several students' receipts (one receipt per child) but never
+  twice for one student among open payments (model check + partial unique index on
+  (method, reference, student)). Each part carries `transaction_total`, the whole transaction
+  (default: its own amount, which means "not split"). All open parts must carry the same total
+  and their amounts may never add up to more. Enforced in `Payment.clean` under a row lock on a
+  `ReferenceLock` row per reference, taken in `Payment.save` before the checks, so two bursars
+  splitting at once cannot overshoot (PostgreSQL concurrency test). Errors name the earlier
+  receipt(s). Voiding one part frees its share.
+- **FeeRecord migration is full, with checks, and keeps the money** (see "Migrating
+  FeeRecord" below).
 
 ## Payments, receipts and statements (built)
 
@@ -60,8 +71,11 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
   migration writes (the model refuses it everywhere else). Immutable: no edit or delete via
   API, queryset, `save()` or Django admin; `void(by, reason)` under `select_for_update`, once.
 - Double submits: `POST /api/finance/payments/` honours an `Idempotency-Key` header (unique
-  per payment). A repeat returns the first receipt (200); the same key with different details
-  is a 400. `financeApi.recordPayment(data, key)` sends it.
+  per payment). A repeat returns the first receipt (200). Every client field is compared in
+  stored form (student, amount, method, reference, paid_on as sent or today when omitted, note,
+  transaction_total): any difference is a 400 naming the fields. If that receipt was voided
+  since, the repeat is a 409 saying so (never the void receipt as if recorded); a new key
+  records it again. `financeApi.recordPayment(data, key)` sends it.
 - API: `payments/` (list with `student`, `method`, `voided`, `date_from`, `date_to`; create),
   `payments/<id>/`, `payments/<id>/void/`, `students/<id>/statement/` (bursar; admin read-only).
   Students: `me/statement/`, `me/receipts/`, `me/receipts/<id>/` (own, non-void only; anyone
@@ -72,6 +86,10 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
   `ledger` (dated entries: invoice issued at its issue-time lines, each later adjustment line
   as its own entry, payments; void entries shown but moving nothing; running balance), and
   `totals` (billed, paid, balance, credit). The last running balance equals `totals.balance`.
+- Privacy: nothing student-facing carries a void reason, an internal note or who voided. The
+  student's `me/statement/` is the same statement with every `void_reason` blanked (a void
+  entry still shows as void); `me/receipts/` never lists void receipts and has no note field;
+  `/api/school/fees/` has no such fields. A bursar's reason can name another child.
 - `/api/school/fees/` is served from finance (`finance/school_urls.py`, so `school` still
   imports nothing from `finance`) with the old FeeRecord shape: one row per term with a
   non-void invoice, `id` = that invoice's id, `amount_paid` from the allocation. The shape has
@@ -152,21 +170,52 @@ working unchanged. A migration test seeds `FeeRecord`s, migrates, and asserts id
 
 As built (`finance/fee_records.py`, data migration `finance.0003`):
 
-- Each `FeeRecord` -> an invoice (class and grade = the student's current class) with one
-  "Term fees (migrated)" charge for `amount_due` (none when it is 0: a zero-total invoice) and,
-  when `amount_paid > 0`, an `opening_balance` payment that `applies_to` that invoice. The
-  allocation pays an opening balance into its own invoice first, so each migrated term keeps
-  its exact amount_due / amount_paid / balance (oldest-first alone would move money between
-  terms). Rows are recorded under an inactive, password-less `finance-migration` account, and
-  each is logged in `MigratedFeeRecord` (FeeRecord id, snapshot of its amounts, invoice, payment).
-- Records that cannot move stay as `FeeRecord` rows and are printed by the migration:
-  `not_a_student`, `no_class`, `invoice_exists` (finance already billed that student + term),
-  `negative_amount`. `python manage.py fee_records_report` lists them (`--json`, `--check`
-  exits 1 while any remain); after fixing, `--migrate` moves them with the same code.
-- Overpaid records (paid > due) are migrated; the excess becomes credit and pays the
-  student's oldest debt, so the overall balance is unchanged but a term's figures can shift.
-  The report lists them as "overpaid".
-- A migrated invoice counts as issued: it locks that grade's fee table for that term.
+Every shilling a FeeRecord recorded as paid moves into finance. Each record ends in one state
+(`MigratedFeeRecord.outcome`, one audit row per FeeRecord with a snapshot of its amounts):
+
+- **complete**: an invoice with one "Term fees (migrated)" charge for `amount_due` (none when
+  it is 0: a zero-total invoice) and, when `amount_paid > 0`, an `opening_balance` payment that
+  `applies_to` that invoice. The allocation pays an opening balance into its own invoice first
+  (owner decision 1), so the term keeps its exact amount_due / amount_paid / balance.
+- **kept_finance_invoice** (owner decision 4, KEEP THE MONEY): finance had already invoiced
+  that student + term. That invoice stays the bill; the FeeRecord's `amount_due` is not migrated
+  (listed in the report); its `amount_paid` moves as an opening balance earmarked to the
+  existing invoice. Nothing is billed twice and no paid money disappears.
+- **awaiting_class**: no class can be found for the student. `amount_paid` moves now as an
+  opening-balance credit (no earmark; it pays the student's oldest debt); `amount_due` waits.
+  Once an admin places the student in a class, `fee_records_report --migrate` issues the
+  invoice and the record becomes complete.
+- **Nothing moved** (stays a FeeRecord, listed with the reason): `not_a_student`,
+  `negative_amount`.
+- **Overpaid** records (paid > due) migrate as complete; the term shows fully paid and the
+  excess is credit that clears the student's oldest other debt (owner decision 2). The report
+  keeps listing them after the migration.
+
+Class and dates: the invoice's class is the class on the student's results for that term
+(else any result that year, else the current class if it is in that year, else the current
+class as a last resort). Migrated invoices never lock a fee table
+(`FeeStructureQuerySet._locking_invoices`): their amounts came from FeeRecords, not a fee table,
+and their grade can be a guess for past terms, so locking would freeze the wrong grade's table.
+They still count as "already invoiced" when the bursar generates that term. `issued_at` is the
+term's start when that is past, else the migration moment; an opening balance is `paid_on` the
+term's end date when that is past, else the migration day, so its receipt lands in that year's
+RCT series and the statement ledger reads in date order. Rows are recorded under an inactive,
+password-less `finance-migration` account.
+
+**Deploy gate.** After `migrate` on a deploy, run:
+
+    python manage.py fee_records_report --check
+
+It exits 1 while anything blocks: a record that moved nothing but has money on it, a record
+awaiting a class with an unpaid `amount_due`, or a record that could move but has not. The
+report (plain, or `--json`) lists each with the reason, the credit receipt, the kept invoice
+number and the overpaid records, plus "paid money recorded on FeeRecords" against "moved into
+finance". Fix what it lists (place students in classes), run `fee_records_report --migrate`,
+and do not call the deploy done until `--check` passes.
+
+Until a no-class record is finished, that student's Fees page shows no row for the term (no
+invoice exists yet); the money is on their statement as credit.
+
 - Reversible only while it has migrated nothing; afterwards, void instead (numbers are issued).
 - `FeeRecord` is read-only in Django admin: editing one would change nothing a student sees.
 
