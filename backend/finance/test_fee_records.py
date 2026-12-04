@@ -251,6 +251,48 @@ def test_overpaid_records_keep_the_overall_balance_and_stay_listed_afterwards(sc
     assert "Overpaid" in text.getvalue() and "S-BEN Term 1 2027 due 100.00 paid 120.00" in text.getvalue()
 
 
+def test_an_overpaid_record_that_kept_a_finance_invoice_is_listed_as_overpaid(school):
+    """Critic round 2, defect C(1): only `complete` rows were listed, so this credit was not."""
+    s = school
+    Invoice.objects.generate_for_term(s.t1, issued_by=s.bursar, student=s.ben)
+    ben_t1 = Invoice.objects.get(student=s.ben, term=s.t1)
+    clash = record(s.ben, s.t1, "12000.00", "25000.00")
+    run()
+    assert MigratedFeeRecord.objects.get(fee_record_id=clash.pk).outcome == "kept_finance_invoice"
+    total = ben_t1.total
+    assert fees_of(s.ben)[s.t1.pk] == (f"{total:.2f}", "25000.00", f"{total - D('25000.00'):.2f}")
+    overpaid = report(historical_apps())["overpaid"]
+    assert [(o["fee_record"], o["outcome"]) for o in overpaid] == [(clash.pk, "kept_finance_invoice")]
+    text = io.StringIO()
+    call_command("fee_records_report", stdout=text)
+    assert "S-BEN Term 1 2027 due 12000.00 paid 25000.00 (finance invoice kept)" in text.getvalue()
+
+
+def test_a_record_billed_while_awaiting_a_class_names_the_invoice_it_kept(school):
+    """Critic round 2, defect C(2): awaiting -> finance billed the term -> kept printed "-> None",
+    because the credit moved before the invoice existed and is not earmarked to it."""
+    s = school
+    gus = s.student("S-GUS", None, first_name="Gus")
+    waiting = record(gus, s.t1, "4000.00", "1000.00")
+    run()
+    assert MigratedFeeRecord.objects.get(fee_record_id=waiting.pk).outcome == "awaiting_class"
+    StudentProfile.objects.filter(user=gus).update(school_class=s.g4_blue)
+    Invoice.objects.generate_for_term(s.t1, issued_by=s.bursar, student=gus)
+    gus_t1 = Invoice.objects.get(student=gus, term=s.t1)
+    run()
+    row = MigratedFeeRecord.objects.get(fee_record_id=waiting.pk)
+    assert row.outcome == "kept_finance_invoice" and row.payment.applies_to is None
+    kept = report(historical_apps())["kept_finance_invoice"]
+    assert [(k["fee_record"], k["invoice_number"], k["earmarked"], k["receipt"]) for k in kept] == [
+        (waiting.pk, gus_t1.number, False, row.payment.receipt_number)]
+    text = io.StringIO()
+    call_command("fee_records_report", stdout=text)
+    printed = text.getvalue()
+    assert "None" not in printed
+    assert f"S-GUS Term 1 2027 due 4000.00 paid 1000.00 -> {gus_t1.number}, credit on receipt " \
+           f"{row.payment.receipt_number}" in printed
+
+
 def test_the_migration_prints_what_it_left_behind(world, capsys):
     migration_0003.forward(historical_apps(), None)
     printed = capsys.readouterr().out

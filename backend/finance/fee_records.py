@@ -26,7 +26,9 @@ Records that move nothing at all stay FeeRecord rows and are listed with the rea
 
 Overpaid records (amount_paid > amount_due) migrate as `complete`: the term shows fully paid and
 the excess is credit that clears the student's oldest other debt (owner decision 2). They stay
-listed in `fee_records_report` afterwards, so the bursar can see where credit came from.
+listed in `fee_records_report` afterwards, so the bursar can see where credit came from. The
+overpaid list holds every migrated record with amount_paid > amount_due, whatever its outcome
+(a kept_finance_invoice clash can be overpaid too), each with its outcome.
 
 Class and dates (critic round 1, defects 5 and 6):
   - The invoice's class is the one the student had THAT year: the class on their results for
@@ -273,12 +275,28 @@ def report(apps) -> dict:
     awaiting = [{**_describe(records[row.fee_record_id], Reason.NO_CLASS), "credit_receipt":
                  row.payment.receipt_number if row.payment else None}
                 for row in rows if row.outcome == AWAITING and row.fee_record_id in records]
-    kept = [{**_describe(records[row.fee_record_id], Reason.INVOICE_EXISTS),
-             "invoice_number": row.payment.applies_to.number if row.payment and row.payment.applies_to else None,
-             "receipt": row.payment.receipt_number if row.payment else None}
-            for row in rows if row.outcome == KEPT and row.fee_record_id in records]
-    overpaid = [_describe(records[row.fee_record_id]) for row in rows
-                if row.outcome == COMPLETE and row.amount_paid > row.amount_due and row.fee_record_id in records]
+    kept_rows = [row for row in rows if row.outcome == KEPT and row.fee_record_id in records]
+    # A record that waited for a class and was then billed by finance kept that invoice, but its
+    # money had already moved as unearmarked credit (no applies_to): name the term's open
+    # finance invoice instead (critic round 2, defect C: it printed "-> None").
+    term_invoices = {}
+    if any(not (row.payment and row.payment.applies_to) for row in kept_rows):
+        for inv in m["Invoice"].objects.filter(voided_at__isnull=True,
+                                               student_id__in={row.student_id for row in kept_rows},
+                                               term_id__in={row.term_id for row in kept_rows}).order_by("pk"):
+            term_invoices.setdefault((inv.student_id, inv.term_id), inv.number)
+    kept = []
+    for row in kept_rows:
+        earmarked = bool(row.payment and row.payment.applies_to)
+        kept.append({**_describe(records[row.fee_record_id], Reason.INVOICE_EXISTS),
+                     "invoice_number": (row.payment.applies_to.number if earmarked
+                                        else term_invoices.get((row.student_id, row.term_id))),
+                     "earmarked": earmarked,
+                     "receipt": row.payment.receipt_number if row.payment else None})
+    # Owner decision 2: every overpaid record whose money moved, whatever its outcome. A clash
+    # (kept_finance_invoice) can be overpaid too (critic round 2, defect C).
+    overpaid = [{**_describe(records[row.fee_record_id]), "outcome": row.outcome} for row in rows
+                if row.amount_paid > row.amount_due and row.fee_record_id in records]
     blocking = ([u for u in unmigrated if Decimal(u["amount_due"]) or Decimal(u["amount_paid"])]
                 + [a for a in awaiting if Decimal(a["amount_due"]) > 0] + movable)
     return {
@@ -293,6 +311,18 @@ def report(apps) -> dict:
         "paid_moved": f"{sum((row.payment.amount for row in rows if row.payment), ZERO):.2f}",
         "paid_recorded": f"{sum((r.amount_paid for r in records.values() if r.amount_paid > 0), ZERO):.2f}",
     }
+
+
+OUTCOME_TEXT = {COMPLETE: "migrated", KEPT: "finance invoice kept", AWAITING: "awaiting a class"}
+
+
+def _kept_line(r) -> str:
+    invoice = r["invoice_number"] or "no open finance invoice for that term"
+    if not r["receipt"]:
+        return f" -> {invoice}"
+    if r["earmarked"]:
+        return f" -> {invoice}, receipt {r['receipt']}"
+    return f" -> {invoice}, credit on receipt {r['receipt']} (moved before the invoice; pays the oldest debt)"
 
 
 def write_report(result: dict, out) -> None:
@@ -317,8 +347,9 @@ def write_report(result: dict, out) -> None:
             lambda r: f", credit on {r['credit_receipt']}" if r["credit_receipt"] else "")
     section("Finance invoice kept as the bill (amount due not migrated; amount paid moved onto it)",
             result["kept_finance_invoice"],
-            lambda r: f" -> {r['invoice_number']}" + (f", receipt {r['receipt']}" if r["receipt"] else ""))
-    section("Overpaid (the excess is credit that pays the student's oldest other debt)", result["overpaid"])
+            _kept_line)
+    section("Overpaid (the excess is credit that pays the student's oldest other debt)", result["overpaid"],
+            lambda r: "" if r["outcome"] == COMPLETE else f" ({OUTCOME_TEXT[r['outcome']]})")
     section("Can be migrated now", result["movable_now"])
     if result["blocking"]:
         out.write(f"DEPLOY GATE: {len(result['blocking'])} record(s) still need attention. Fix them, then run "
