@@ -159,11 +159,66 @@ def test_a_reference_without_a_split_total_cannot_go_on_a_second_child(school):
 
 @pytest.mark.django_db
 def test_cheque_numbers_and_other_methods_do_not_clash(school):
+    # Until critic round 2 this test also recorded QGH7XK2L9P as M-Pesa and then as bank for
+    # Amy and expected both. That is defect B (one transaction credited twice), contrary to the
+    # owner rule; the cross-method cases now live in the "one namespace" tests below.
     pay(school, method="mpesa", reference="QGH7XK2L9P")
-    pay(school, method="bank", reference="QGH7XK2L9P")  # a bank slip that happens to match
+    pay(school, method="cheque", reference="QGH7XK2L9P")  # a cheque number never meets M-Pesa/bank
     pay(school, method="cheque", reference="000123")
     pay(school, method="cheque", reference="000123")  # cheques are never unique (owner decision 3)
-    assert Payment.objects.count() == 4
+    pay(school, method="cash", reference="QGH7XK2L9P")
+    assert Payment.objects.count() == 5
+
+
+# ------------------------------------------- M-Pesa and bank are one reference namespace (defect B)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("first, again, raw", [
+    ("mpesa", "bank", "qgh7 xk2l9p"),
+    ("bank", "mpesa", "QGH7XK2L9P"),
+])
+def test_the_same_code_as_mpesa_and_as_bank_for_one_student_is_refused(school, first, again, raw):
+    """An M-Pesa paybill into the school's bank shows the M-Pesa code on the bank statement, so
+    the same code typed once per method is one transaction: never two receipts for one child."""
+    original = pay(school, method=first, reference="QGH7XK2L9P")
+    with pytest.raises(ValidationError) as e:
+        pay(school, method=again, reference=raw)
+    message = e.value.message_dict["reference"][0]
+    assert original.receipt_number in message and "for this student" in message
+    assert original.get_method_display() in message
+    assert Payment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_split_may_mix_mpesa_and_bank_but_keeps_its_guards(school):
+    a = pay(school, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
+    b = pay(school, student=school.ben, method="bank", reference="QGH7XK2L9P", amount="4000.00",
+            transaction_total="10000.00")
+    with pytest.raises(ValidationError) as e:  # nothing left of the 10,000
+        pay(school, student=school.cal, method="bank", reference="qgh7xk2l9p", amount="0.01",
+            transaction_total="10000.00")
+    assert a.receipt_number in str(e.value) and b.receipt_number in str(e.value)
+    assert "amount" in e.value.message_dict
+    with pytest.raises(ValidationError) as e:  # another total for the same transaction
+        pay(school, student=school.cal, method="mpesa", reference="QGH7XK2L9P", amount="1.00",
+            transaction_total="12000.00")
+    assert "transaction_total" in e.value.message_dict
+    b.void(by=school.bursar, reason="Ben's share was entered against the wrong code")
+    c = pay(school, student=school.cal, method="bank", reference="QGH7XK2L9P", amount="4000.00",
+            transaction_total="10000.00")
+    assert sum(p.amount for p in Payment.objects.open().filter(reference="QGH7XK2L9P")) == D("10000.00")
+    assert c.receipt_number
+
+
+@pytest.mark.django_db
+def test_database_enforces_one_reference_per_student_across_mpesa_and_bank(school):
+    first = pay(school, method="mpesa", reference="QGH7XK2L9P")
+    clone = Payment(student=school.amy, amount=D("5"), method="bank", reference="QGH7XK2L9P",
+                    transaction_total=D("5"), received_by=school.bursar, receipt_number="RCT-X-2",
+                    paid_on=first.paid_on)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        clone.save_base(raw=True)
 
 
 @pytest.mark.django_db
@@ -418,6 +473,14 @@ def test_duplicate_reference_via_api_names_the_earlier_receipt(billed):
     assert first["receipt_number"] in res.json()["reference"][0]
 
 
+def test_the_same_code_via_api_as_mpesa_then_bank_is_a_400_naming_the_receipt(billed):
+    first = post(billed, method="mpesa", reference="QGH7XK2L9P").json()
+    res = post(billed, method="bank", reference="qgh7xk2l9p")
+    assert res.status_code == 400
+    assert first["receipt_number"] in res.json()["reference"][0]
+    assert Payment.objects.count() == 1
+
+
 def test_sibling_split_via_api(billed):
     first = post(billed, method="mpesa", reference="QGH7XK2L9P", amount="6000.00", transaction_total="10000.00")
     assert first.status_code == 201 and first.json()["transaction_total"] == "10000.00"
@@ -646,6 +709,31 @@ def test_parallel_splits_of_one_payment_cannot_overshoot_its_total(school):
                    transaction_total="10000.00")
 
     for _ in range(3):  # repeat: a race that passes once by luck must not pass three times
+        results, errors = run_in_threads(len(kids), record)
+        assert len(results) == 3, errors
+        assert len(errors) == 3 and all(isinstance(e, ValidationError) and "is left" in str(e) for e in errors)
+        open_parts = Payment.objects.open().filter(reference="QGH7XK2L9P")
+        assert sum(p.amount for p in open_parts) == D("9000.00")
+        for p in open_parts:
+            p.void(by=school.bursar, reason="reset for the next round")
+
+
+@pg_only
+@pytest.mark.django_db(transaction=True)
+def test_parallel_splits_entered_as_mpesa_and_as_bank_share_one_lock(school):
+    """The same race with half the parts typed as bank: one lock per reference, not per method,
+    so the bank parts cannot slip past the M-Pesa parts (critic round 2 defect B)."""
+    from django.contrib.auth import get_user_model
+
+    kids = [school.amy, school.ben, school.cal] + [
+        get_user_model().objects.create_user(username=f"S-MIX{i}", password="pw-not-real-123", role="student")
+        for i in range(3)]
+
+    def record(i):
+        return pay(school, student=kids[i], method=("mpesa", "bank")[i % 2], reference="QGH7XK2L9P",
+                   amount="3000.00", transaction_total="10000.00")
+
+    for _ in range(3):
         results, errors = run_in_threads(len(kids), record)
         assert len(results) == 3, errors
         assert len(errors) == 3 and all(isinstance(e, ValidationError) and "is left" in str(e) for e in errors)

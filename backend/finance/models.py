@@ -787,16 +787,15 @@ class ReferenceLock(models.Model):
     Two bursars splitting one transaction at once both lock this row first (select_for_update),
     so the second waits, then sees the first part and cannot push the sum past the total.
     A plain row lock, not an advisory lock, so it is the same mechanism as DocumentSequence.
+    Keyed on the normalised reference alone: M-Pesa and bank share one namespace (an M-Pesa
+    paybill shows its code on the bank statement), so the same code entered once as M-Pesa and
+    once as bank takes the same lock and meets the same duplicate and split rules.
     """
 
-    method = models.CharField(max_length=20)
-    reference = models.CharField(max_length=REFERENCE_MAX_LENGTH)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=("method", "reference"), name="unique_reference_lock")]
+    reference = models.CharField(max_length=REFERENCE_MAX_LENGTH, unique=True)
 
     def __str__(self) -> str:
-        return f"{self.method}:{self.reference}"
+        return self.reference
 
 
 class DuplicateIdempotencyKey(Exception):
@@ -873,8 +872,9 @@ class Payment(models.Model):
     class Meta:
         ordering = ("-paid_on", "-id")
         constraints = [
+            # Method is not part of the key: M-Pesa and bank are one reference namespace.
             models.UniqueConstraint(
-                fields=("method", "reference", "student"),
+                fields=("reference", "student"),
                 condition=Q(voided_at__isnull=True, method__in=list(REFERENCE_UNIQUE)),
                 name="unique_open_payment_reference_per_student",
                 violation_error_message="This reference is already on a receipt for this student.",
@@ -915,10 +915,13 @@ class Payment(models.Model):
         return self.voided_at is not None
 
     def siblings(self):
-        """Other open payments carrying the same M-Pesa code / bank reference (a split), oldest first."""
+        """Other open M-Pesa or bank payments carrying the same reference (a split), oldest first.
+
+        Either method: a code entered as M-Pesa and later as bank is the same transaction.
+        """
         if self.method not in REFERENCE_UNIQUE or not self.reference:
             return []
-        return list(Payment.objects.open().filter(method=self.method, reference=self.reference)
+        return list(Payment.objects.open().filter(method__in=REFERENCE_UNIQUE, reference=self.reference)
                     .exclude(pk=self.pk).select_related("student").order_by("id"))
 
     def normalise(self):
@@ -1012,7 +1015,7 @@ class Payment(models.Model):
             if self.method in REFERENCE_UNIQUE and self.reference:
                 # Serialise every write for this reference: the split checks in clean() then
                 # see all committed parts, so two parallel parts cannot overshoot the total.
-                ReferenceLock.objects.select_for_update().get_or_create(method=self.method, reference=self.reference)
+                ReferenceLock.objects.select_for_update().get_or_create(reference=self.reference)
             self.full_clean(exclude=("receipt_number",))
             # Allocated inside this transaction: if the insert below fails, the increment
             # rolls back with it and the number is handed out again (no gaps).
