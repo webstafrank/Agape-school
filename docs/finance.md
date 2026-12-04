@@ -33,6 +33,53 @@ Added 2026-12-02, at the start of Phase 5 item 2:
   matches what parents were told. Corrections are adjustment lines on individual invoices.
   Voiding every invoice for that (term, grade) unlocks it.
 
+Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements):
+
+- **Allocation is oldest debt first, derived, never stored.** Non-void payments, in
+  (`paid_on`, id) order, pay non-void invoices in (term start date, `issued_at`, id) order.
+  One pure function does it: `finance/allocation.py` `allocate(bills, payments)`, Decimal only,
+  table-tested with hand-computed figures plus 500 seeded random accounts checked against the
+  invariants. Every view that shows paid, outstanding, balance or credit goes through it
+  (`finance/ledger.py`), so voiding an invoice or a payment just recomputes everything.
+- **Overpayment is accepted and becomes credit** on the student's account. Credit is not a
+  row: it is the money the allocation could not place, and it pays the next invoice issued
+  the next time the allocation runs.
+- **References**: required for M-Pesa, bank and cheque, optional for cash. Stored normalised
+  (trimmed, whitespace collapsed; M-Pesa and bank also upper-cased with no spaces). An M-Pesa
+  code must be 10 letters and digits. The same M-Pesa code or bank reference cannot be on two
+  open payments (model check naming the earlier receipt + partial unique index). Cheque
+  numbers may repeat (different banks). A voided payment's reference can be entered again.
+- **FeeRecord migration is full, with checks** (see "Migrating FeeRecord" below).
+
+## Payments, receipts and statements (built)
+
+- `Payment` (`finance/models.py`): receipt number `RCT-<year of paid_on>-NNNNN` from
+  `DocumentSequence` inside the insert's transaction (gapless, incl. rollbacks and lost
+  duplicate races); amount > 0; `paid_on` defaults to today, never in the future; method
+  `cash` / `mpesa` / `bank` / `cheque`, plus `opening_balance` which only the FeeRecord
+  migration writes (the model refuses it everywhere else). Immutable: no edit or delete via
+  API, queryset, `save()` or Django admin; `void(by, reason)` under `select_for_update`, once.
+- Double submits: `POST /api/finance/payments/` honours an `Idempotency-Key` header (unique
+  per payment). A repeat returns the first receipt (200); the same key with different details
+  is a 400. `financeApi.recordPayment(data, key)` sends it.
+- API: `payments/` (list with `student`, `method`, `voided`, `date_from`, `date_to`; create),
+  `payments/<id>/`, `payments/<id>/void/`, `students/<id>/statement/` (bursar; admin read-only).
+  Students: `me/statement/`, `me/receipts/`, `me/receipts/<id>/` (own, non-void only; anyone
+  else's id is 404). Each payment carries `allocation`: which invoices/terms it paid and any
+  part left as credit. That is the current allocation, so it can change later.
+- Statement shape (same for bursar, admin and student): `student`, `terms` (oldest first:
+  billed, paid, balance, invoices with lines and `paid_by`), `payments` (with what each paid),
+  `ledger` (dated entries: invoice issued at its issue-time lines, each later adjustment line
+  as its own entry, payments; void entries shown but moving nothing; running balance), and
+  `totals` (billed, paid, balance, credit). The last running balance equals `totals.balance`.
+- `/api/school/fees/` is served from finance (`finance/school_urls.py`, so `school` still
+  imports nothing from `finance`) with the old FeeRecord shape: one row per term with a
+  non-void invoice, `id` = that invoice's id, `amount_paid` from the allocation. The shape has
+  no credit field, so any credit is added to the most recent term's `amount_paid` (a negative
+  balance, as FeeRecord showed an overpayment); the row balances always add up to the account
+  balance. `updated_at` is the latest event on the student's account, since any payment or
+  void can move any term's figures.
+
 ## Architecture
 
 New Django app `backend/finance/` (own models, serializers, views, urls, tests). It reads `User`,
@@ -102,6 +149,26 @@ A data migration turns each `FeeRecord` into an invoice with one "Term fees (mig
 keeps its response shape (term, amount_due, amount_paid, balance), so the student portal keeps
 working unchanged. A migration test seeds `FeeRecord`s, migrates, and asserts identical balances.
 `FeeRecord` is dropped in the last Phase 5 item.
+
+As built (`finance/fee_records.py`, data migration `finance.0003`):
+
+- Each `FeeRecord` -> an invoice (class and grade = the student's current class) with one
+  "Term fees (migrated)" charge for `amount_due` (none when it is 0: a zero-total invoice) and,
+  when `amount_paid > 0`, an `opening_balance` payment that `applies_to` that invoice. The
+  allocation pays an opening balance into its own invoice first, so each migrated term keeps
+  its exact amount_due / amount_paid / balance (oldest-first alone would move money between
+  terms). Rows are recorded under an inactive, password-less `finance-migration` account, and
+  each is logged in `MigratedFeeRecord` (FeeRecord id, snapshot of its amounts, invoice, payment).
+- Records that cannot move stay as `FeeRecord` rows and are printed by the migration:
+  `not_a_student`, `no_class`, `invoice_exists` (finance already billed that student + term),
+  `negative_amount`. `python manage.py fee_records_report` lists them (`--json`, `--check`
+  exits 1 while any remain); after fixing, `--migrate` moves them with the same code.
+- Overpaid records (paid > due) are migrated; the excess becomes credit and pays the
+  student's oldest debt, so the overall balance is unchanged but a term's figures can shift.
+  The report lists them as "overpaid".
+- A migrated invoice counts as issued: it locks that grade's fee table for that term.
+- Reversible only while it has migrated nothing; afterwards, void instead (numbers are issued).
+- `FeeRecord` is read-only in Django admin: editing one would change nothing a student sees.
 
 ## Frontend
 
