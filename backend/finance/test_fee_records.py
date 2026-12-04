@@ -197,6 +197,19 @@ def test_the_migration_reverses_only_while_it_has_moved_nothing(world):
         migration_0003.backward(historical_apps(), None)
 
 
+def test_fee_records_are_read_only_in_django_admin(world, rf):
+    # Editing one would change nothing a student sees any more, so the admin cannot.
+    from django.contrib import admin
+
+    request = rf.get("/admin/")
+    request.user = type(world.admin).objects.create_superuser(username="root", password="pw-not-real-123")
+    model_admin = admin.site._registry[FeeRecord]
+    obj = FeeRecord.objects.first()
+    assert not model_admin.has_add_permission(request)
+    assert not model_admin.has_change_permission(request, obj)
+    assert not model_admin.has_delete_permission(request, obj)
+
+
 def test_migrated_records_appear_on_the_statement(world):
     run()
     body = client_for(world.bursar).get(f"/api/finance/students/{world.amy.pk}/statement/").json()

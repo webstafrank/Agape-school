@@ -114,10 +114,25 @@ class TimetableEntryAdmin(admin.ModelAdmin):
 
 @admin.register(FeeRecord)
 class FeeRecordAdmin(admin.ModelAdmin):
+    """Read-only history since Phase 5: balances come from finance invoices and payments.
+
+    Editing a FeeRecord here would change nothing a student sees, so it is not allowed.
+    Records not yet moved into finance: `python manage.py fee_records_report`.
+    """
+
     list_display = ("student", "term", "amount_due", "amount_paid", "balance", "updated_at")
     list_filter = ("term",)
     search_fields = ("student__username", "student__first_name", "student__last_name")
-    autocomplete_fields = ("student",)
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description="Balance")
     def balance(self, obj):
