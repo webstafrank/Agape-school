@@ -122,21 +122,29 @@ Owner decisions of 2026-12-04, as built in `finance/models.py` (`Expense`, `Expe
   series.
 - **Fields**: category (PROTECT), amount (Decimal 12,2, > 0, DB check constraint; largest is
   9,999,999,999.99, one cent more is a 400), `paid_on` (defaults to today; not in the future,
-  not before 2000-01-01), payee (required, blanks collapsed), method `cash` / `mpesa` / `bank` /
-  `cheque`, reference, description (required, trimmed), `receipt_url` (optional), `recorded_by`,
-  `created_at`, void fields. Payee, description, a positive amount and the reference rule are
-  also database check constraints.
+  not before 2000-01-01), payee (required), method `cash` / `mpesa` / `bank` / `cheque`,
+  reference, description (required), `receipt_url` (optional), `recorded_by`, `created_at`, void
+  fields. Payee, description, a positive amount and the reference rule are also database check
+  constraints. Payee and description are tidied with `normalise_text` (NFKC; invisible format
+  characters such as U+200B, U+FEFF and U+00AD removed; every run of blanks one space; repeated
+  until stable) before their length is checked, so "Ju\u200bma" is stored as "Juma" and
+  `?payee=juma` finds it (the search term is tidied the same way). Text fields must be sent as
+  JSON strings: a number is a 400, never coerced to text.
 - **Reference rule**: required for M-Pesa, bank and cheque, optional for cash; stored with the
   same `normalise_reference` as payments (M-Pesa/bank upper-cased with every blank and invisible
   character removed; cheque/cash blanks collapsed), at most `REFERENCE_MAX_LENGTH` (60) once
   normalised, checked in the serializer and again in `Expense.save` (a ValidationError, never a
   database error). An M-Pesa reference must be a 10-character code, as for payments. References
   are **not unique** on expenses: one bank transfer or cheque can settle several bills.
-- **Category lifecycle**: the bursar adds and renames categories. Names are trimmed (every run
-  of blanks becomes one space) and unique ignoring case (model check with a message naming the
-  existing category, plus a `Lower(name)` unique index as the backstop for parallel adds). A
+- **Category lifecycle**: the bursar adds and renames categories. Names are tidied with
+  `normalise_text` (so "Kit\u200bchen" is "Kitchen"), measured AFTER tidying (at most 80
+  characters; NFKC can lengthen a name, e.g. "…" becomes "...", and that is a 400, never a
+  database error), and unique ignoring case (model check with a message naming the existing
+  category, plus a `Lower(name)` unique index as the backstop for parallel adds). A
   category used by any expense, void or not, is never deleted (400 telling the bursar to
-  deactivate it; `PROTECT` on every other path; Django admin offers no delete for it). It can be
+  deactivate it; `PROTECT` on every other path; Django admin offers no delete for it). Recording
+  an expense and deleting a category take the same row lock on the category, so a delete racing
+  the first expense in it ends as a 400 for one side, never a 500. It can be
   deactivated, which hides it from new expenses ("Choose an active category") and from the
   default category list, while old expenses and reports keep showing it; it can be reactivated.
   An unused category may be deleted. Migration `0006` seeds Salaries, Food, Maintenance,
@@ -145,12 +153,17 @@ Owner decisions of 2026-12-04, as built in `finance/models.py` (`Expense`, `Expe
 - **Receipt URL rule**: optional. When given: https only, host in `settings.MEDIA_IMAGE_HOSTS`
   (and the per-host path prefix in `MEDIA_IMAGE_PATH_PREFIXES`), at most 500 characters, via
   `core.validators.validate_image_host`, the same rule as gallery images (so `next/image` can
-  show it). The photo itself lives in cloud storage, never in this repo or on this server.
+  show it). The validator also refuses anything that could make a browser open a different host
+  from the one checked: userinfo (`user:pw@`, any `@` before the host), backslashes
+  (`https://evil.com\@res.cloudinary.com/` is evil.com to a browser), whitespace and hidden
+  characters (critic round 1; the gallery gets the same protection). The photo itself lives in cloud storage, never in this repo or on this server.
 - **Immutable after posting**, exactly like payments: no edit or delete via the API (405), the
   queryset (`update` / `delete` / `bulk_create` raise), `save()` on an existing row (only the
   void fields, only through `void()`) or Django admin (read-only). `void(by, reason)` needs a
   non-blank reason, runs under `select_for_update`, and happens once (a second void is a 400,
-  also when two race).
+  also when two race). A reason of only invisible characters is blank, and a reason that is not
+  a JSON string is a 400; both rules apply to invoice and payment voids too (`is_blank_text`,
+  `StrictCharField` on the shared `VoidSerializer`). A real reason is stored as typed (trimmed).
 - **API**: `expenses/` (list newest first by `paid_on`, then id; one query whatever the length;
   filters `category`, `method`, `voided`, `has_receipt`, `date_from`, `date_to`, `payee`
   (case-insensitive contains); junk values are a 400 naming the filter), `expenses/<id>/`,
