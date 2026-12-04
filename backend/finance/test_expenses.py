@@ -860,7 +860,8 @@ def test_two_bursars_adding_one_category_in_different_case_add_it_once(school):
 
 # D1: names that GROW under NFKC (a pasted ellipsis, Arabic ligatures, unit symbols) were
 # measured raw, then normalised, then reached the 80-character column too long: HTTP 500.
-GROWING_NAMES = ["A" * 79 + "…", "ﷺ" * 80, "㎒" * 30]
+GROWING_NAMES = [pytest.param("A" * 79 + "…", id="ellipsis"), pytest.param("ﷺ" * 80, id="ligature"),
+                 pytest.param("㎒" * 30, id="unit-symbol")]
 
 
 @pytest.mark.parametrize("name", GROWING_NAMES)
@@ -909,3 +910,27 @@ def test_category_names_are_stored_without_invisible_characters(books):
     assert ExpenseCategory.objects.create(name="﻿School​ trips­").name == "School trips"
     with pytest.raises(ValidationError, match="Give the category a name"):
         ExpenseCategory.objects.create(name="​﻿⁠")
+
+
+# D5: payee (and description) kept invisible characters, so "Ju​ma" never matched ?payee=juma.
+
+
+def test_payee_and_description_are_stored_without_invisible_characters_and_found(books):
+    res = post(books, payee="Ju​ma ﻿Hard­ware", description="Two⁠ pad​locks\n for\tstore")
+    assert res.status_code == 201, res.json()
+    assert res.json()["payee"] == "Juma Hardware" and res.json()["description"] == "Two padlocks for store"
+    assert ids(books, "payee=juma") == [res.json()["id"]]
+    assert ids(books, "payee=ju%E2%80%8Bma") == [res.json()["id"]]  # a pasted search term is tidied too
+
+
+@pytest.mark.parametrize("field, raw", [("payee", "…" * 200), ("description", "㎒" * 500)],
+                         ids=["payee", "description"])
+def test_a_payee_or_description_that_grows_when_tidied_is_a_400_not_a_500(books, field, raw):
+    res = post(books, **{field: raw})
+    assert res.status_code == 400 and field in res.json(), res.status_code
+
+
+@pytest.mark.django_db
+def test_invisible_only_payee_counts_as_blank(books):
+    with pytest.raises(ValidationError, match="Enter who was paid"):
+        spend(books, payee="​﻿")

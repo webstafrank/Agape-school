@@ -1336,8 +1336,11 @@ class Expense(models.Model):
     def normalise(self):
         """Put client input in stored form. Idempotent; clean() and idempotency replays use it."""
         self.reference = normalise_reference(self.method, self.reference)
-        self.payee = " ".join((self.payee or "").split())
-        self.description = (self.description or "").strip()
+        # Invisible characters removed and blanks collapsed (normalise_text), so "Ju​ma"
+        # is stored as "Juma" and ?payee=juma finds it (critic round 1 D5). Lengths are then
+        # measured on this form by full_clean in save().
+        self.payee = normalise_text(self.payee)
+        self.description = normalise_text(self.description)
         self.receipt_url = (self.receipt_url or "").strip()
 
     def check_reference_length(self):

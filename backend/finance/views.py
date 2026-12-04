@@ -35,6 +35,7 @@ from .models import (
     Payment,
     PaymentMethod,
     StudentFeeOption,
+    normalise_text,
 )
 from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
 from .serializers import (
@@ -469,7 +470,8 @@ class ExpenseViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListModelMixin
             qs = qs.filter(paid_on__lte=date_to)
         payee = self.request.query_params.get("payee")
         if payee not in (None, ""):
-            payee = " ".join(payee.split())
+            # Tidied like stored payees (normalise_text), so a pasted search term matches too.
+            payee = normalise_text(payee[:4 * PAYEE_FILTER_MAX + 1])
             if len(payee) > PAYEE_FILTER_MAX:
                 raise ValidationError({"payee": f"Search with at most {PAYEE_FILTER_MAX} characters."})
             if payee:
