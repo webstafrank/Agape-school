@@ -18,6 +18,7 @@ The main scenario (hand-computed, see `account`):
   Term 1: billed 19,000.00 paid 19,000.00 balance 0.00
   Term 2: billed 20,000.00 paid  4,000.00 balance 16,000.00       Balance: 16,000.00
 """
+import json
 from datetime import date
 from decimal import Decimal as D
 
@@ -140,7 +141,36 @@ def test_bursar_admin_and_the_student_see_the_same_statement(account):
     admin = client_for(s.admin).get(statement_url(s.amy))
     mine = client_for(s.amy).get(ME_STATEMENT)
     assert bursar.status_code == admin.status_code == mine.status_code == 200
-    assert bursar.json() == admin.json() == mine.json()
+    assert bursar.json() == admin.json()
+    # The student's copy is the same statement with every void reason blanked (see below).
+    staff_view = json.loads(json.dumps(bursar.json()).replace(
+        json.dumps("Bank slip belonged to another family"), json.dumps("")))
+    assert mine.json() == staff_view
+
+
+def test_void_reasons_never_reach_a_student(account):
+    """A bursar's reason can name another child. Students see "void", nothing more."""
+    s = account
+    secret = "wrong child: belongs to Ben"
+    extra = pay(s, s.amy, "250.00", date(2026, 11, 25), "mpesa", "QGH7XK2L9Z")
+    extra.void(by=s.bursar, reason=secret)
+    s.inv2.void(by=s.bursar, reason=secret + " (invoice)")
+    # The bursar still sees the reasons...
+    assert secret in client_for(s.bursar).get(statement_url(s.amy)).content.decode()
+    # ...no student-facing response carries them, or who voided.
+    c = client_for(s.amy)
+    responses = [c.get(ME_STATEMENT), c.get(ME_RECEIPTS), c.get(f"{ME_RECEIPTS}{s.p1.pk}/"), c.get(FEES),
+                 c.get(f"{FEES}{s.inv1.pk}/")]
+    for res in responses:
+        assert res.status_code == 200
+        text = res.content.decode()
+        assert "wrong child" not in text and "Bank slip" not in text and "Bea Bursar" not in text.replace(
+            '"received_by_name":"Bea Bursar"', ""), res.request["PATH_INFO"]
+    body = c.get(ME_STATEMENT).json()
+    voided = [p for p in body["payments"] if p["voided"]]
+    assert voided and all(p["void_reason"] == "" for p in voided)
+    assert all(e["void_reason"] == "" for e in body["ledger"])
+    assert any(e["voided"] for e in body["ledger"])
 
 
 def test_statement_for_a_student_with_nothing_on_the_books(school):

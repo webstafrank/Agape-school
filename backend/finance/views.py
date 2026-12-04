@@ -393,7 +393,7 @@ class StudentOnlyView:
 class MyStatementView(StudentOnlyView, APIView):
     def get(self, request):
         student = User.objects.select_related("student_profile__school_class").get(pk=request.user.pk)
-        return Response(statement(student))
+        return Response(statement(student, for_student=True))
 
 
 class MyReceiptViewSet(StudentOnlyView, WithAllocation, mixins.ListModelMixin, mixins.RetrieveModelMixin,

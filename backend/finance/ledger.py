@@ -198,8 +198,13 @@ METHOD_LABELS = dict(PaymentMethod.choices)
 _RANK = {"invoice": 0, "adjustment": 1, "payment": 2}
 
 
-def statement(student) -> dict:
-    """The student's whole account. Same shape for the bursar, the admin and the student."""
+def statement(student, *, for_student=False) -> dict:
+    """The student's whole account. Same shape for the bursar, the admin and the student.
+
+    `for_student=True` (GET me/statement/) blanks every `void_reason`: a void entry still
+    shows as void, but the bursar's free-text reason ("wrong child: belongs to Ben") can name
+    another child, so it never reaches a student. Who voided is never on a statement.
+    """
     invoices = list(
         Invoice.objects.filter(student=student).with_totals().select_related("term")
         .prefetch_related(Prefetch("lines", queryset=InvoiceLine.objects.order_by("id")))
@@ -245,7 +250,7 @@ def statement(student) -> dict:
             "credit": money(r.credit),
         })
 
-    return {
+    data = {
         "student": _student_block(student),
         "as_at": timezone.localdate(),
         "terms": terms,
@@ -256,6 +261,16 @@ def statement(student) -> dict:
             "balance": money(alloc.balance), "credit": money(alloc.credit),
         },
     }
+    return _without_void_reasons(data) if for_student else data
+
+
+def _without_void_reasons(value):
+    """Blank every "void_reason" at any depth, keeping the shape the frontend types expect."""
+    if isinstance(value, dict):
+        return {k: ("" if k == "void_reason" else _without_void_reasons(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_void_reasons(v) for v in value]
+    return value
 
 
 def _invoice_block(inv, alloc, receipt_of) -> dict:
