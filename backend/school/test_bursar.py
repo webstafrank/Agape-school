@@ -68,6 +68,14 @@ BURSAR_ALLOWED = {
     "api/finance/payments/<pk>/": {"get"},
     "api/finance/payments/<pk>/void/": {"post"},
     "api/finance/students/<pk>/statement/": {"get"},
+    # Expenses: recorded and voided, never edited or deleted (no put/patch/delete route).
+    "api/finance/expenses/": {"get", "post"},
+    "api/finance/expenses/<pk>/": {"get"},
+    "api/finance/expenses/<pk>/void/": {"post"},
+    "api/finance/expenses/summary/": {"get"},
+    # Categories: added, renamed, (de)activated; deleted only while unused.
+    "api/finance/expense-categories/": {"get", "post"},
+    "api/finance/expense-categories/<pk>/": {"get", "put", "patch", "delete"},
     # Deliberately NOT here: api/finance/me/statement/ and api/finance/me/receipts/ are the
     # signed-in student's own; the sweep below proves the bursar gets 403 on them.
 }

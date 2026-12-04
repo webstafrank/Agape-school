@@ -11,6 +11,8 @@ router.register("fee-options", views.StudentFeeOptionViewSet, basename="fee-opti
 router.register("students", views.StudentListViewSet, basename="finance-student")
 router.register("invoices", views.InvoiceViewSet, basename="invoice")
 router.register("payments", views.PaymentViewSet, basename="payment")
+router.register("expenses", views.ExpenseViewSet, basename="expense")
+router.register("expense-categories", views.ExpenseCategoryViewSet, basename="expense-category")
 # Students only, their own rows.
 router.register("me/receipts", views.MyReceiptViewSet, basename="my-receipt")
 

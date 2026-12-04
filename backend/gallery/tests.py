@@ -95,7 +95,10 @@ def test_youtube_id(url, expected):
     assert youtube_id(url) == expected
 
 
-@pytest.mark.parametrize("url", ["http://res.cloudinary.com/a.jpg", "https://random-host.example/a.jpg"])
+@pytest.mark.parametrize("url", ["http://res.cloudinary.com/a.jpg", "https://random-host.example/a.jpg",
+                                 # A browser opens evil.example for both (backslash / userinfo tricks).
+                                 "https://evil.example\\@res.cloudinary.com/a.jpg",
+                                 "https://user:pw@res.cloudinary.com/a.jpg"])
 def test_photo_must_come_from_allowed_https_host(db, url):
     with pytest.raises(ValidationError) as exc:
         MediaItem(kind=MediaItem.Kind.PHOTO, title="t", alt_text="a", url=url).full_clean()
