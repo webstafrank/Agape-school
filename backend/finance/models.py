@@ -26,6 +26,9 @@ invoice per student+term, positive amounts) still hold there.
     normalises and de-duplicates references, and refuses edits; `Payment.void` is the only
     change after posting. Opening balances are never created here: only the FeeRecord data
     migration (finance/fee_records.py, historical models) writes them.
+  - `Expense.save` numbers payment vouchers (PV-<year of paid_on>-NNNNN) the same way and
+    refuses edits; `Expense.void` is the only change after posting. `ExpenseCategory` rows
+    are renamed and (de)activated freely but deleted only while no expense uses them.
 
 Money is Decimal end to end. An invoice total is derived from its lines, never stored, and
 what a payment paid off is derived by finance/allocation.py, never stored either.
@@ -44,6 +47,7 @@ from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 
+from core.validators import validate_image_host
 from school.models import Grade, SchoolClass, Term
 
 User = settings.AUTH_USER_MODEL
@@ -814,10 +818,10 @@ class ReferenceLock(models.Model):
 
 
 class DuplicateIdempotencyKey(Exception):
-    """A payment with this Idempotency-Key already exists; `existing` is that payment."""
+    """A payment (or expense) with this Idempotency-Key already exists; `existing` is that row."""
 
     def __init__(self, existing):
-        super().__init__(existing.receipt_number)
+        super().__init__(str(existing))
         self.existing = existing
 
 
@@ -1126,3 +1130,264 @@ class MigratedFeeRecord(models.Model):
 
     def __str__(self) -> str:
         return f"FeeRecord #{self.fee_record_id} -> invoice {self.invoice_id}"
+
+
+# ---------------------------------------------------------------------------
+# Expenses (money the school pays out)
+# ---------------------------------------------------------------------------
+
+
+class ExpenseCategory(models.Model):
+    """What an expense was for: Salaries, Food, Maintenance... The bursar adds and renames them.
+
+    Lifecycle (owner decision, 2026-12-04): a category that any expense uses (void or not) is
+    never deleted; it is deactivated instead, which hides it from new entries and from the
+    default category list but keeps it on old expenses and in reports. It can be reactivated.
+    An unused category may be deleted. Names are unique ignoring case.
+    """
+
+    name = models.CharField(max_length=80)
+    is_active = models.BooleanField(
+        default=True, help_text="Inactive categories stay on old expenses but cannot be chosen for new ones.")
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ("name",)
+        verbose_name_plural = "expense categories"
+        constraints = [models.UniqueConstraint(Lower("name"), name="unique_expense_category_name_ci")]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def is_used(self) -> bool:
+        return bool(self.pk) and self.expenses.exists()
+
+    def _name_taken_message(self) -> str:
+        return f'A category called "{self.name}" already exists. Use that one, or reactivate it if it is inactive.'
+
+    def clean(self):
+        # Every run of blanks (incl. U+00A0, tabs) becomes one space: "Food " and "Food" are one name.
+        self.name = " ".join(unicodedata.normalize("NFKC", self.name or "").split())
+        if not self.name:
+            raise ValidationError({"name": "Give the category a name, e.g. \"Maintenance\"."})
+        if ExpenseCategory.objects.filter(name__iexact=self.name).exclude(pk=self.pk).exists():
+            raise ValidationError({"name": self._name_taken_message()})
+
+    def save(self, *args, **kwargs):
+        try:
+            with transaction.atomic():
+                # clean() gives the field-keyed message; the Lower(name) constraint is the
+                # backstop for two bursars adding "Fuel" and "fuel" at the same moment.
+                self.full_clean(validate_constraints=False)
+                super().save(*args, **kwargs)
+        except IntegrityError:
+            if ExpenseCategory.objects.filter(name__iexact=self.name).exclude(pk=self.pk).exists():
+                raise ValidationError({"name": self._name_taken_message()}) from None
+            raise
+
+    def delete(self, *args, **kwargs):
+        count = self.expenses.count() if self.pk else 0
+        if count:
+            raise ValidationError({"category": (
+                f'"{self.name}" is used by {count} expense{"" if count == 1 else "s"} (void ones count too), so it '
+                "cannot be deleted. Deactivate it instead: it then disappears from new entries but stays on old "
+                "expenses and in reports."
+            )})
+        return super().delete(*args, **kwargs)
+
+
+class ExpenseMethod(models.TextChoices):
+    """How the school paid. The same four as payments (no opening balance)."""
+
+    CASH = "cash", "Cash"
+    MPESA = "mpesa", "M-Pesa"
+    BANK = "bank", "Bank transfer"
+    CHEQUE = "cheque", "Cheque"
+
+
+EXPENSE_REFERENCE_REQUIRED = (ExpenseMethod.MPESA, ExpenseMethod.BANK, ExpenseMethod.CHEQUE)
+PAYEE_MAX_LENGTH = 200
+EXPENSE_DESCRIPTION_MAX_LENGTH = 500
+RECEIPT_URL_MAX_LENGTH = 500
+
+
+class ExpenseQuerySet(AppendOnlyQuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        # bulk_create skips save(): no voucher number, no checks.
+        raise ImmutableRowError("Expenses are recorded one at a time, each with its own voucher number.")
+
+    bulk_create.queryset_only = True
+
+    def open(self):
+        return self.filter(voided_at__isnull=True)
+
+
+class Expense(models.Model):
+    """Money the school paid out. One row, one numbered payment voucher (PV-<year>-NNNNN).
+
+    Never edited or deleted after posting; a mistake is voided (with a reason) and re-entered.
+    A voided expense keeps its voucher number, so the PV series never has a hole.
+    """
+
+    PREFIX = "PV"
+    Method = ExpenseMethod
+
+    voucher_number = models.CharField(max_length=20, unique=True, editable=False)
+    category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name="expenses")
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
+    paid_on = models.DateField(default=_today, help_text="The day the money was paid out. Not in the future.")
+    payee = models.CharField(max_length=PAYEE_MAX_LENGTH, help_text="Who was paid: a person or a business.")
+    method = models.CharField(max_length=20, choices=ExpenseMethod.choices)
+    reference = models.CharField(
+        max_length=REFERENCE_MAX_LENGTH, blank=True,
+        help_text="M-Pesa code, bank reference or cheque number. Required except for cash. Not unique: one "
+                  "transfer can pay several bills.",
+    )
+    description = models.CharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, help_text="What the money was for.")
+    receipt_url = models.URLField(
+        max_length=RECEIPT_URL_MAX_LENGTH, blank=True, validators=[validate_image_host],
+        help_text="Optional: a photo of the supplier's receipt, uploaded to cloud storage (https, allowed host).",
+    )
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    idempotency_key = models.CharField(
+        max_length=64, blank=True, editable=False,
+        help_text="The Idempotency-Key header of the request that recorded it, so a double submit returns "
+                  "this voucher instead of creating a second one.",
+    )
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    objects = ExpenseQuerySet.as_manager()
+
+    VOID_FIELDS = ("voided_at", "voided_by", "void_reason")
+
+    class Meta:
+        ordering = ("-paid_on", "-id")
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="expense_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(method=ExpenseMethod.CASH) | ~Q(reference=""),
+                name="expense_reference_required",
+                violation_error_message="A reference is required for M-Pesa, bank and cheque expenses.",
+            ),
+            models.CheckConstraint(condition=~Q(payee=""), name="expense_payee_required"),
+            models.CheckConstraint(condition=~Q(description=""), name="expense_description_required"),
+            models.UniqueConstraint(
+                fields=("idempotency_key",), condition=~Q(idempotency_key=""), name="unique_expense_idempotency_key",
+            ),
+            models.CheckConstraint(
+                condition=(Q(voided_at__isnull=True, voided_by__isnull=True, void_reason="")
+                           | (Q(voided_at__isnull=False, voided_by__isnull=False) & ~Q(void_reason=""))),
+                name="expense_void_fields_complete",
+                violation_error_message="A voided expense needs who voided it, when, and why.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.voucher_number
+
+    @property
+    def is_void(self) -> bool:
+        return self.voided_at is not None
+
+    @property
+    def has_receipt(self) -> bool:
+        return bool(self.receipt_url)
+
+    def normalise(self):
+        """Put client input in stored form. Idempotent; clean() and idempotency replays use it."""
+        self.reference = normalise_reference(self.method, self.reference)
+        self.payee = " ".join((self.payee or "").split())
+        self.description = (self.description or "").strip()
+        self.receipt_url = (self.receipt_url or "").strip()
+
+    def check_reference_length(self):
+        """Refuse a reference longer than REFERENCE_MAX_LENGTH (in stored, normalised form)."""
+        if problem := reference_length_problem(self.method, self.reference):
+            raise ValidationError({"reference": problem})
+
+    def clean(self):
+        errors = {}
+        self.normalise()
+        if not self.payee:
+            errors["payee"] = "Enter who was paid (a person or a business)."
+        if not self.description:
+            errors["description"] = "Say what the money was for, e.g. \"Repaired the Grade 4 classroom door\"."
+        if self.category_id and not self.pk and not self.category.is_active:
+            errors["category"] = (f'"{self.category}" is inactive. Choose an active category, '
+                                  "or reactivate this one first.")
+        label = REFERENCE_LABEL.get(self.method, "reference")
+        if self.method in EXPENSE_REFERENCE_REQUIRED and not self.reference:
+            errors["reference"] = f"Enter the {label}. It is required for {self.get_method_display()} expenses."
+        elif self.method == ExpenseMethod.MPESA and not (
+            len(self.reference) == MPESA_CODE_LENGTH and self.reference.isascii() and self.reference.isalnum()
+        ):
+            errors["reference"] = (f"An M-Pesa code is {MPESA_CODE_LENGTH} letters and digits, like QGH7XK2L9P. "
+                                   f'"{self.reference}" is not.')
+        if self.paid_on and self.paid_on > _today():
+            errors["paid_on"] = (f"{self.paid_on:%d %b %Y} is in the future. Enter the day the money was "
+                                 "actually paid out.")
+        elif self.paid_on and self.paid_on < EARLIEST_PAID_ON:
+            # Almost certainly a typo (1027 for 2027), and it would open a voucher series for that year.
+            errors["paid_on"] = f"{self.paid_on:%d %b %Y} is too far back. Check the year."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            with transaction.atomic():
+                self._assert_only_voiding()
+                return super().save(*args, **kwargs)
+        if self.voucher_number:
+            raise ValidationError({"voucher_number": "Voucher numbers are assigned automatically."})
+        with transaction.atomic():
+            self.normalise()
+            # A too-long reference is a ValidationError here, never a DataError (HTTP 500) at the INSERT.
+            self.check_reference_length()
+            self.full_clean(exclude=("voucher_number",))
+            # Allocated inside this transaction: if the insert below fails, the increment rolls
+            # back with it and the number is handed out again (no gaps).
+            self.voucher_number = DocumentSequence.next_number(self.PREFIX, self.paid_on.year)
+            try:
+                with transaction.atomic():
+                    super().save(*args, **kwargs)
+            except IntegrityError:
+                # Lost a race: the same Idempotency-Key was inserted by a parallel request.
+                self.voucher_number, self.pk = "", None
+                if self.idempotency_key:
+                    existing = Expense.objects.filter(idempotency_key=self.idempotency_key).first()
+                    if existing is not None:
+                        raise DuplicateIdempotencyKey(existing) from None
+                raise
+
+    def _assert_only_voiding(self):
+        before = Expense.objects.filter(pk=self.pk).values().first()
+        if before is None:
+            raise ImmutableRowError("This expense no longer exists.")
+        for field in self._meta.concrete_fields:
+            if field.attname == "id" or field.name in self.VOID_FIELDS:
+                continue
+            if getattr(self, field.attname) != before[field.attname]:
+                raise ImmutableRowError(
+                    f"Recorded expenses cannot be edited ({field.name}). Void it and record it again.")
+        if before["voided_at"] is not None:
+            raise ImmutableRowError("This expense is already void.")
+
+    def delete(self, *args, **kwargs):
+        raise ImmutableRowError("Expenses are never deleted. Void it instead.")
+
+    def void(self, *, by, reason) -> "Expense":
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError({"reason": "Say why this expense is being voided."})
+        with transaction.atomic():
+            # The row lock makes a second, concurrent void wait, then see voided_at and refuse.
+            locked = Expense.objects.select_for_update().get(pk=self.pk)
+            if locked.is_void:
+                raise ValidationError({"expense": f"Voucher {locked.voucher_number} is already void."})
+            locked.voided_at, locked.voided_by, locked.void_reason = timezone.now(), by, reason[:300]
+            locked.save()
+        self.refresh_from_db()
+        return self

@@ -2,6 +2,8 @@ from django.contrib import admin
 
 from .models import (
     DocumentSequence,
+    Expense,
+    ExpenseCategory,
     FeeItem,
     FeeStructure,
     Invoice,
@@ -106,4 +108,28 @@ class PaymentAdmin(ReadOnlyAdmin):
 @admin.register(MigratedFeeRecord)
 class MigratedFeeRecordAdmin(ReadOnlyAdmin):
     list_display = ("fee_record_id", "student", "term", "amount_due", "amount_paid", "invoice", "payment", "migrated_at")
+    actions = None
+
+
+@admin.register(ExpenseCategory)
+class ExpenseCategoryAdmin(admin.ModelAdmin):
+    # Saves go through ExpenseCategory.save (trimmed, case-insensitive unique names). Deleting a
+    # used category is refused by ExpenseCategory.delete and, on any other path, by PROTECT.
+    list_display = ("name", "is_active", "created_at")
+    list_filter = ("is_active",)
+    search_fields = ("name",)
+    actions = None  # the bulk "delete selected" action would skip the per-row message
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_used():
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+@admin.register(Expense)
+class ExpenseAdmin(ReadOnlyAdmin):
+    # Recorded and voided only through the finance API (Expense.save / Expense.void).
+    list_display = ("voucher_number", "paid_on", "category", "payee", "amount", "method", "reference", "voided_at")
+    list_filter = ("category", "method")
+    search_fields = ("voucher_number", "payee", "reference", "description")
     actions = None
