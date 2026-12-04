@@ -46,6 +46,18 @@ class StrictPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
         return super().to_internal_value(data)
 
 
+class StrictCharField(serializers.CharField):
+    """Text must arrive as text. DRF's CharField turns 5 into "5" and True into "True", which
+    would quietly store a number as a category name or a void reason (critic round 1 D6)."""
+
+    default_error_messages = {**serializers.CharField.default_error_messages, "not_text": "Send this as text."}
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("not_text")
+        return super().to_internal_value(data)
+
+
 class StrictModelSerializer(serializers.ModelSerializer):
     serializer_related_field = StrictPrimaryKeyRelatedField
 
@@ -197,7 +209,7 @@ class GenerateInvoicesSerializer(serializers.Serializer):
 
 
 class VoidSerializer(serializers.Serializer):
-    reason = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    reason = StrictCharField(max_length=300, allow_blank=True, required=False, default="")
 
 
 # ---------------------------------------------------------------------------
@@ -292,6 +304,10 @@ class ExpenseCategorySerializer(StrictModelSerializer):
     """`expense_count` counts every expense in the category, void ones too: any of them blocks
     deletion. `can_delete` is the same fact as a flag for the UI."""
 
+    # Tidying, blanks, the length of the stored form and case-insensitive uniqueness are
+    # ExpenseCategory.clean's, with bursar-friendly field-keyed messages. The raw cap only
+    # bounds the request (room for blanks and invisible characters that get removed).
+    name = StrictCharField(max_length=4 * ExpenseCategory.NAME_MAX_LENGTH, allow_blank=True, trim_whitespace=False)
     expense_count = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
 
@@ -299,9 +315,6 @@ class ExpenseCategorySerializer(StrictModelSerializer):
         model = ExpenseCategory
         fields = ("id", "name", "is_active", "created_at", "expense_count", "can_delete")
         read_only_fields = ("created_at",)
-        # Trimming, blanks and case-insensitive uniqueness are ExpenseCategory.clean's, with
-        # bursar-friendly field-keyed messages.
-        extra_kwargs = {"name": {"validators": [], "trim_whitespace": False, "allow_blank": True}}
 
     def get_expense_count(self, obj) -> int:
         # Annotated by the view's queryset (one query for the whole list); counted for a fresh row.
@@ -324,14 +337,14 @@ class ExpenseCreateSerializer(serializers.Serializer):
         error_messages={"invalid_choice": f'Unknown method "{{input}}". Use one of: {", ".join(ExpenseMethod.values)}.'},
     )
     # The real limit applies to the stored, normalised form in validate(), as for payments.
-    reference = serializers.CharField(max_length=4 * REFERENCE_MAX_LENGTH, allow_blank=True, required=False,
-                                      default="")
+    reference = StrictCharField(max_length=4 * REFERENCE_MAX_LENGTH, allow_blank=True, required=False,
+                                default="")
     paid_on = serializers.DateField(required=False)
     # Blank is allowed here so the model gives the bursar-friendly message.
-    payee = serializers.CharField(max_length=PAYEE_MAX_LENGTH, allow_blank=True)
-    description = serializers.CharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, allow_blank=True)
-    receipt_url = serializers.CharField(max_length=RECEIPT_URL_MAX_LENGTH, allow_blank=True, required=False,
-                                        default="")
+    payee = StrictCharField(max_length=PAYEE_MAX_LENGTH, allow_blank=True)
+    description = StrictCharField(max_length=EXPENSE_DESCRIPTION_MAX_LENGTH, allow_blank=True)
+    receipt_url = StrictCharField(max_length=RECEIPT_URL_MAX_LENGTH, allow_blank=True, required=False,
+                                  default="")
 
     def validate(self, attrs):
         if problem := reference_length_problem(attrs["method"], attrs.get("reference", "")):

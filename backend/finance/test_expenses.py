@@ -23,6 +23,7 @@ from .models import (
     Expense,
     ExpenseCategory,
     ImmutableRowError,
+    Invoice,
     Payment,
 )
 from .test_payments import pg_only, run_in_threads
@@ -733,7 +734,7 @@ def test_a_deactivated_category_still_shows_on_old_expenses(books):
 @pytest.mark.parametrize("name, message", [
     ("", "Give the category a name"), ("   ", "Give the category a name"),
     ("kitchen", 'already a category called "Kitchen"'), (" REPAIRS ", 'already a category called "Repairs"'),
-    ("old generator fuel", "reactivate it instead"), ("x" * 81, "no more than 80 characters"),
+    ("old generator fuel", "reactivate it instead"), ("x" * 81, "81 characters once tidied up; at most 80 fit"),
 ])
 def test_bad_category_names_are_a_400(books, name, message):
     before = ExpenseCategory.objects.count()
@@ -976,6 +977,58 @@ def test_an_expense_in_a_category_deleted_meanwhile_is_a_400(books):
     with pytest.raises(ValidationError, match="no longer exists"):
         e.save()
     assert not DocumentSequence.objects.filter(prefix="PV").exists()
+
+
+# D6: text fields coerced non-strings ({"name": 5} -> "5", void {"reason": 5}); a reason of only
+# invisible characters counted as given.
+
+
+@pytest.mark.parametrize("value", [5, 1.5, True, ["Fuel"], {"x": 1}], ids=["int", "float", "bool", "list", "dict"])
+def test_a_category_name_must_be_text(books, value):
+    c = client_for(books.bursar)
+    assert c.post(CATS, {"name": value}, format="json").status_code == 400
+    res = c.patch(f"{CATS}{books.kitchen.pk}/", {"name": value}, format="json")
+    assert res.status_code == 400 and "name" in res.json()
+    assert ExpenseCategory.objects.get(pk=books.kitchen.pk).name == "Kitchen"
+
+
+@pytest.mark.parametrize("field", ["payee", "description", "reference", "receipt_url"])
+def test_expense_text_fields_must_be_text(books, field):
+    res = post(books, **{field: 12345})
+    assert res.status_code == 400 and field in res.json(), res.json()
+    assert not Expense.objects.exists()
+
+
+@pytest.mark.parametrize("reason", [5, True, ["x"], "​", "﻿ ⁠", "­"],
+                         ids=["int", "bool", "list", "zero-width", "bom-joiner", "soft-hyphen"])
+def test_an_expense_void_reason_must_be_real_text(books, reason):
+    e = post(books).json()
+    res = client_for(books.bursar).post(f"{API}{e['id']}/void/", {"reason": reason}, format="json")
+    assert res.status_code == 400, res.json()
+    assert Expense.objects.get().voided_at is None
+
+
+@pytest.mark.parametrize("reason", [5, "​"], ids=["int", "zero-width"])
+def test_a_payment_void_reason_must_be_real_text_too(books, reason):
+    pay = client_for(books.bursar).post("/api/finance/payments/", {"student": books.amy.pk, "amount": "5.00",
+                                                                     "method": "cash"}, format="json").json()
+    res = client_for(books.bursar).post(f"/api/finance/payments/{pay['id']}/void/", {"reason": reason}, format="json")
+    assert res.status_code == 400, res.json()
+    assert Payment.objects.get().voided_at is None
+
+
+@pytest.mark.django_db
+def test_invisible_only_void_reasons_are_blank_at_the_model_too(books):
+    e = spend(books)
+    p = Payment.objects.create(student=books.amy, amount=D("5"), method="cash", received_by=books.bursar)
+    Invoice.objects.generate_for_term(books.t1, issued_by=books.bursar)
+    inv = Invoice.objects.first()
+    for row in (e, p, inv):
+        with pytest.raises(ValidationError, match="why"):
+            row.void(by=books.bursar, reason="​﻿")
+    # A valid reason is stored exactly as before (trimmed only).
+    e.void(by=books.bursar, reason="  Paid  twice ")
+    assert e.void_reason == "Paid  twice"
 
 
 @pytest.mark.django_db

@@ -637,7 +637,7 @@ class Invoice(models.Model):
 
     def void(self, *, by, reason) -> "Invoice":
         reason = (reason or "").strip()
-        if not reason:
+        if is_blank_text(reason):  # invisible-only ("\u200b") is blank too (critic round 1 D6)
             raise ValidationError({"reason": "Say why this invoice is being voided."})
         with transaction.atomic():
             locked = Invoice.objects.select_for_update().get(pk=self.pk)
@@ -798,6 +798,12 @@ def normalise_text(raw) -> str:
     until stable, so it is idempotent.
     """
     return normalise_reference(PaymentMethod.CASH, raw)
+
+
+def is_blank_text(raw) -> bool:
+    """True when nothing visible is left: "", blanks, or only invisible characters ("​").
+    Used for void reasons on invoices, payments and expenses; a real reason is stored as typed."""
+    return not normalise_text(raw)
 
 
 def reference_length_problem(method: str, reference) -> str | None:
@@ -1084,7 +1090,7 @@ class Payment(models.Model):
 
     def void(self, *, by, reason) -> "Payment":
         reason = (reason or "").strip()
-        if not reason:
+        if is_blank_text(reason):  # invisible-only ("\u200b") is blank too (critic round 1 D6)
             raise ValidationError({"reason": "Say why this payment is being voided."})
         with transaction.atomic():
             # The row lock makes a second, concurrent void wait, then see voided_at and refuse.
@@ -1212,7 +1218,7 @@ class ExpenseCategory(models.Model):
             with transaction.atomic():
                 # clean() gives the field-keyed message; the Lower(name) constraint is the
                 # backstop for two bursars adding "Fuel" and "fuel" at the same moment.
-                self.full_clean(validate_constraints=False)
+                self.full_clean(exclude=("name",), validate_constraints=False)  # clean() owns the name
                 super().save(*args, **kwargs)
         except IntegrityError:
             if taken := self._name_taken_message():
@@ -1441,7 +1447,7 @@ class Expense(models.Model):
 
     def void(self, *, by, reason) -> "Expense":
         reason = (reason or "").strip()
-        if not reason:
+        if is_blank_text(reason):  # invisible-only ("\u200b") is blank too (critic round 1 D6)
             raise ValidationError({"reason": "Say why this expense is being voided."})
         with transaction.atomic():
             # The row lock makes a second, concurrent void wait, then see voided_at and refuse.
