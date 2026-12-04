@@ -280,8 +280,25 @@ def _bad_date(name):
     raise ValidationError({name: f"{name} must be a date like 2027-01-31."})
 
 
-class PaymentViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
-                     viewsets.GenericViewSet):
+class WithAllocation:
+    """List/retrieve payments with what each paid off: the accounts of every student on the
+    page are loaded in one batch (finance.ledger.accounts_for), never one per row."""
+
+    def _render(self, payments, many=False, status_code=status.HTTP_200_OK):
+        rows = list(payments) if many else [payments]
+        accounts = accounts_for({p.student_id for p in rows})
+        data = self.get_serializer(payments, many=many, context={**self.get_serializer_context(),
+                                                                  "accounts": accounts}).data
+        return Response(data, status=status_code)
+
+    def list(self, request, *args, **kwargs):
+        return self._render(self.get_queryset(), many=True)
+
+    def retrieve(self, request, *args, **kwargs):
+        return self._render(self.get_object())
+
+
+class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, viewsets.GenericViewSet):
     """Record payments (each gets a receipt number), list and read them, void them. No edit, no delete.
 
     POST honours an `Idempotency-Key` header: a repeat with the same key (a double click, a
@@ -312,19 +329,6 @@ class PaymentViewSet(FinanceView, mixins.CreateModelMixin, mixins.ListModelMixin
         if date_to:
             qs = qs.filter(paid_on__lte=date_to)
         return qs
-
-    def _render(self, payments, many=False, status_code=status.HTTP_200_OK):
-        rows = list(payments) if many else [payments]
-        accounts = accounts_for({p.student_id for p in rows})
-        data = self.get_serializer(payments, many=many, context={**self.get_serializer_context(),
-                                                                  "accounts": accounts}).data
-        return Response(data, status=status_code)
-
-    def list(self, request, *args, **kwargs):
-        return self._render(self.get_queryset(), many=True)
-
-    def retrieve(self, request, *args, **kwargs):
-        return self._render(self.get_object())
 
     def _fresh(self, pk, status_code=status.HTTP_200_OK):
         return self._render(Payment.objects.select_related("student", "received_by", "voided_by").get(pk=pk),
@@ -392,14 +396,14 @@ class MyStatementView(StudentOnlyView, APIView):
         return Response(statement(student))
 
 
-class MyReceiptViewSet(StudentOnlyView, viewsets.ReadOnlyModelViewSet):
+class MyReceiptViewSet(StudentOnlyView, WithAllocation, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                       viewsets.GenericViewSet):
+    """The signed-in student's receipts. Void receipts are not receipts any more: never listed."""
+
     serializer_class = ReceiptSerializer
 
     def get_queryset(self):
         return Payment.objects.open().filter(student=self.request.user).select_related("student", "received_by")
-
-    def get_serializer_context(self):
-        return {**super().get_serializer_context(), "accounts": accounts_for([self.request.user.pk])}
 
 
 class SchoolFeesViewSet(viewsets.ViewSet):
