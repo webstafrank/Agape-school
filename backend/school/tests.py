@@ -329,10 +329,19 @@ def test_overlapping_lessons_are_rejected(w, lessons):
 
 @pytest.fixture
 def fees(w):
-    return {
+    # /api/school/fees/ is served from finance now (PLAN Phase 5). The same FeeRecords are
+    # seeded, then moved by the FeeRecord data migration's own function; each row's id is
+    # its finance invoice's id. The assertions below are unchanged.
+    from finance.fee_records import migrate_fee_records
+    from finance.management.commands.fee_records_report import historical_apps
+    from finance.models import MigratedFeeRecord
+
+    records = {
         "a": FeeRecord.objects.create(student=w.student_a, term=w.term_pub, amount_due=30000, amount_paid=12500),
         "b": FeeRecord.objects.create(student=w.student_b, term=w.term_pub, amount_due=30000, amount_paid=30000),
     }
+    assert migrate_fee_records(historical_apps())["unmigrated"] == []
+    return {k: MigratedFeeRecord.objects.get(fee_record_id=r.pk).invoice for k, r in records.items()}
 
 
 def test_student_sees_only_own_fees_with_balance(w, fees):

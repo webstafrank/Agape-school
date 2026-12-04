@@ -63,6 +63,13 @@ BURSAR_ALLOWED = {
     "api/finance/invoices/generate/": {"post"},
     "api/finance/invoices/<pk>/lines/": {"post"},
     "api/finance/invoices/<pk>/void/": {"post"},
+    # Payments: recorded and voided, never edited or deleted (no put/patch/delete route).
+    "api/finance/payments/": {"get", "post"},
+    "api/finance/payments/<pk>/": {"get"},
+    "api/finance/payments/<pk>/void/": {"post"},
+    "api/finance/students/<pk>/statement/": {"get"},
+    # Deliberately NOT here: api/finance/me/statement/ and api/finance/me/receipts/ are the
+    # signed-in student's own; the sweep below proves the bursar gets 403 on them.
 }
 
 
