@@ -789,6 +789,17 @@ def _normalise_once(method: str, raw: str) -> str:
     return " ".join(text.split())
 
 
+def normalise_text(raw) -> str:
+    """Free text (category names, payees, descriptions) as stored and compared.
+
+    The cheque/cash reference treatment: NFKC, format characters removed (U+200B zero-width
+    space, U+FEFF, U+00AD soft hyphen, U+2060...: pasted from WhatsApp or Word, they make
+    "Kit​chen" look exactly like "Kitchen"), every other run of blanks one space, repeated
+    until stable, so it is idempotent.
+    """
+    return normalise_reference(PaymentMethod.CASH, raw)
+
+
 def reference_length_problem(method: str, reference) -> str | None:
     """The error for a reference too long to store, or None. `reference` in any form: it is
     measured normalised, so blanks the bursar typed do not count against the limit."""
@@ -1176,19 +1187,14 @@ class ExpenseCategory(models.Model):
     NAME_MAX_LENGTH = 80
 
     def normalise(self):
-        """Stored form of the name: NFKC, every run of blanks (incl. U+00A0, tabs) one space.
+        """Stored form of the name (normalise_text): NFKC, invisible characters removed, blanks
+        collapsed, idempotent. So "Kit​chen" is "Kitchen" and meets the duplicate check (D3).
 
-        Repeated until nothing changes, so it is idempotent. The length is checked on this
-        form: NFKC can make a name longer ("…" -> "...", "ﷺ" -> 18 characters), so a name
-        measured raw could reach the database too long for its column (critic round 1 D1).
+        The length is checked on this form: NFKC can make a name longer ("…" -> "...", "ﷺ" ->
+        18 characters), so a name measured raw could reach the database too long for its
+        column (critic round 1 D1).
         """
-        text = str(self.name or "")
-        for _ in range(8):
-            once = " ".join(unicodedata.normalize("NFKC", text).split())
-            if once == text:
-                break
-            text = once
-        self.name = text
+        self.name = normalise_text(self.name)
 
     def clean(self):
         self.normalise()

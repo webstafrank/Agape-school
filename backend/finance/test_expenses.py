@@ -885,3 +885,27 @@ def test_a_name_that_fits_once_tidied_is_kept_and_normalising_is_idempotent(book
     before = c.name
     c.normalise()
     assert c.name == before
+
+
+# D3: invisible characters (zero-width space, byte-order mark, soft hyphen, word joiner) made
+# visually identical duplicate categories.
+INVISIBLE_KITCHENS = ["Kit​chen", "﻿Kitchen", "Kit­chen", "Kitchen⁠", "KIT‍CHEN"]
+
+
+@pytest.mark.parametrize("name", INVISIBLE_KITCHENS)
+def test_an_invisible_character_does_not_make_a_new_category(books, name):
+    res = client_for(books.bursar).post(CATS, {"name": name}, format="json")
+    assert res.status_code == 400 and '"Kitchen"' in res.json()["name"][0], res.json()
+
+
+@pytest.mark.parametrize("name", INVISIBLE_KITCHENS)
+def test_an_invisible_character_does_not_rename_into_a_duplicate(books, name):
+    res = client_for(books.bursar).patch(f"{CATS}{books.repairs.pk}/", {"name": name}, format="json")
+    assert res.status_code == 400 and '"Kitchen"' in res.json()["name"][0], res.json()
+
+
+@pytest.mark.django_db
+def test_category_names_are_stored_without_invisible_characters(books):
+    assert ExpenseCategory.objects.create(name="﻿School​ trips­").name == "School trips"
+    with pytest.raises(ValidationError, match="Give the category a name"):
+        ExpenseCategory.objects.create(name="​﻿⁠")
