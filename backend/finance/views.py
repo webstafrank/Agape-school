@@ -3,28 +3,45 @@
 Views only parse input and call the models; the rules (locking, numbering, append-only
 invoices, Decimal totals) live in finance/models.py so every route gets them for free.
 """
+from datetime import date
+
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Prefetch, ProtectedError, Q
+from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from django.contrib.auth import get_user_model
-
 from school.models import Grade, Term
+from school.permissions import ADMIN, STUDENT, RoleIn, role_of
 
-from .models import FeeItem, FeeStructure, Invoice, InvoiceLine, StudentFeeOption
+from .ledger import account_for, accounts_for, fee_rows, statement
+from .models import (
+    DuplicateIdempotencyKey,
+    FeeItem,
+    FeeStructure,
+    Invoice,
+    InvoiceLine,
+    Payment,
+    PaymentMethod,
+    StudentFeeOption,
+)
 from .permissions import FINANCE_PERMISSIONS, FINANCE_ROLES
 from .serializers import (
     CopyFeeStructuresSerializer,
     FeeItemSerializer,
+    FeeRowSerializer,
     FeeStructureSerializer,
     GenerateInvoicesSerializer,
     InvoiceLineSerializer,
     InvoiceSerializer,
+    PaymentCreateSerializer,
+    PaymentSerializer,
+    ReceiptSerializer,
     StudentFeeOptionSerializer,
     StudentListSerializer,
     VoidSerializer,
@@ -239,3 +256,199 @@ class SetupStatusView(FinanceView, APIView):
             "opt_ins": StudentFeeOption.objects.filter(student__is_active=True).count(),
             "open_invoices": Invoice.objects.filter(term=term, voided_at__isnull=True).count(),
         })
+
+
+# ---------------------------------------------------------------------------
+# Payments and statements (bursar writes, admin reads)
+# ---------------------------------------------------------------------------
+
+IDEMPOTENCY_HEADER = "Idempotency-Key"
+
+
+def date_param(request, name):
+    raw = request.query_params.get(name)
+    if raw in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(raw) if len(raw) == 10 else _bad_date(name)
+    except ValueError:
+        return _bad_date(name)
+
+
+def _bad_date(name):
+    raise ValidationError({name: f"{name} must be a date like 2027-01-31."})
+
+
+class WithAllocation:
+    """List/retrieve payments with what each paid off: the accounts of every student on the
+    page are loaded in one batch (finance.ledger.accounts_for), never one per row."""
+
+    def _render(self, payments, many=False, status_code=status.HTTP_200_OK):
+        rows = list(payments) if many else [payments]
+        accounts = accounts_for({p.student_id for p in rows})
+        data = self.get_serializer(payments, many=many, context={**self.get_serializer_context(),
+                                                                  "accounts": accounts}).data
+        return Response(data, status=status_code)
+
+    def list(self, request, *args, **kwargs):
+        return self._render(self.get_queryset(), many=True)
+
+    def retrieve(self, request, *args, **kwargs):
+        return self._render(self.get_object())
+
+
+class PaymentViewSet(FinanceView, WithAllocation, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    """Record payments (each gets a receipt number), list and read them, void them. No edit, no delete.
+
+    POST honours an `Idempotency-Key` header: a repeat with the same key (a double click, a
+    retried request) returns the receipt already issued (200) instead of a second one.
+    """
+
+    serializer_class = PaymentSerializer
+
+    def get_queryset(self):
+        qs = Payment.objects.select_related("student", "received_by", "voided_by")
+        if (student := self.int_param("student")) is not None:
+            qs = qs.filter(student_id=student)
+        method = self.request.query_params.get("method")
+        if method not in (None, ""):
+            if method not in PaymentMethod.values:
+                raise ValidationError({"method": f'Unknown method "{method}".'})
+            qs = qs.filter(method=method)
+        voided = self.request.query_params.get("voided")
+        if voided not in (None, ""):
+            if voided not in ("true", "false"):
+                raise ValidationError({"voided": "Use voided=true or voided=false."})
+            qs = qs.filter(voided_at__isnull=voided == "false")
+        date_from, date_to = date_param(self.request, "date_from"), date_param(self.request, "date_to")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"date_to": "date_to must be on or after date_from."})
+        if date_from:
+            qs = qs.filter(paid_on__gte=date_from)
+        if date_to:
+            qs = qs.filter(paid_on__lte=date_to)
+        return qs
+
+    def _fresh(self, pk, status_code=status.HTTP_200_OK):
+        return self._render(Payment.objects.select_related("student", "received_by", "voided_by").get(pk=pk),
+                            status_code=status_code)
+
+    def create(self, request, *args, **kwargs):
+        key = (request.headers.get(IDEMPOTENCY_HEADER) or "").strip()
+        if len(key) > 64 or not (key.isascii() and key.isprintable()):
+            raise ValidationError({"idempotency_key": [f"{IDEMPOTENCY_HEADER} must be at most 64 printable characters."]})
+        s = PaymentCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        payment = Payment(received_by=request.user, idempotency_key=key, **s.validated_data)
+        if key and (existing := Payment.objects.filter(idempotency_key=key).first()) is not None:
+            return self._replay(existing, payment)
+        try:
+            payment.save()
+        except DuplicateIdempotencyKey as dup:  # the same key raced us and won
+            return self._replay(dup.existing, payment)
+        return self._fresh(payment.pk, status.HTTP_201_CREATED)
+
+    REPLAY_FIELDS = ("student_id", "amount", "method", "reference", "paid_on", "note", "transaction_total")
+
+    def _replay(self, existing, attempt):
+        """A repeat of an Idempotency-Key. Same request: the receipt already issued (200).
+
+        Every client-supplied field is compared in stored form (paid_on as sent, or today when
+        omitted, as on the first request): any difference is a 400, never a silently dropped
+        change. If that receipt has since been voided, 409: replaying must not hand back a void
+        receipt as if the payment were recorded; a new key records it again.
+        """
+        attempt.normalise()
+        changed = [f.removesuffix("_id") for f in self.REPLAY_FIELDS
+                   if getattr(existing, f) != getattr(attempt, f)]
+        if changed:
+            raise ValidationError({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} was already used for receipt {existing.receipt_number} with a different "
+                f"{', '.join(changed)}. Send a new key for a new payment.")]})
+        if existing.is_void:
+            return Response({"idempotency_key": [(
+                f"This {IDEMPOTENCY_HEADER} recorded receipt {existing.receipt_number}, which has since been voided. "
+                "To record the payment again, send it with a new key.")], "receipt_number": existing.receipt_number},
+                status=status.HTTP_409_CONFLICT)
+        return self._fresh(existing.pk)
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        payment = self.get_object()
+        s = VoidSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        payment.void(by=request.user, reason=s.validated_data["reason"])
+        return self._fresh(payment.pk)
+
+
+class StudentStatementView(FinanceView, APIView):
+    """GET /api/finance/students/<id>/statement/: any student's statement, active or not."""
+
+    def get(self, request, pk):
+        student = get_object_or_404(
+            User.objects.filter(role="student").select_related("student_profile__school_class"), pk=pk)
+        return Response(statement(student))
+
+
+# ---------------------------------------------------------------------------
+# The signed-in student's own statement and receipts (students only)
+# ---------------------------------------------------------------------------
+
+
+class StudentOnlyView:
+    """Students only, and only their own rows: every queryset filters by request.user, so
+    another student's id is simply not found (404), never forbidden (403) or shown."""
+
+    permission_classes = (IsAuthenticated, RoleIn)
+    allowed_roles = (STUDENT,)
+
+
+class MyStatementView(StudentOnlyView, APIView):
+    def get(self, request):
+        student = User.objects.select_related("student_profile__school_class").get(pk=request.user.pk)
+        return Response(statement(student, for_student=True))
+
+
+class MyReceiptViewSet(StudentOnlyView, WithAllocation, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                       viewsets.GenericViewSet):
+    """The signed-in student's receipts. Void receipts are not receipts any more: never listed."""
+
+    serializer_class = ReceiptSerializer
+
+    def get_queryset(self):
+        return Payment.objects.open().filter(student=self.request.user).select_related("student", "received_by")
+
+
+class SchoolFeesViewSet(viewsets.ViewSet):
+    """GET /api/school/fees/: the student portal's Fees page, now served from finance.
+
+    Same response shape as the old FeeRecordViewSet (id, student, term, term_label,
+    amount_due, amount_paid, balance, updated_at), one row per term with a non-void invoice;
+    `id` is that invoice's id. Students see their own rows; the admin sees everyone's
+    (read-only); staff and the bursar get 403, as before.
+    """
+
+    permission_classes = (IsAuthenticated, RoleIn)
+    allowed_roles = (STUDENT, ADMIN)
+
+    def _student_ids(self, request):
+        if role_of(request.user) == STUDENT:
+            return [request.user.pk]
+        return Invoice.objects.order_by().values_list("student_id", flat=True).distinct()
+
+    def list(self, request):
+        accounts = accounts_for(self._student_ids(request))
+        rows = [row for sid in sorted(accounts) for row in fee_rows(accounts[sid])]
+        return Response(FeeRowSerializer(rows, many=True).data)
+
+    def retrieve(self, request, pk=None):
+        if not (pk.isascii() and pk.isdigit()):
+            raise NotFound()
+        owner = Invoice.objects.open().filter(pk=int(pk))
+        if role_of(request.user) == STUDENT:
+            owner = owner.filter(student=request.user)
+        student_id = owner.values_list("student_id", flat=True).first()
+        if student_id is None:
+            raise NotFound()
+        row = next(r for r in fee_rows(account_for(student_id)) if r["id"] == int(pk))
+        return Response(FeeRowSerializer(row).data)

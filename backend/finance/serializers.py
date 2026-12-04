@@ -4,7 +4,21 @@ from rest_framework import serializers
 
 from school.models import Term
 
-from .models import CENTS, FeeItem, FeeStructure, Invoice, InvoiceLine, StudentFeeOption, grade_label
+from .ledger import payment_allocation
+from .models import (
+    CENTS,
+    ENTERABLE_METHODS,
+    REFERENCE_MAX_LENGTH,
+    FeeItem,
+    FeeStructure,
+    Invoice,
+    InvoiceLine,
+    Payment,
+    PaymentMethod,
+    StudentFeeOption,
+    grade_label,
+    reference_length_problem,
+)
 
 User = get_user_model()
 
@@ -178,4 +192,100 @@ class GenerateInvoicesSerializer(serializers.Serializer):
 
 class VoidSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+
+
+# ---------------------------------------------------------------------------
+# Payments
+# ---------------------------------------------------------------------------
+
+
+class PaymentCreateSerializer(serializers.Serializer):
+    """What the bursar types. Every rule (references, duplicates, dates) is Payment.clean's."""
+
+    student = StrictPrimaryKeyRelatedField(
+        queryset=User.objects.filter(role="student"), error_messages={"does_not_exist": "No student with that id."},
+    )
+    amount = serializers.DecimalField(**MONEY_FIELD)
+    method = serializers.CharField(max_length=20)
+    # The real limit (REFERENCE_MAX_LENGTH) applies to the stored, normalised form in validate();
+    # this raw cap only bounds the request, with room for blanks the bursar typed between groups.
+    reference = serializers.CharField(max_length=4 * REFERENCE_MAX_LENGTH, allow_blank=True, required=False,
+                                      default="")
+    paid_on = serializers.DateField(required=False)
+    note = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    transaction_total = serializers.DecimalField(
+        **MONEY_FIELD, required=False, allow_null=True, default=None,
+        help_text="M-Pesa and bank: the whole transaction when it is split between siblings (default: amount).")
+
+    def validate_method(self, value):
+        if value == PaymentMethod.OPENING_BALANCE:
+            raise serializers.ValidationError(
+                "Opening balances come only from the fee-record migration. Record cash, M-Pesa, bank or cheque.")
+        if value not in ENTERABLE_METHODS:
+            raise serializers.ValidationError(f'Unknown method "{value}". Use one of: {", ".join(ENTERABLE_METHODS)}.')
+        return value
+
+    def validate(self, attrs):
+        if problem := reference_length_problem(attrs["method"], attrs.get("reference", "")):
+            raise serializers.ValidationError({"reference": [problem]})
+        return attrs
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    """A payment as the bursar and admin see it, with what it paid off right now.
+
+    `allocation` is derived (finance/allocation.py), so it can change after the payment was
+    recorded: a credit pays the next invoice issued, and voiding an invoice or another
+    payment moves money. The view passes every student's account in `context["accounts"]`
+    so a list costs a fixed number of queries.
+    """
+
+    student = serializers.SerializerMethodField()
+    method_label = serializers.CharField(source="get_method_display", read_only=True)
+    received_by_name = serializers.SerializerMethodField()
+    voided = serializers.BooleanField(source="is_void", read_only=True)
+    voided_by_name = serializers.SerializerMethodField()
+    allocation = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Payment
+        fields = ("id", "receipt_number", "student", "amount", "method", "method_label", "reference", "paid_on",
+                  "transaction_total", "received_by_name", "note", "created_at", "voided", "voided_at",
+                  "voided_by_name", "void_reason",
+                  "allocation")
+        read_only_fields = fields
+
+    def get_student(self, obj):
+        return {"id": obj.student_id, "name": display_name(obj.student), "username": obj.student.username}
+
+    def get_received_by_name(self, obj):
+        return display_name(obj.received_by)
+
+    def get_voided_by_name(self, obj):
+        return display_name(obj.voided_by)
+
+    def get_allocation(self, obj):
+        return payment_allocation(self.context["accounts"][obj.student_id], obj.pk)
+
+
+class ReceiptSerializer(PaymentSerializer):
+    """A student's own receipt: no internal note or void details (void receipts are never listed)."""
+
+    class Meta(PaymentSerializer.Meta):
+        fields = ("id", "receipt_number", "student", "amount", "method", "method_label", "reference", "paid_on",
+                  "transaction_total", "received_by_name", "created_at", "allocation")
+        read_only_fields = fields
+
+
+class FeeRowSerializer(serializers.Serializer):
+    """/api/school/fees/ rows: exactly the fields FeeRecordSerializer had, values from finance.ledger.fee_rows."""
+
+    id = serializers.IntegerField()
+    student = serializers.IntegerField()
+    term = serializers.IntegerField()
+    term_label = serializers.CharField()
+    amount_due = serializers.CharField()
+    amount_paid = serializers.CharField()
+    balance = serializers.CharField()
+    updated_at = serializers.CharField()
 

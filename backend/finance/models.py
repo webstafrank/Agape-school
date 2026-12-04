@@ -22,17 +22,24 @@ invoice per student+term, positive amounts) still hold there.
     line rows refuse edits and deletes at the model and queryset level, and
     `InvoiceLine.save` refuses lines on void invoices and any discount that would take
     the total below zero (under a lock on the invoice row).
+  - `Payment.save` numbers receipts (RCT-<year of paid_on>-NNNNN) the same gapless way,
+    normalises and de-duplicates references, and refuses edits; `Payment.void` is the only
+    change after posting. Opening balances are never created here: only the FeeRecord data
+    migration (finance/fee_records.py, historical models) writes them.
 
-Money is Decimal end to end. An invoice total is derived from its lines, never stored.
+Money is Decimal end to end. An invoice total is derived from its lines, never stored, and
+what a payment paid off is derived by finance/allocation.py, never stored either.
 """
+import unicodedata
 from collections import Counter, defaultdict
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
@@ -173,14 +180,19 @@ class FeeItem(models.Model):
 class FeeStructureQuerySet(models.QuerySet):
     """Fee-table rows. Bulk writes check the lock too, so nothing slips past it."""
 
+    @staticmethod
+    def _locking_invoices():
+        """Invoices priced from a fee table. Invoices migrated from FeeRecords were not (their
+        amount is the old FeeRecord's), and their grade may be a guess for past terms, so they
+        never lock a fee table (critic round 1, defect 5)."""
+        return Invoice.objects.filter(voided_at__isnull=True, migrated_from__isnull=True)
+
     def locked_for(self, term, grade) -> bool:
-        """True when (term, grade) has a non-void invoice, which freezes its fee table."""
-        return Invoice.objects.filter(term=term, grade=grade, voided_at__isnull=True).exists()
+        """True when (term, grade) has a non-void, fee-table-priced invoice, which freezes its fee table."""
+        return self._locking_invoices().filter(term=term, grade=grade).exists()
 
     def locked_grades(self, term) -> set[str]:
-        return set(
-            Invoice.objects.filter(term=term, voided_at__isnull=True).values_list("grade", flat=True).distinct()
-        )
+        return set(self._locking_invoices().filter(term=term).values_list("grade", flat=True).distinct())
 
     def _assert_unlocked(self, pairs) -> None:
         for term_id in sorted({t for t, _ in pairs}):
@@ -615,7 +627,7 @@ class Invoice(models.Model):
             if locked.is_void:
                 raise ValidationError({"invoice": "This invoice is void. Adjust the student's current invoice instead."})
             line = InvoiceLine(invoice=locked, kind=kind, amount=amount, description=(description or "").strip(),
-                               fee_item=fee_item, created_by=created_by)
+                               fee_item=fee_item, created_by=created_by, is_adjustment=True)
             line.save()  # InvoiceLine.save enforces "not void" and "discount <= total"
             return line
 
@@ -662,6 +674,10 @@ class InvoiceLine(models.Model):
     amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
     created_at = models.DateTimeField(default=timezone.now)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    is_adjustment = models.BooleanField(
+        default=False, editable=False,
+        help_text="Added after the invoice was issued (Invoice.add_line). Statements list these as their own entries.",
+    )
 
     objects = InvoiceLineQuerySet.as_manager()
 
@@ -700,3 +716,413 @@ class InvoiceLine(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ImmutableRowError("Invoice lines are never deleted. Add a correcting line instead.")
+
+
+# ---------------------------------------------------------------------------
+# Payments and receipts
+# ---------------------------------------------------------------------------
+
+
+class PaymentMethod(models.TextChoices):
+    CASH = "cash", "Cash"
+    MPESA = "mpesa", "M-Pesa"
+    BANK = "bank", "Bank transfer or deposit"
+    CHEQUE = "cheque", "Cheque"
+    # Written only by the FeeRecord data migration: money recorded before finance existed.
+    OPENING_BALANCE = "opening_balance", "Opening balance (migrated)"
+
+
+# What the bursar can record by hand. OPENING_BALANCE is deliberately not here.
+ENTERABLE_METHODS = (PaymentMethod.CASH, PaymentMethod.MPESA, PaymentMethod.BANK, PaymentMethod.CHEQUE)
+REFERENCE_REQUIRED = (PaymentMethod.MPESA, PaymentMethod.BANK, PaymentMethod.CHEQUE)
+# Guarded references: one open payment per (reference, student); several students may share
+# one transaction (siblings) up to its total. Cheque numbers repeat across banks, so not them.
+REFERENCE_UNIQUE = (PaymentMethod.MPESA, PaymentMethod.BANK)
+REFERENCE_LABEL = {PaymentMethod.MPESA: "M-Pesa code", PaymentMethod.BANK: "bank reference",
+                   PaymentMethod.CHEQUE: "cheque number", PaymentMethod.CASH: "reference"}
+MPESA_CODE_LENGTH = 10
+# Longest reference stored, after normalise_reference. One number for Payment.reference,
+# ReferenceLock.reference and the API serializer, so typable input can never reach the
+# database too long for its column (critic round 2 defect A: a pasted bank narration was a 500).
+REFERENCE_MAX_LENGTH = 60
+EARLIEST_PAID_ON = date(2000, 1, 1)
+
+
+# Unicode categories that print as nothing or as blank space: space separators (incl. U+00A0),
+# line/paragraph separators, control characters (tab, newline) and format characters
+# (U+200B zero-width space, U+200D, U+FEFF byte-order mark, U+2060 word joiner...).
+_INVISIBLE = {"Zs", "Zl", "Zp", "Cc", "Cf"}
+
+
+def normalise_reference(method: str, raw) -> str:
+    """The form a reference is stored and compared in (owner decision 3, 2026-12-04).
+
+    First NFKC (full-width "ＱＧＨ" -> "QGH"). M-Pesa and bank: every invisible character
+    (see _INVISIBLE) removed and upper-cased, so "qgh7 xk2l9p", "QGH7\u200bXK2L9P" and
+    "QGH7XK2L9P" are one code and the duplicate guard (a plain DB unique index) sees one.
+    Cheque and cash: format characters removed, other blanks collapsed to single spaces.
+
+    Idempotent: one pass can leave a string a second pass would change (upper-casing "ΐ" gives
+    a decomposed sequence NFKC recomposes; removing U+200B between a letter and an accent lets
+    them compose), so the pass repeats until nothing changes (critic round 3 defect G). The
+    stored value, the lock key and the length check therefore always agree.
+    """
+    text = str(raw or "")
+    for _ in range(8):  # converges in 2-3 passes; the bound only guards against a Unicode surprise
+        once = _normalise_once(method, text)
+        if once == text:
+            return once
+        text = once
+    return text
+
+
+def _normalise_once(method: str, raw: str) -> str:
+    text = unicodedata.normalize("NFKC", raw)
+    if method in REFERENCE_UNIQUE:
+        return "".join(ch for ch in text if unicodedata.category(ch) not in _INVISIBLE).upper()
+    text = "".join(" " if unicodedata.category(ch) in _INVISIBLE - {"Cf"} else ch
+                   for ch in text if unicodedata.category(ch) != "Cf")
+    return " ".join(text.split())
+
+
+def reference_length_problem(method: str, reference) -> str | None:
+    """The error for a reference too long to store, or None. `reference` in any form: it is
+    measured normalised, so blanks the bursar typed do not count against the limit."""
+    stored = normalise_reference(method, reference)
+    if len(stored) <= REFERENCE_MAX_LENGTH:
+        return None
+    label = REFERENCE_LABEL.get(method, "reference")
+    return (f"The {label} is {len(stored)} characters; at most {REFERENCE_MAX_LENGTH} fit. "
+            "Enter only the code or reference number, not the whole bank narration.")
+
+
+class ReferenceLock(models.Model):
+    """One row per M-Pesa code / bank reference ever recorded: the row a split payment locks.
+
+    Two bursars splitting one transaction at once both lock this row first (select_for_update),
+    so the second waits, then sees the first part and cannot push the sum past the total.
+    A plain row lock, not an advisory lock, so it is the same mechanism as DocumentSequence.
+    Keyed on the normalised reference alone: M-Pesa and bank share one namespace (an M-Pesa
+    paybill shows its code on the bank statement), so the same code entered once as M-Pesa and
+    once as bank takes the same lock and meets the same duplicate and split rules.
+    """
+
+    reference = models.CharField(max_length=REFERENCE_MAX_LENGTH, unique=True)
+
+    def __str__(self) -> str:
+        return self.reference
+
+
+class DuplicateIdempotencyKey(Exception):
+    """A payment with this Idempotency-Key already exists; `existing` is that payment."""
+
+    def __init__(self, existing):
+        super().__init__(existing.receipt_number)
+        self.existing = existing
+
+
+class PaymentQuerySet(AppendOnlyQuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        # bulk_create skips save(): no receipt number, no reference checks.
+        raise ImmutableRowError("Payments are recorded one at a time, each with its own receipt number.")
+
+    bulk_create.queryset_only = True
+
+    def open(self):
+        return self.filter(voided_at__isnull=True)
+
+
+def _today():
+    return timezone.localdate()
+
+
+class Payment(models.Model):
+    """Money received from (or on behalf of) one student. One row, one numbered receipt.
+
+    Never edited or deleted after posting; a mistake is voided (with a reason) and re-entered.
+    What the payment paid off is not stored: finance/allocation.py derives it, oldest debt
+    first, every time it is shown, so voiding anything needs no repair of stored state.
+    """
+
+    PREFIX = "RCT"
+    Method = PaymentMethod
+
+    receipt_number = models.CharField(max_length=20, unique=True, editable=False)
+    student = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payments",
+                                limit_choices_to={"role": STUDENT})
+    amount = models.DecimalField(**MONEY, validators=[MinValueValidator(CENTS)])
+    method = models.CharField(max_length=20, choices=PaymentMethod.choices)
+    reference = models.CharField(
+        max_length=REFERENCE_MAX_LENGTH, blank=True,
+        help_text="M-Pesa code, bank reference or cheque number. Required except for cash.",
+    )
+    paid_on = models.DateField(default=_today, help_text="The day the money was received. Not in the future.")
+    received_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    note = models.CharField(max_length=300, blank=True)
+    transaction_total = models.DecimalField(
+        **MONEY, null=True, blank=True, validators=[MinValueValidator(CENTS)],
+        help_text="M-Pesa and bank only: the whole transaction's amount. One payment split between siblings "
+                  "is several receipts with the same reference and total; their amounts never add up to more. "
+                  "Defaults to this payment's amount.",
+    )
+    # Opening balances only: the migrated invoice this money was recorded against before
+    # finance existed. The allocation pays that invoice first, so per-term figures survive
+    # the migration unchanged. Ordinary payments never carry it (oldest debt first).
+    applies_to = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="opening_payments", editable=False)
+    idempotency_key = models.CharField(
+        max_length=64, blank=True, editable=False,
+        help_text="The Idempotency-Key header of the request that recorded it, so a double submit returns "
+                  "this receipt instead of creating a second one.",
+    )
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    objects = PaymentQuerySet.as_manager()
+
+    VOID_FIELDS = ("voided_at", "voided_by", "void_reason")
+
+    class Meta:
+        ordering = ("-paid_on", "-id")
+        constraints = [
+            # Method is not part of the key: M-Pesa and bank are one reference namespace.
+            models.UniqueConstraint(
+                fields=("reference", "student"),
+                condition=Q(voided_at__isnull=True, method__in=list(REFERENCE_UNIQUE)),
+                name="unique_open_payment_reference_per_student",
+                violation_error_message="This reference is already on a receipt for this student.",
+            ),
+            models.CheckConstraint(
+                condition=(Q(method__in=list(REFERENCE_UNIQUE), transaction_total__gte=F("amount"))
+                           | (~Q(method__in=list(REFERENCE_UNIQUE)) & Q(transaction_total__isnull=True))),
+                name="payment_transaction_total_valid",
+                violation_error_message="M-Pesa and bank payments carry a transaction total of at least their "
+                                        "amount; other methods carry none.",
+            ),
+            models.UniqueConstraint(
+                fields=("idempotency_key",), condition=~Q(idempotency_key=""), name="unique_payment_idempotency_key",
+            ),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(method__in=[PaymentMethod.CASH, PaymentMethod.OPENING_BALANCE]) | ~Q(reference=""),
+                name="payment_reference_required",
+                violation_error_message="A reference is required for M-Pesa, bank and cheque payments.",
+            ),
+            models.CheckConstraint(
+                condition=Q(applies_to__isnull=True) | Q(method=PaymentMethod.OPENING_BALANCE),
+                name="payment_applies_to_only_opening_balance",
+            ),
+            models.CheckConstraint(
+                condition=(Q(voided_at__isnull=True, voided_by__isnull=True, void_reason="")
+                           | (Q(voided_at__isnull=False, voided_by__isnull=False) & ~Q(void_reason=""))),
+                name="payment_void_fields_complete",
+                violation_error_message="A voided payment needs who voided it, when, and why.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.receipt_number
+
+    @property
+    def is_void(self) -> bool:
+        return self.voided_at is not None
+
+    def siblings(self):
+        """Other open M-Pesa or bank payments carrying the same reference (a split), oldest first.
+
+        Either method: a code entered as M-Pesa and later as bank is the same transaction.
+        """
+        if self.method not in REFERENCE_UNIQUE or not self.reference:
+            return []
+        return list(Payment.objects.open().filter(method__in=REFERENCE_UNIQUE, reference=self.reference)
+                    .exclude(pk=self.pk).select_related("student").order_by("id"))
+
+    def normalise(self):
+        """Put client input in stored form. Idempotent; clean() and idempotency replays use it."""
+        self.reference = normalise_reference(self.method, self.reference)
+        self.note = (self.note or "").strip()
+        if self.method in REFERENCE_UNIQUE and self.transaction_total is None:
+            self.transaction_total = self.amount
+
+    def check_reference_length(self):
+        """Refuse a reference longer than REFERENCE_MAX_LENGTH (in stored, normalised form)."""
+        if problem := reference_length_problem(self.method, self.reference):
+            raise ValidationError({"reference": problem})
+
+    def clean(self):
+        errors = {}
+        if self.student_id and self.student.role != STUDENT:
+            errors["student"] = "Payments can only be recorded for students."
+        if self.method == PaymentMethod.OPENING_BALANCE:
+            errors["method"] = ("Opening balances come only from the fee-record migration. "
+                                "Record the payment as cash, M-Pesa, bank or cheque.")
+        self.normalise()
+        label = REFERENCE_LABEL.get(self.method, "reference")
+        if self.transaction_total is not None and self.method not in REFERENCE_UNIQUE:
+            errors["transaction_total"] = "Only M-Pesa and bank payments carry a transaction total."
+        if self.method in REFERENCE_REQUIRED and not self.reference:
+            errors["reference"] = f"Enter the {label}. It is required for {self.get_method_display()} payments."
+        elif self.method == PaymentMethod.MPESA and not (
+            len(self.reference) == MPESA_CODE_LENGTH and self.reference.isascii() and self.reference.isalnum()
+        ):
+            errors["reference"] = (f"An M-Pesa code is {MPESA_CODE_LENGTH} letters and digits, like QGH7XK2L9P. "
+                                   f'"{self.reference}" is not.')
+        elif self.method in REFERENCE_UNIQUE and (problem := self.split_problem()):
+            errors.update(problem)
+        if self.paid_on and self.paid_on > _today():
+            errors["paid_on"] = (f"{self.paid_on:%d %b %Y} is in the future. Enter the day the money was "
+                                 "actually received.")
+        elif self.paid_on and self.paid_on < EARLIEST_PAID_ON:
+            # Almost certainly a typo (1027 for 2027), and it would open a receipt series for that year.
+            errors["paid_on"] = f"{self.paid_on:%d %b %Y} is too far back. Check the year."
+        if errors:
+            raise ValidationError(errors)
+
+    def split_problem(self) -> dict | None:
+        """Owner decision 5: the guarded sibling split. None when this part may be recorded.
+
+        - never the same reference twice for one student (among open payments);
+        - every part of one reference carries the same transaction total;
+        - the open parts never add up to more than that total.
+        Authoritative only under the ReferenceLock row lock taken in save().
+        """
+        if self.amount is None or self.transaction_total is None:
+            return None
+        label = REFERENCE_LABEL[self.method]
+        name = f"{label[0].upper()}{label[1:]} {self.reference}"
+        if self.amount > self.transaction_total:
+            return {"amount": f"{self.amount:,.2f} is more than the transaction total of {self.transaction_total:,.2f}."}
+        parts = self.siblings()
+        if not parts:
+            return None
+        listed = ", ".join(f"{p.receipt_number} ({p.student.get_full_name() or p.student.username}, "
+                           f"{p.amount:,.2f})" for p in parts)
+        mine = [p for p in parts if p.student_id == self.student_id]
+        if mine:
+            return {"reference": (f"{name} is already on receipt {mine[0].receipt_number} "
+                                  f"({mine[0].get_method_display()}, {mine[0].paid_on:%d %b %Y}) for this student. "
+                                  "Void that receipt first if it was entered by mistake.")}
+        total = parts[0].transaction_total
+        if any(p.transaction_total != total for p in parts) or self.transaction_total != total:
+            return {"transaction_total": (f"{name} is already on receipt(s) {listed} with a transaction total of "
+                                          f"{total:,.2f}. A split must use that same total.")}
+        used = sum((p.amount for p in parts), ZERO)
+        if used + self.amount > total:
+            return {"amount": (f"{name} totals {total:,.2f}; receipt(s) {listed} already use {used:,.2f}, "
+                               f"so at most {total - used:,.2f} is left.")}
+        return None
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            with transaction.atomic():
+                self._assert_only_voiding()
+                return super().save(*args, **kwargs)
+        if self.receipt_number:
+            raise ValidationError({"receipt_number": "Receipt numbers are assigned automatically."})
+        with transaction.atomic():
+            self.normalise()
+            # Before the lock: the lock row's column is as long as ours, so an over-long
+            # reference must be refused here as a ValidationError, never reach the INSERT
+            # below as a DataError (HTTP 500).
+            self.check_reference_length()
+            if self.method in REFERENCE_UNIQUE and self.reference:
+                # Serialise every write for this reference: the split checks in clean() then
+                # see all committed parts, so two parallel parts cannot overshoot the total.
+                ReferenceLock.objects.select_for_update().get_or_create(reference=self.reference)
+            self.full_clean(exclude=("receipt_number",))
+            # Allocated inside this transaction: if the insert below fails, the increment
+            # rolls back with it and the number is handed out again (no gaps).
+            self.receipt_number = DocumentSequence.next_number(self.PREFIX, self.paid_on.year)
+            try:
+                with transaction.atomic():
+                    super().save(*args, **kwargs)
+            except IntegrityError:
+                # Lost a race against a concurrent insert that passed the same checks.
+                self.receipt_number, self.pk = "", None
+                self._raise_conflict()
+                raise
+
+    def _raise_conflict(self):
+        if self.idempotency_key:
+            existing = Payment.objects.filter(idempotency_key=self.idempotency_key).first()
+            if existing is not None:
+                raise DuplicateIdempotencyKey(existing)
+        if self.method in REFERENCE_UNIQUE and (problem := self.split_problem()):
+            raise ValidationError(problem)
+
+    def _assert_only_voiding(self):
+        before = Payment.objects.filter(pk=self.pk).values().first()
+        if before is None:
+            raise ImmutableRowError("This payment no longer exists.")
+        for field in self._meta.concrete_fields:
+            if field.attname == "id" or field.name in self.VOID_FIELDS:
+                continue
+            if getattr(self, field.attname) != before[field.attname]:
+                raise ImmutableRowError(f"Recorded payments cannot be edited ({field.name}). Void it and record it again.")
+        if before["voided_at"] is not None:
+            raise ImmutableRowError("This payment is already void.")
+
+    def delete(self, *args, **kwargs):
+        raise ImmutableRowError("Payments are never deleted. Void it instead.")
+
+    def void(self, *, by, reason) -> "Payment":
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError({"reason": "Say why this payment is being voided."})
+        with transaction.atomic():
+            # The row lock makes a second, concurrent void wait, then see voided_at and refuse.
+            locked = Payment.objects.select_for_update().get(pk=self.pk)
+            if locked.is_void:
+                raise ValidationError({"payment": f"Receipt {locked.receipt_number} is already void."})
+            locked.voided_at, locked.voided_by, locked.void_reason = timezone.now(), by, reason[:300]
+            locked.save()
+        self.refresh_from_db()
+        return self
+
+
+class MigratedFeeRecord(models.Model):
+    """Audit trail of the FeeRecord -> finance migration: one row per FeeRecord (partly) moved.
+
+    `fee_record_id` is a plain integer, not a foreign key, so this history outlives the
+    FeeRecord table (dropped in the last Phase 5 item). A FeeRecord with no row here was not
+    migrated at all; `manage.py fee_records_report` lists those with the reason. Outcomes
+    (owner decision 4, 2026-12-04):
+      - complete: an invoice for amount_due (`invoice`) and, if anything was paid, an
+        opening-balance payment earmarked to it.
+      - kept_finance_invoice: finance had already billed that student + term, so that invoice
+        stays the bill and amount_due is NOT migrated; amount_paid moved as an opening balance
+        earmarked to the existing invoice (`payment.applies_to`). `invoice` stays empty.
+      - awaiting_class: the student had no class, so no invoice could be issued; amount_paid
+        moved as an opening-balance credit (no earmark) and amount_due waits. Once the
+        student is in a class, `fee_records_report --migrate` issues the invoice and this row
+        becomes `complete`. `fee_records_report --check` fails while any row waits with due > 0.
+    Only finance/fee_records.py (historical models) writes or updates these rows.
+    """
+
+    class Outcome(models.TextChoices):
+        COMPLETE = "complete", "Invoice and payment migrated"
+        KEPT_FINANCE_INVOICE = "kept_finance_invoice", "Finance invoice kept; only the money moved"
+        AWAITING_CLASS = "awaiting_class", "Money moved as credit; amount due waits for a class"
+
+    fee_record_id = models.PositiveIntegerField(unique=True)
+    student = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    term = models.ForeignKey(Term, on_delete=models.PROTECT, related_name="+")
+    amount_due = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
+    outcome = models.CharField(max_length=30, choices=Outcome.choices, default=Outcome.COMPLETE)
+    # The invoice the migration issued (complete only). Migrated invoices never lock a fee table.
+    invoice = models.OneToOneField(Invoice, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="migrated_from")
+    payment = models.OneToOneField(Payment, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="migrated_from")
+    migrated_at = models.DateTimeField(default=timezone.now)
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("fee_record_id",)
+
+    def __str__(self) -> str:
+        return f"FeeRecord #{self.fee_record_id} -> invoice {self.invoice_id}"

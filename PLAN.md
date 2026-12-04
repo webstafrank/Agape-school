@@ -87,10 +87,11 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
       InvoiceLine, DocumentSequence; bursar API with idempotent "generate invoices for term";
       tests: idempotency, gapless invoice numbers, permission matrix
       — owner decisions: fees per grade per term; optional items are a per-student opt-in (StudentFeeOption); a grade's fee table locks once invoiced (corrections = adjustment lines, void all to unlock). Tournament of 2 isolated builders vs frozen rubric (/tmp/finance-invoices/critique/rubric.md): model-level variant won (rules on models/querysets, so admin/shell/item 3 can't bypass them); round 1 fixes + grafts, round 2 critic PASS (8/8 MUSTs, 32/36 mutants killed), its 2 low findings fixed. Invoice numbers INV-<term year>-NNNNN, school order, gapless incl. rollback; concurrency test run on PostgreSQL. 430 backend tests (sqlite) + 121 finance/bursar tests on PostgreSQL
-- [ ] Payments + receipts + void + student statements; data migration from `FeeRecord`
+- [x] Payments + receipts + void + student statements; data migration from `FeeRecord`
       (balances identical before/after); `/api/fees/` served from finance with unchanged
       response shape; object-level tests (student A cannot read B's invoice/receipt by ID);
       duplicate M-Pesa/bank reference rejected
+      — owner decisions 2026-12-03/04: oldest debt first (derived), overpay = credit, refs required for mpesa/bank/cheque, mpesa+bank one normalised namespace, guarded sibling split, FeeRecord migration keeps the money (fee_records_report --check is a deploy gate). 1 builder + cold critic (rubric /tmp/finance-payments/critique/rubric.md): round 1 FAIL (void-reason leak, lost payments on clash, idempotency), round 2 FAIL (long ref 500, mpesa/bank double credit), round 3 PASS; its LOW defect G (normalisation not idempotent) fixed. 632 backend tests on PostgreSQL, 0 skipped; 443 frontend tests. Open LOW: no amount cap, credit-only student awaiting a class sees empty Fees page.
 - [ ] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
 - [ ] Report endpoints (term summary, defaulters, expenses by category, income vs
       expenditure by month) with `?format=csv`; tests assert exact Decimal totals

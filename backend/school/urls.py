@@ -11,6 +11,5 @@ router.register("classes", views.SchoolClassViewSet, basename="class")
 router.register("results", views.ResultViewSet, basename="result")
 router.register("announcements", views.AnnouncementViewSet, basename="announcement")
 router.register("timetable", views.TimetableViewSet, basename="timetable")
-router.register("fees", views.FeeRecordViewSet, basename="fee")
 
 urlpatterns = [path("me/", views.MeView.as_view(), name="school-me"), *router.urls]

@@ -77,6 +77,8 @@ type RequestOptions = {
    * seconds (incremental static regeneration). Use only for public data.
    */
   revalidate?: number;
+  /** Extra request headers, e.g. Idempotency-Key. Cannot override Accept, Content-Type or Authorization. */
+  headers?: Record<string, string>;
 };
 
 async function parseBody(res: Response): Promise<unknown> {
@@ -89,8 +91,8 @@ async function parseBody(res: Response): Promise<unknown> {
   }
 }
 
-function send(path: string, { method = "GET", body, revalidate }: RequestOptions, accessToken?: string) {
-  const headers: Record<string, string> = { Accept: "application/json" };
+function send(path: string, { method = "GET", body, revalidate, headers: extra }: RequestOptions, accessToken?: string) {
+  const headers: Record<string, string> = { ...extra, Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   return fetch(`${API_BASE_URL}${path}`, {
@@ -797,6 +799,143 @@ export type FinanceSetupStatus = {
   open_invoices: number;
 };
 
+// --- Payments, receipts, statements --------------------------------------------
+// What a payment paid off is derived on the server (oldest debt first) every time it is
+// shown, so it can change: credit pays the next invoice issued; voids move money.
+
+/** Methods the bursar can record. "opening_balance" exists only on migrated rows. */
+export type PaymentMethod = "cash" | "mpesa" | "bank" | "cheque";
+
+export type PaymentAllocation = {
+  applied: { invoice: number; invoice_number: string; term: { id: number; label: string }; amount: string }[];
+  /** Money no open invoice needs yet; it pays the next invoice issued. */
+  credit: string;
+};
+
+export type Payment = {
+  id: number;
+  receipt_number: string;
+  student: { id: number; name: string; username: string };
+  amount: string;
+  method: PaymentMethod | "opening_balance";
+  method_label: string;
+  /** Normalised by the server (M-Pesa and bank: upper-case, every space and invisible character removed). */
+  reference: string;
+  /** "YYYY-MM-DD" */
+  paid_on: string;
+  /**
+   * M-Pesa and bank only (null otherwise): the whole transaction. One payment split between
+   * siblings is several receipts with the same reference and total; their amounts never exceed it.
+   */
+  transaction_total: string | null;
+  received_by_name: string | null;
+  note: string;
+  created_at: string;
+  voided: boolean;
+  voided_at: string | null;
+  voided_by_name: string | null;
+  void_reason: string;
+  allocation: PaymentAllocation;
+};
+
+export type PaymentInput = {
+  student: number;
+  amount: string;
+  method: PaymentMethod;
+  /** Required for mpesa, bank and cheque. */
+  reference?: string;
+  /** Defaults to today on the server; future dates are refused. */
+  paid_on?: string;
+  note?: string;
+  /**
+   * M-Pesa and bank only: the transaction's full amount when one payment covers several children.
+   * Defaults to amount. Every part must send the same total; the parts may not add up to more.
+   */
+  transaction_total?: string;
+};
+
+export type PaymentFilters = {
+  student?: number;
+  method?: PaymentMethod | "opening_balance";
+  voided?: boolean;
+  /** "YYYY-MM-DD", inclusive. */
+  date_from?: string;
+  date_to?: string;
+};
+
+/** A student's own receipt (GET /api/finance/me/receipts/): never void, no internal note. */
+export type Receipt = Pick<
+  Payment,
+  "id" | "receipt_number" | "student" | "amount" | "method" | "method_label" | "reference" | "paid_on"
+  | "transaction_total" | "received_by_name" | "created_at" | "allocation"
+>;
+
+export type StatementInvoice = {
+  id: number;
+  number: string;
+  issued_at: string;
+  voided: boolean;
+  void_reason: string;
+  charges: string;
+  discounts: string;
+  total: string;
+  paid: string;
+  outstanding: string;
+  lines: { id: number; kind: InvoiceLineKind; description: string; amount: string; adjustment: boolean; created_at: string }[];
+  /** Which receipts paid this invoice, and how much of each. */
+  paid_by: { payment: number; receipt_number: string; amount: string }[];
+};
+
+export type StatementLedgerEntry = {
+  /** "YYYY-MM-DD" */
+  date: string;
+  kind: "invoice" | "adjustment" | "payment";
+  /** Invoice or receipt number. */
+  reference: string;
+  description: string;
+  term: number | null;
+  debit: string;
+  credit: string;
+  /** Running balance after this entry. Void entries are listed but do not move it. */
+  balance: string;
+  voided: boolean;
+  void_reason: string;
+};
+
+export type Statement = {
+  student: {
+    id: number;
+    name: string;
+    username: string;
+    class: { id: number; name: string; grade: Grade; grade_label: string; year: number } | null;
+  };
+  as_at: string;
+  /** Oldest term first. billed/paid exclude void invoices; balance = billed - paid. */
+  terms: {
+    term: { id: number; label: string; year: number; start_date: string };
+    billed: string;
+    paid: string;
+    balance: string;
+    invoices: StatementInvoice[];
+  }[];
+  payments: {
+    id: number;
+    receipt_number: string;
+    paid_on: string;
+    amount: string;
+    method: Payment["method"];
+    method_label: string;
+    reference: string;
+    voided: boolean;
+    void_reason: string;
+    applied: PaymentAllocation["applied"];
+    credit: string;
+  }[];
+  ledger: StatementLedgerEntry[];
+  /** balance is negative when the school holds credit; credit is that amount as a positive figure. */
+  totals: { billed: string; paid: string; balance: string; credit: string };
+};
+
 const flag = (b?: boolean) => (b === undefined ? undefined : String(b));
 
 export const financeApi = {
@@ -840,4 +979,28 @@ export const financeApi = {
     apiFetch<Invoice>(`/api/finance/invoices/${id}/lines/`, { method: "POST", body: line }),
   voidInvoice: (id: number, reason: string) =>
     apiFetch<Invoice>(`/api/finance/invoices/${id}/void/`, { method: "POST", body: { reason } }),
+
+  payments: (params: PaymentFilters = {}) =>
+    apiFetch<Payment[]>(`/api/finance/payments/${qs({ ...params, voided: flag(params.voided) })}`),
+  payment: (id: number) => apiFetch<Payment>(`/api/finance/payments/${id}/`),
+  /**
+   * Record a payment. Pass one `idempotencyKey` per payment form (e.g. crypto.randomUUID()
+   * when the form opens) and reuse it on retries: a double submit then returns the receipt
+   * already issued instead of creating a second one. The same key with any field changed is a
+   * 400; the same key after that receipt was voided is a 409 (record it again with a new key).
+   */
+  recordPayment: (data: PaymentInput, idempotencyKey?: string) =>
+    apiFetch<Payment>("/api/finance/payments/", {
+      method: "POST",
+      body: data,
+      ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+    }),
+  voidPayment: (id: number, reason: string) =>
+    apiFetch<Payment>(`/api/finance/payments/${id}/void/`, { method: "POST", body: { reason } }),
+  statement: (studentId: number) => apiFetch<Statement>(`/api/finance/students/${studentId}/statement/`),
+
+  // The signed-in student's own (students only; everyone else gets 403).
+  myStatement: () => apiFetch<Statement>("/api/finance/me/statement/"),
+  myReceipts: () => apiFetch<Receipt[]>("/api/finance/me/receipts/"),
+  myReceipt: (id: number) => apiFetch<Receipt>(`/api/finance/me/receipts/${id}/`),
 };

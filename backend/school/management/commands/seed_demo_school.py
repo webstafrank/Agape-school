@@ -3,6 +3,7 @@ from datetime import date, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -109,6 +110,9 @@ class Command(BaseCommand):
 
         FeeRecord.objects.update_or_create(student=student, term=term1, defaults={"amount_due": 32000, "amount_paid": 32000})
         FeeRecord.objects.update_or_create(student=student, term=term2, defaults={"amount_due": 32000, "amount_paid": 14500})
+        # The Fees page reads finance now: move the demo FeeRecords the way production's were
+        # moved (finance.0003). By command name, so school still imports nothing from finance.
+        call_command("fee_records_report", "--migrate", stdout=self.stdout)
 
         self.stdout.write(self.style.SUCCESS(
             "Demo school ready. Sign in as TEST-STU-001, TEST-STAFF-01, test-admin or test-bursar."

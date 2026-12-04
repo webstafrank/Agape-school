@@ -4,6 +4,7 @@ import {
   ApiError,
   PHONE_PATTERN,
   changePassword,
+  financeApi,
   getGallery,
   getHealth,
   getMe,
@@ -156,5 +157,57 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE_URL}/api/gallery/?kind=photo`);
     expect(fetchMock.mock.calls[1][0]).toBe(`${API_BASE_URL}/api/gallery/`);
     expect(authHeader(0)).toBeUndefined();
+  });
+});
+
+describe("financeApi: payments, receipts, statements", () => {
+  const init = (call: number) => fetchMock.mock.calls[call][1] as RequestInit;
+  const headers = (call: number) => init(call).headers as Record<string, string>;
+
+  beforeEach(() => tokenStore.set({ access: "a", refresh: "r" }));
+
+  it("calls every new endpoint at the right URL and method", async () => {
+    fetchMock.mockImplementation(async () => json(200, {}));
+    await financeApi.payments({ student: 7, method: "mpesa", voided: false, date_from: "2027-01-01", date_to: "2027-01-31" });
+    await financeApi.payments();
+    await financeApi.payment(3);
+    await financeApi.voidPayment(3, "Wrong student");
+    await financeApi.statement(7);
+    await financeApi.myStatement();
+    await financeApi.myReceipts();
+    await financeApi.myReceipt(3);
+    const calls = fetchMock.mock.calls.map(([url, req]) => `${(req as RequestInit).method} ${String(url).replace(API_BASE_URL, "")}`);
+    expect(calls).toEqual([
+      "GET /api/finance/payments/?student=7&method=mpesa&voided=false&date_from=2027-01-01&date_to=2027-01-31",
+      "GET /api/finance/payments/",
+      "GET /api/finance/payments/3/",
+      "POST /api/finance/payments/3/void/",
+      "GET /api/finance/students/7/statement/",
+      "GET /api/finance/me/statement/",
+      "GET /api/finance/me/receipts/",
+      "GET /api/finance/me/receipts/3/",
+    ]);
+    expect(init(3).body).toBe(JSON.stringify({ reason: "Wrong student" }));
+  });
+
+  it("recordPayment sends the Idempotency-Key header when given, and nothing extra otherwise", async () => {
+    fetchMock.mockImplementation(async () => json(201, { receipt_number: "RCT-2027-00001" }));
+    const data = { student: 7, amount: "5000.00", method: "mpesa" as const, reference: "QGH7XK2L9P", transaction_total: "8000.00" };
+    await financeApi.recordPayment(data, "form-123");
+    await financeApi.recordPayment(data);
+    expect(init(0).method).toBe("POST");
+    expect(init(0).body).toBe(JSON.stringify(data));
+    expect(headers(0)["Idempotency-Key"]).toBe("form-123");
+    expect(headers(0).Authorization).toBe("Bearer a");
+    expect(headers(1)).not.toHaveProperty("Idempotency-Key");
+  });
+
+  it("a duplicate reference comes back as an ApiError carrying the field message", async () => {
+    fetchMock.mockResolvedValueOnce(json(400, { reference: ["M-Pesa code QGH7XK2L9P is already on receipt RCT-2027-00001"] }));
+    const err = await financeApi
+      .recordPayment({ student: 7, amount: "1.00", method: "mpesa", reference: "QGH7XK2L9P" })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).data).toEqual({ reference: ["M-Pesa code QGH7XK2L9P is already on receipt RCT-2027-00001"] });
   });
 });

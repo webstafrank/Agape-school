@@ -10,7 +10,6 @@ from rest_framework.views import APIView
 
 from .models import (
     Announcement,
-    FeeRecord,
     Result,
     SchoolClass,
     StudentProfile,
@@ -33,7 +32,6 @@ from .permissions import (
 from .serializers import (
     AnnouncementSerializer,
     ContactUpdateSerializer,
-    FeeRecordSerializer,
     ResultGridSerializer,
     ResultSerializer,
     ResultSheetSerializer,
@@ -219,15 +217,5 @@ class TimetableViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
 
-class FeeRecordViewSet(viewsets.ReadOnlyModelViewSet):
-    """Students: their own fee records. Admin: all. Staff: no access."""
-
-    permission_classes = (IsAuthenticated, RoleIn)
-    allowed_roles = (STUDENT, ADMIN)
-    serializer_class = FeeRecordSerializer
-
-    def get_queryset(self):
-        qs = FeeRecord.objects.select_related("term")
-        if role_of(self.request.user) == STUDENT:
-            qs = qs.filter(student=self.request.user)
-        return qs
+# /api/school/fees/ is served by finance.views.SchoolFeesViewSet (finance/school_urls.py), with
+# the same response shape, from invoices and payments. FeeRecord is no longer read here.
