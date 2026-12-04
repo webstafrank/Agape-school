@@ -10,5 +10,13 @@ router.register("fee-structures", views.FeeStructureViewSet, basename="fee-struc
 router.register("fee-options", views.StudentFeeOptionViewSet, basename="fee-option")
 router.register("students", views.StudentListViewSet, basename="finance-student")
 router.register("invoices", views.InvoiceViewSet, basename="invoice")
+router.register("payments", views.PaymentViewSet, basename="payment")
+# Students only, their own rows.
+router.register("me/receipts", views.MyReceiptViewSet, basename="my-receipt")
 
-urlpatterns = [path("setup-status/", views.SetupStatusView.as_view(), name="finance-setup-status"), *router.urls]
+urlpatterns = [
+    path("setup-status/", views.SetupStatusView.as_view(), name="finance-setup-status"),
+    path("students/<int:pk>/statement/", views.StudentStatementView.as_view(), name="finance-student-statement"),
+    path("me/statement/", views.MyStatementView.as_view(), name="finance-my-statement"),
+    *router.urls,
+]

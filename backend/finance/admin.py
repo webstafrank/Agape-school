@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from .models import DocumentSequence, FeeItem, FeeStructure, Invoice, InvoiceLine, StudentFeeOption
+from .models import (
+    DocumentSequence,
+    FeeItem,
+    FeeStructure,
+    Invoice,
+    InvoiceLine,
+    MigratedFeeRecord,
+    Payment,
+    StudentFeeOption,
+)
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -83,3 +92,18 @@ class InvoiceLineAdmin(ReadOnlyAdmin):
 @admin.register(DocumentSequence)
 class DocumentSequenceAdmin(ReadOnlyAdmin):
     list_display = ("prefix", "year", "last_value")
+
+
+@admin.register(Payment)
+class PaymentAdmin(ReadOnlyAdmin):
+    # Recorded and voided only through the finance API (Payment.save / Payment.void).
+    list_display = ("receipt_number", "student", "amount", "method", "reference", "paid_on", "voided_at")
+    list_filter = ("method",)
+    search_fields = ("receipt_number", "reference", "student__username", "student__first_name", "student__last_name")
+    actions = None
+
+
+@admin.register(MigratedFeeRecord)
+class MigratedFeeRecordAdmin(ReadOnlyAdmin):
+    list_display = ("fee_record_id", "student", "term", "amount_due", "amount_paid", "invoice", "payment", "migrated_at")
+    actions = None

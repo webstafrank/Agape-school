@@ -22,6 +22,8 @@ urlpatterns = [
     path('api/gallery/', include('gallery.urls')),
     # School records for the portals (authenticated, role-scoped)
     path('api/school/', include('school.urls')),
+    # Student portal fee balances (/api/school/fees/), served from finance invoices + payments
+    path('api/school/', include('finance.school_urls')),
     # Admin portal (role=admin only)
     path('api/admin/', include('adminapi.urls')),
     # Finance (bursar full access, admin read-only, everyone else 403)
