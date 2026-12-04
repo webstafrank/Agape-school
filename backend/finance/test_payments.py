@@ -254,6 +254,7 @@ def test_overpayment_shows_as_credit_on_the_receipt(billed):
     ({"method": "cheque"}, "reference"),
     ({"paid_on": "2999-01-01"}, "paid_on"),
     ({"paid_on": "yesterday"}, "paid_on"),
+    ({"paid_on": "1027-03-01"}, "paid_on"),
     ({"student": 999999}, "student"),
     ({"student": True}, "student"),
 ])

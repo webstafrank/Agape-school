@@ -31,6 +31,7 @@ Money is Decimal end to end. An invoice total is derived from its lines, never s
 what a payment paid off is derived by finance/allocation.py, never stored either.
 """
 from collections import Counter, defaultdict
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -733,6 +734,7 @@ REFERENCE_UNIQUE = (PaymentMethod.MPESA, PaymentMethod.BANK)
 REFERENCE_LABEL = {PaymentMethod.MPESA: "M-Pesa code", PaymentMethod.BANK: "bank reference",
                    PaymentMethod.CHEQUE: "cheque number", PaymentMethod.CASH: "reference"}
 MPESA_CODE_LENGTH = 10
+EARLIEST_PAID_ON = date(2000, 1, 1)
 
 
 def normalise_reference(method: str, raw) -> str:
@@ -879,6 +881,9 @@ class Payment(models.Model):
         if self.paid_on and self.paid_on > _today():
             errors["paid_on"] = (f"{self.paid_on:%d %b %Y} is in the future. Enter the day the money was "
                                  "actually received.")
+        elif self.paid_on and self.paid_on < EARLIEST_PAID_ON:
+            # Almost certainly a typo (1027 for 2027), and it would open a receipt series for that year.
+            errors["paid_on"] = f"{self.paid_on:%d %b %Y} is too far back. Check the year."
         if errors:
             raise ValidationError(errors)
 
