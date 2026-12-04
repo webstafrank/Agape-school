@@ -800,6 +800,22 @@ def normalise_text(raw) -> str:
     return normalise_reference(PaymentMethod.CASH, raw)
 
 
+def normalise_multiline_text(raw) -> str:
+    """Free text that keeps its line breaks (expense descriptions: owner decision 2026-12-04,
+    after critic round 2 L2; an expense is immutable, so a flattened itemised list could never be
+    restored). Each line is tidied with normalise_text; line endings become "\\n"; blank lines at
+    the ends go and runs of blank lines become one. Idempotent: tidied lines contain no line
+    breaks (normalise_text turns them into spaces), so splitting again yields the same lines."""
+    lines = [normalise_text(line) for line in str(raw or "").splitlines()]
+    out: list[str] = []
+    for line in lines:
+        if line or (out and out[-1]):
+            out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    return "\n".join(out)
+
+
 def is_blank_text(raw) -> bool:
     """True when nothing visible is left: "", blanks, or only invisible characters ("​").
     Used for void reasons on invoices, payments and expenses; a real reason is stored as typed."""
@@ -1351,7 +1367,7 @@ class Expense(models.Model):
         # is stored as "Juma" and ?payee=juma finds it (critic round 1 D5). Lengths are then
         # measured on this form by full_clean in save().
         self.payee = normalise_text(self.payee)
-        self.description = normalise_text(self.description)
+        self.description = normalise_multiline_text(self.description)  # keeps line breaks (L2)
         self.receipt_url = (self.receipt_url or "").strip()
 
     def check_reference_length(self):

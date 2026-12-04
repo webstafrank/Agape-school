@@ -128,7 +128,12 @@ Owner decisions of 2026-12-04, as built in `finance/models.py` (`Expense`, `Expe
   constraints. Payee and description are tidied with `normalise_text` (NFKC; invisible format
   characters such as U+200B, U+FEFF and U+00AD removed; every run of blanks one space; repeated
   until stable) before their length is checked, so "Ju\u200bma" is stored as "Juma" and
-  `?payee=juma` finds it (the search term is tidied the same way). Text fields must be sent as
+  `?payee=juma` finds it (the search term is tidied the same way; a raw search term over 400
+  characters is a 400 before tidying, so padding can never empty the filter and return every
+  expense). The description KEEPS its line breaks (owner decision 2026-12-04: expenses are
+  immutable, so an itemised list must not be flattened): `normalise_multiline_text` tidies each
+  line, turns every line ending into "\n", drops blank lines at the ends and collapses runs of
+  blank lines into one. Text fields must be sent as
   JSON strings: a number is a 400, never coerced to text.
 - **Reference rule**: required for M-Pesa, bank and cheque, optional for cash; stored with the
   same `normalise_reference` as payments (M-Pesa/bank upper-cased with every blank and invisible

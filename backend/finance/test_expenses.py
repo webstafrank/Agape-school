@@ -25,6 +25,7 @@ from .models import (
     ImmutableRowError,
     Invoice,
     Payment,
+    normalise_multiline_text,
 )
 from .test_payments import pg_only, run_in_threads
 
@@ -919,9 +920,47 @@ def test_category_names_are_stored_without_invisible_characters(books):
 def test_payee_and_description_are_stored_without_invisible_characters_and_found(books):
     res = post(books, payee="Ju​ma ﻿Hard­ware", description="Two⁠ pad​locks\n for\tstore")
     assert res.status_code == 201, res.json()
-    assert res.json()["payee"] == "Juma Hardware" and res.json()["description"] == "Two padlocks for store"
+    # Description keeps its line break (owner decision 2026-12-04, critic round 2 L2); each line tidied.
+    assert res.json()["payee"] == "Juma Hardware" and res.json()["description"] == "Two padlocks\nfor store"
     assert ids(books, "payee=juma") == [res.json()["id"]]
     assert ids(books, "payee=ju%E2%80%8Bma") == [res.json()["id"]]  # a pasted search term is tidied too
+
+
+def test_an_itemised_description_keeps_its_lines(books):
+    """Owner decision 2026-12-04 (critic round 2 L2): an expense can never be edited, so line
+    breaks are kept; Windows/Mac/Unicode line endings become "\\n", blank runs become one."""
+    raw = "\r\n  2 padlocks \r\n1​ hasp\r\r\n\n\nlabour  (Juma) \n\n"
+    res = post(books, description=raw)
+    assert res.status_code == 201, res.json()
+    assert res.json()["description"] == "2 padlocks\n1 hasp\n\nlabour\n(Juma)"
+    assert Expense.objects.get(pk=res.json()["id"]).description == "2 padlocks\n1 hasp\n\nlabour\n(Juma)"
+
+
+@pytest.mark.parametrize("raw", [
+    "a\nb", "\n\n", "x\r\ny\rz", "e​́\nΐ", " p\u0085q\x0bv\x0cw", " \t\n ​ \n", "ﷺ\n…",
+])
+def test_normalising_a_multiline_description_twice_changes_nothing(raw):
+    once = normalise_multiline_text(raw)
+    assert normalise_multiline_text(once) == once
+    assert "\r" not in once and not once.startswith("\n") and not once.endswith("\n")
+
+
+def test_a_description_of_only_line_breaks_is_blank(books):
+    res = post(books, description="\n ​\r\n\t\n")
+    assert res.status_code == 400 and "description" in res.json()
+
+
+def test_a_payee_search_padded_with_blanks_is_never_silently_dropped(books):
+    """Critic round 2 L1: the raw term was cut before tidying, so 401 spaces + "juma" tidied to
+    "" and the filter vanished: 200 with every expense. Now it is a 400, never all rows."""
+    post(books, payee="Juma Hardware")
+    post(books, payee="Nairobi Water")
+    padded = "%20" * 401 + "juma"
+    res = client_for(books.bursar).get(f"{API}?payee={padded}")
+    assert res.status_code == 400 and "at most" in str(res.json()["payee"])
+    res = client_for(books.bursar).get(f"{API}summary/?payee={padded}")
+    assert res.status_code == 400
+    assert len(ids(books, "payee=" + "%20" * 50 + "juma")) == 1  # modest padding still finds Juma
 
 
 @pytest.mark.parametrize("field, raw", [("payee", "…" * 200), ("description", "㎒" * 500)],
