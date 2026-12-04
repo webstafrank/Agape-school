@@ -49,16 +49,26 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
   Zp, Cc, Cf: tab, U+00A0, U+200B, U+200D, U+2060, U+FEFF...) and are upper-cased (owner
   decision 3, 2026-12-04); cheque and cash lose format characters and have blanks collapsed.
   An M-Pesa code must be 10 letters and digits. Cheque numbers are required, never unique
-  (different banks). A voided payment's reference can be entered again.
+  (different banks). A voided payment's reference can be entered again. At most 60 characters
+  once normalised (`REFERENCE_MAX_LENGTH`, one number for `Payment.reference`,
+  `ReferenceLock.reference` and the API): a longer one (a pasted bank narration) is a 400 naming
+  `reference`, checked in the serializer and again in `Payment.save` before the lock, so the
+  shell and admin get a `ValidationError`, never a database error.
+- **M-Pesa and bank are one reference namespace** (critic round 2). An M-Pesa paybill into the
+  school's bank account shows the M-Pesa code on the bank statement, so the same normalised code
+  entered once as M-Pesa and once as bank is the same transaction: the duplicate guard, the
+  split rules and the lock below all key on the reference alone, across both methods. Cheques
+  stay outside it.
 - **Siblings sharing one M-Pesa / bank payment: a guarded split** (owner decision 5,
   2026-12-04). One code may be on several students' receipts (one receipt per child) but never
-  twice for one student among open payments (model check + partial unique index on
-  (method, reference, student)). Each part carries `transaction_total`, the whole transaction
+  twice for one student among open payments, M-Pesa and bank together (model check + partial
+  unique index on (reference, student) where method is mpesa or bank, migration 0004). Each part carries `transaction_total`, the whole transaction
   (default: its own amount, which means "not split"). All open parts must carry the same total
   and their amounts may never add up to more. Enforced in `Payment.clean` under a row lock on a
-  `ReferenceLock` row per reference, taken in `Payment.save` before the checks, so two bursars
-  splitting at once cannot overshoot (PostgreSQL concurrency test). Errors name the earlier
-  receipt(s). Voiding one part frees its share.
+  `ReferenceLock` row per reference (keyed on the reference alone, not the method), taken in
+  `Payment.save` before the checks, so two bursars splitting at once cannot overshoot, even with
+  some parts typed as M-Pesa and others as bank (PostgreSQL concurrency tests). Errors name the
+  earlier receipt(s) and their method. Voiding one part frees its share.
 - **FeeRecord migration is full, with checks, and keeps the money** (see "Migrating
   FeeRecord" below).
 
@@ -122,8 +132,10 @@ file, named exports), all calls in a finance section of `frontend/src/lib/api.ts
 4. **Receipt, invoice and voucher numbers are gapless per year** (`RCT-2027-00042`), allocated
    from a `DocumentSequence` row under `select_for_update()` inside the same transaction as the
    insert.
-5. **Duplicate guard:** M-Pesa and bank references are unique among non-void payments (partial
-   unique constraint), so the same code cannot be entered twice.
+5. **Duplicate guard:** M-Pesa and bank references (one namespace) are unique per student among
+   non-void payments (partial unique constraint), so the same code cannot be entered twice for a
+   child, whichever of the two methods it is typed under; siblings share one only as a guarded
+   split.
 6. **Invoice generation is idempotent:** "generate invoices for term T" creates missing invoices
    only; re-running changes nothing. Students added mid-term get theirs on the next run.
 
@@ -180,7 +192,10 @@ Every shilling a FeeRecord recorded as paid moves into finance. Each record ends
 - **kept_finance_invoice** (owner decision 4, KEEP THE MONEY): finance had already invoiced
   that student + term. That invoice stays the bill; the FeeRecord's `amount_due` is not migrated
   (listed in the report); its `amount_paid` moves as an opening balance earmarked to the
-  existing invoice. Nothing is billed twice and no paid money disappears.
+  existing invoice. Nothing is billed twice and no paid money disappears. A record that waited
+  for a class (below) and whose term finance billed meanwhile also ends here: its money had
+  already moved as unearmarked credit, so the report names the term's open finance invoice and
+  says the receipt is credit that pays the oldest debt.
 - **awaiting_class**: no class can be found for the student. `amount_paid` moves now as an
   opening-balance credit (no earmark; it pays the student's oldest debt); `amount_due` waits.
   Once an admin places the student in a class, `fee_records_report --migrate` issues the
@@ -189,7 +204,9 @@ Every shilling a FeeRecord recorded as paid moves into finance. Each record ends
   `negative_amount`.
 - **Overpaid** records (paid > due) migrate as complete; the term shows fully paid and the
   excess is credit that clears the student's oldest other debt (owner decision 2). The report
-  keeps listing them after the migration.
+  keeps listing them after the migration, every outcome included: an overpaid clash
+  (kept_finance_invoice) is listed too, marked with its outcome (its money sits on the kept
+  invoice; whatever exceeds that invoice's total is credit).
 
 Class and dates: the invoice's class is the class on the student's results for that term
 (else any result that year, else the current class if it is in that year, else the current
