@@ -92,7 +92,8 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
       response shape; object-level tests (student A cannot read B's invoice/receipt by ID);
       duplicate M-Pesa/bank reference rejected
       — owner decisions 2026-12-03/04: oldest debt first (derived), overpay = credit, refs required for mpesa/bank/cheque, mpesa+bank one normalised namespace, guarded sibling split, FeeRecord migration keeps the money (fee_records_report --check is a deploy gate). 1 builder + cold critic (rubric /tmp/finance-payments/critique/rubric.md): round 1 FAIL (void-reason leak, lost payments on clash, idempotency), round 2 FAIL (long ref 500, mpesa/bank double credit), round 3 PASS; its LOW defect G (normalisation not idempotent) fixed. 632 backend tests on PostgreSQL, 0 skipped; 443 frontend tests. Open LOW: no amount cap, credit-only student awaiting a class sees empty Fees page.
-- [ ] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
+- [x] Expenses + categories + voucher numbers + void (receipt as cloud-storage URL); tests
+      — owner decisions 2026-12-04: PV-<year>-NNNNN; bursar manages categories (deactivate, never delete once used; 6 seeded); receipt URL optional, missing ones counted in expenses/summary/; descriptions keep line breaks. 1 builder + cold critic (rubric /tmp/finance-expenses/critique/rubric.md): round 1 FAIL (NFKC length 500, receipt host bypass via `\@` in shared validator, invisible-char duplicate categories), round 2 PASS; its L1 (payee filter dropped) fixed. 862 backend tests on PostgreSQL, 0 skipped; 446 frontend tests
 - [ ] Report endpoints (term summary, defaulters, expenses by category, income vs
       expenditure by month) with `?format=csv`; tests assert exact Decimal totals
 - [x] Bursar UI: fee setup + invoice generation
