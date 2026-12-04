@@ -1173,11 +1173,31 @@ class ExpenseCategory(models.Model):
         state = "" if other.is_active else " (inactive: reactivate it instead)"
         return f'There is already a category called "{other.name}"{state}. Use that one.'
 
+    NAME_MAX_LENGTH = 80
+
+    def normalise(self):
+        """Stored form of the name: NFKC, every run of blanks (incl. U+00A0, tabs) one space.
+
+        Repeated until nothing changes, so it is idempotent. The length is checked on this
+        form: NFKC can make a name longer ("…" -> "...", "ﷺ" -> 18 characters), so a name
+        measured raw could reach the database too long for its column (critic round 1 D1).
+        """
+        text = str(self.name or "")
+        for _ in range(8):
+            once = " ".join(unicodedata.normalize("NFKC", text).split())
+            if once == text:
+                break
+            text = once
+        self.name = text
+
     def clean(self):
-        # Every run of blanks (incl. U+00A0, tabs) becomes one space: "Food " and "Food" are one name.
-        self.name = " ".join(unicodedata.normalize("NFKC", self.name or "").split())
+        self.normalise()
         if not self.name:
             raise ValidationError({"name": "Give the category a name, e.g. \"Maintenance\"."})
+        if len(self.name) > self.NAME_MAX_LENGTH:
+            raise ValidationError({"name": (
+                f"The name is {len(self.name)} characters once tidied up; at most {self.NAME_MAX_LENGTH} fit. "
+                "Use a shorter name.")})
         if taken := self._name_taken_message():
             raise ValidationError({"name": taken})
 

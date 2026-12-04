@@ -853,3 +853,35 @@ def test_two_bursars_adding_one_category_in_different_case_add_it_once(school):
     assert len(results) == 1, (results, errors)
     assert len(errors) == 3 and all(isinstance(e, ValidationError) and "already a category" in str(e) for e in errors)
     assert ExpenseCategory.objects.filter(name__iexact="fuel").count() == 1
+
+
+# ---------------------------------------------------------------- critic round 1 regressions
+
+
+# D1: names that GROW under NFKC (a pasted ellipsis, Arabic ligatures, unit symbols) were
+# measured raw, then normalised, then reached the 80-character column too long: HTTP 500.
+GROWING_NAMES = ["A" * 79 + "…", "ﷺ" * 80, "㎒" * 30]
+
+
+@pytest.mark.parametrize("name", GROWING_NAMES)
+def test_a_category_name_that_grows_when_tidied_is_a_400_on_create(books, name):
+    res = client_for(books.bursar).post(CATS, {"name": name}, format="json")
+    assert res.status_code == 400, res.status_code
+    assert "at most 80 fit" in res.json()["name"][0]
+
+
+@pytest.mark.parametrize("name", GROWING_NAMES)
+def test_a_category_name_that_grows_when_tidied_is_a_400_on_rename(books, name):
+    res = client_for(books.bursar).patch(f"{CATS}{books.kitchen.pk}/", {"name": name}, format="json")
+    assert res.status_code == 400, res.status_code
+    assert "at most 80 fit" in res.json()["name"][0]
+    assert ExpenseCategory.objects.get(pk=books.kitchen.pk).name == "Kitchen"
+
+
+@pytest.mark.django_db
+def test_a_name_that_fits_once_tidied_is_kept_and_normalising_is_idempotent(books):
+    c = ExpenseCategory.objects.create(name="A" * 77 + "…")  # 77 + "..." = 80
+    assert c.name == "A" * 77 + "..."
+    before = c.name
+    c.normalise()
+    assert c.name == before
