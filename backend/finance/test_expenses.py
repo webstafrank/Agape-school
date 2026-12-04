@@ -930,6 +930,18 @@ def test_a_payee_or_description_that_grows_when_tidied_is_a_400_not_a_500(books,
     assert res.status_code == 400 and field in res.json(), res.status_code
 
 
+@pytest.mark.parametrize("url", [
+    "https://evil.com\\@res.cloudinary.com/x.jpg",  # a browser opens evil.com
+    "https://user:pw@res.cloudinary.com/x.jpg",     # credentials stored and shown
+    "https://evil.com%5C@res.cloudinary.com/x.jpg",
+    "https://evil.com\t@res.cloudinary.com/x.jpg",
+], ids=["backslash-userinfo", "credentials", "encoded-backslash", "tab"])
+def test_a_receipt_url_a_browser_could_open_on_another_host_is_a_400(books, url):
+    res = post(books, receipt_url=url)
+    assert res.status_code == 400 and "receipt_url" in res.json(), res.status_code
+    assert not Expense.objects.exists()
+
+
 @pytest.mark.django_db
 def test_invisible_only_payee_counts_as_blank(books):
     with pytest.raises(ValidationError, match="Enter who was paid"):
