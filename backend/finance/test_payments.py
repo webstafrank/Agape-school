@@ -238,6 +238,34 @@ def test_an_over_long_reference_is_a_validation_error_not_a_database_error(schoo
     assert not Payment.objects.exists()
 
 
+@pytest.mark.parametrize("method", ["mpesa", "bank", "cheque", "cash"])
+def test_normalising_a_reference_twice_changes_nothing(method):
+    """Critic round 3 defect G: NFKC then upper() was not a fixed point for 8 Greek letters, and
+    removing a zero-width space between a letter and an accent let a second NFKC compose them.
+    The stored value, the lock key and the length check each normalise, so they must agree."""
+    samples = [chr(cp) for cp in range(0x110000) if not 0xD800 <= cp <= 0xDFFF]
+    samples += ["e​́", "ΐ" * 3, "q‍gh﻿7̈ x", "a ́b", "ΐ​ͅ"]
+    for raw in samples:
+        once = normalise_reference(method, raw)
+        assert normalise_reference(method, once) == once, (method, [hex(ord(c)) for c in raw])
+
+
+@pytest.mark.django_db
+def test_a_reference_that_changes_when_upper_cased_is_stored_as_measured(school):
+    """"ΐ" upper-cases to three code points that NFKC folds back to one. Before defect G was
+    fixed, 21 of them were measured as 42 characters but reached the ReferenceLock INSERT as 63
+    (DataError). Now the stored value, the lock key and the length check are one string."""
+    from .models import ReferenceLock
+
+    p = pay(school, method="bank", reference="ΐ" * 21, amount="10.00")
+    assert len(p.reference) == 42
+    assert ReferenceLock.objects.filter(reference=p.reference).exists()
+    with pytest.raises(ValidationError) as e:  # 31 -> 62 stored characters
+        pay(school, student=school.ben, method="bank", reference="ΐ" * 31, amount="10.00")
+    assert "at most 60" in e.value.message_dict["reference"][0]
+    assert Payment.objects.count() == 1
+
+
 @pytest.mark.django_db
 def test_a_reference_of_exactly_the_maximum_length_is_accepted(school):
     p = pay(school, method="bank", reference="A" * 60, amount="10.00")

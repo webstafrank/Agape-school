@@ -48,6 +48,9 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
   NFKC first; M-Pesa and bank then lose every space and invisible character (Unicode Zs, Zl,
   Zp, Cc, Cf: tab, U+00A0, U+200B, U+200D, U+2060, U+FEFF...) and are upper-cased (owner
   decision 3, 2026-12-04); cheque and cash lose format characters and have blanks collapsed.
+  The steps repeat until the result stops changing, so normalising is idempotent and the
+  stored value, the lock key and the length check are always the same string (a property test
+  checks every code point).
   An M-Pesa code must be 10 letters and digits. Cheque numbers are required, never unique
   (different banks). A voided payment's reference can be entered again. At most 60 characters
   once normalised (`REFERENCE_MAX_LENGTH`, one number for `Payment.reference`,

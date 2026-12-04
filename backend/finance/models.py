@@ -761,8 +761,23 @@ def normalise_reference(method: str, raw) -> str:
     (see _INVISIBLE) removed and upper-cased, so "qgh7 xk2l9p", "QGH7\u200bXK2L9P" and
     "QGH7XK2L9P" are one code and the duplicate guard (a plain DB unique index) sees one.
     Cheque and cash: format characters removed, other blanks collapsed to single spaces.
+
+    Idempotent: one pass can leave a string a second pass would change (upper-casing "ΐ" gives
+    a decomposed sequence NFKC recomposes; removing U+200B between a letter and an accent lets
+    them compose), so the pass repeats until nothing changes (critic round 3 defect G). The
+    stored value, the lock key and the length check therefore always agree.
     """
-    text = unicodedata.normalize("NFKC", str(raw or ""))
+    text = str(raw or "")
+    for _ in range(8):  # converges in 2-3 passes; the bound only guards against a Unicode surprise
+        once = _normalise_once(method, text)
+        if once == text:
+            return once
+        text = once
+    return text
+
+
+def _normalise_once(method: str, raw: str) -> str:
+    text = unicodedata.normalize("NFKC", raw)
     if method in REFERENCE_UNIQUE:
         return "".join(ch for ch in text if unicodedata.category(ch) not in _INVISIBLE).upper()
     text = "".join(" " if unicodedata.category(ch) in _INVISIBLE - {"Cf"} else ch
