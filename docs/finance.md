@@ -111,6 +111,69 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
   balance. `updated_at` is the latest event on the student's account, since any payment or
   void can move any term's figures.
 
+## Expenses and expense categories (built)
+
+Owner decisions of 2026-12-04, as built in `finance/models.py` (`Expense`, `ExpenseCategory`):
+
+- **Voucher numbers** `PV-<year of paid_on>-NNNNN` from `DocumentSequence` inside the insert's
+  transaction, so the series is gapless per year, including refused entries, rolled-back inserts
+  and parallel creates (PostgreSQL concurrency test). A hand-picked number is refused. A voided
+  expense keeps its number; the next expense continues the series. PV, RCT and INV are separate
+  series.
+- **Fields**: category (PROTECT), amount (Decimal 12,2, > 0, DB check constraint; largest is
+  9,999,999,999.99, one cent more is a 400), `paid_on` (defaults to today; not in the future,
+  not before 2000-01-01), payee (required, blanks collapsed), method `cash` / `mpesa` / `bank` /
+  `cheque`, reference, description (required, trimmed), `receipt_url` (optional), `recorded_by`,
+  `created_at`, void fields. Payee, description, a positive amount and the reference rule are
+  also database check constraints.
+- **Reference rule**: required for M-Pesa, bank and cheque, optional for cash; stored with the
+  same `normalise_reference` as payments (M-Pesa/bank upper-cased with every blank and invisible
+  character removed; cheque/cash blanks collapsed), at most `REFERENCE_MAX_LENGTH` (60) once
+  normalised, checked in the serializer and again in `Expense.save` (a ValidationError, never a
+  database error). An M-Pesa reference must be a 10-character code, as for payments. References
+  are **not unique** on expenses: one bank transfer or cheque can settle several bills.
+- **Category lifecycle**: the bursar adds and renames categories. Names are trimmed (every run
+  of blanks becomes one space) and unique ignoring case (model check with a message naming the
+  existing category, plus a `Lower(name)` unique index as the backstop for parallel adds). A
+  category used by any expense, void or not, is never deleted (400 telling the bursar to
+  deactivate it; `PROTECT` on every other path; Django admin offers no delete for it). It can be
+  deactivated, which hides it from new expenses ("Choose an active category") and from the
+  default category list, while old expenses and reports keep showing it; it can be reactivated.
+  An unused category may be deleted. Migration `0006` seeds Salaries, Food, Maintenance,
+  Utilities, Transport, Supplies (categories only, never expenses); its reverse removes the seeded
+  ones no expense uses.
+- **Receipt URL rule**: optional. When given: https only, host in `settings.MEDIA_IMAGE_HOSTS`
+  (and the per-host path prefix in `MEDIA_IMAGE_PATH_PREFIXES`), at most 500 characters, via
+  `core.validators.validate_image_host`, the same rule as gallery images (so `next/image` can
+  show it). The photo itself lives in cloud storage, never in this repo or on this server.
+- **Immutable after posting**, exactly like payments: no edit or delete via the API (405), the
+  queryset (`update` / `delete` / `bulk_create` raise), `save()` on an existing row (only the
+  void fields, only through `void()`) or Django admin (read-only). `void(by, reason)` needs a
+  non-blank reason, runs under `select_for_update`, and happens once (a second void is a 400,
+  also when two race).
+- **API**: `expenses/` (list newest first by `paid_on`, then id; one query whatever the length;
+  filters `category`, `method`, `voided`, `has_receipt`, `date_from`, `date_to`, `payee`
+  (case-insensitive contains); junk values are a 400 naming the filter), `expenses/<id>/`,
+  `expenses/<id>/void/`, and `expenses/summary/` (same filters; `count`, `open_count`,
+  `open_total`, `voided_count`, `missing_receipt_count`, `missing_receipt_total`, where
+  "missing receipt" means open expenses with no receipt photo, the ones the bursar chases).
+  Money is a string with 2 dp; totals are summed in the database as Decimal. Each expense carries
+  `voucher_number`, `category` `{id, name, is_active}`, `has_receipt`, `recorded_by_name`.
+  `POST expenses/` honours an `Idempotency-Key` header with the payments semantics: a replay with
+  the same body (compared in stored form) returns the original voucher (200), any changed field is
+  a 400 naming it, and a replay after that voucher was voided is a 409.
+  `expense-categories/` lists active categories (`?include_inactive=true` for all), each with
+  `expense_count` (void expenses included) and `can_delete`; `POST` adds; `PATCH` renames or
+  (de)activates (detail routes reach inactive categories too); `DELETE` only while unused.
+- **Permissions**: bursar full; admin read-only (every write 403); staff and students 403 on every
+  expense and category route (expenses are never student-visible); signed out 401. The routes
+  are in the finance permission sweep and the bursar allowlist, and mutation tests prove the
+  sweep fails if either expense view's permissions are loosened.
+- Frontend contract: `financeApi.expenses`, `expenseSummary`, `expense`,
+  `recordExpense(data, key)`, `voidExpense`, `expenseCategories(includeInactive)`,
+  `createExpenseCategory`, `updateExpenseCategory`, `deleteExpenseCategory`. The bursar's expense
+  pages are a later PLAN item.
+
 ## Architecture
 
 New Django app `backend/finance/` (own models, serializers, views, urls, tests). It reads `User`,
@@ -152,7 +215,7 @@ file, named exports), all calls in a finance section of `frontend/src/lib/api.ts
 | `Invoice` | number, student, term, class + grade at issue, issued_at, issued_by, void fields; one non-void invoice per (student, term) |
 | `InvoiceLine` | invoice, fee_item (nullable), description, kind (`charge` / `discount`), amount; append-only (adjustments are new lines) |
 | `Payment` | receipt_number, student, amount, method, reference, paid_on, received_by, note, void fields |
-| `ExpenseCategory` | name (Salaries, Food, Maintenance, Utilities, Transport, Supplies...) |
+| `ExpenseCategory` | name (unique ignoring case), `is_active`, created_at; deleted only while unused |
 | `Expense` | voucher_number, category, amount, paid_on, payee, method, reference, description, receipt_url (cloud storage URL, same pattern as `gallery.MediaItem.url`), recorded_by, void fields |
 | `DocumentSequence` | prefix, year, last_value |
 
