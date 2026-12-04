@@ -942,6 +942,42 @@ def test_a_receipt_url_a_browser_could_open_on_another_host_is_a_400(books, url)
     assert not Expense.objects.exists()
 
 
+@pg_only
+@pytest.mark.django_db(transaction=True)
+def test_deleting_a_category_while_an_expense_is_recorded_in_it_is_never_a_500(school):
+    """D4: DELETE of an unused category raced a POST of the first expense in it; the insert
+    failed at commit on the foreign key (500). Both now lock the category row, so the loser
+    gets a clean 400 and the books stay consistent."""
+    for round_ in range(6):
+        cat = ExpenseCategory.objects.create(name=f"Race {round_}")
+
+        def act(i):
+            c = client_for(school.bursar)
+            c.raise_request_exception = False
+            if i == 0:
+                return "delete", c.delete(f"{CATS}{cat.pk}/").status_code
+            return "post", c.post(API, {"category": cat.pk, "amount": "5.00", "method": "cash", "payee": "P",
+                                        "description": "D"}, format="json").status_code
+
+        results, errors = run_in_threads(2, act)
+        assert not errors, errors
+        got = dict(results)
+        assert got in ({"delete": 204, "post": 400}, {"delete": 400, "post": 201}), got
+        exists = ExpenseCategory.objects.filter(pk=cat.pk).exists()
+        assert exists == (got["post"] == 201)
+        assert Expense.objects.filter(category_id=cat.pk).count() == (1 if exists else 0)
+
+
+@pytest.mark.django_db
+def test_an_expense_in_a_category_deleted_meanwhile_is_a_400(books):
+    gone = ExpenseCategory.objects.create(name="Gone")
+    e = Expense(category=gone, amount=D("5.00"), method="cash", payee="P", description="D", recorded_by=books.bursar)
+    ExpenseCategory.objects.filter(pk=gone.pk).delete()
+    with pytest.raises(ValidationError, match="no longer exists"):
+        e.save()
+    assert not DocumentSequence.objects.filter(prefix="PV").exists()
+
+
 @pytest.mark.django_db
 def test_invisible_only_payee_counts_as_blank(books):
     with pytest.raises(ValidationError, match="Enter who was paid"):

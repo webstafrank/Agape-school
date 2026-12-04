@@ -1220,14 +1220,19 @@ class ExpenseCategory(models.Model):
             raise
 
     def delete(self, *args, **kwargs):
-        count = self.expenses.count() if self.pk else 0
-        if count:
-            raise ValidationError({"category": (
-                f'"{self.name}" is used by {count} expense{"" if count == 1 else "s"} (void ones count too), so it '
-                "cannot be deleted. Deactivate it instead: it then disappears from new entries but stays on old "
-                "expenses and in reports."
-            )})
-        return super().delete(*args, **kwargs)
+        with transaction.atomic():
+            # The same row lock Expense.save takes: an expense being recorded in this category
+            # finishes first (and is counted below), or waits and then finds the category gone (D4).
+            if self.pk is None or not ExpenseCategory.objects.select_for_update().filter(pk=self.pk).exists():
+                raise ValidationError({"category": "That category no longer exists."})
+            count = self.expenses.count()
+            if count:
+                raise ValidationError({"category": (
+                    f'"{self.name}" is used by {count} expense{"" if count == 1 else "s"} (void ones count too), so '
+                    "it cannot be deleted. Deactivate it instead: it then disappears from new entries but stays on "
+                    "old expenses and in reports."
+                )})
+            return super().delete(*args, **kwargs)
 
 
 class ExpenseMethod(models.TextChoices):
@@ -1386,6 +1391,22 @@ class Expense(models.Model):
             self.normalise()
             # A too-long reference is a ValidationError here, never a DataError (HTTP 500) at the INSERT.
             self.check_reference_length()
+            if self.category_id is not None:
+                # Lock the category row until this insert commits. ExpenseCategory.delete takes
+                # the same lock, so a delete racing the first expense in a category either waits
+                # and then sees it in use, or wins and this insert sees the category gone: a 400
+                # either way, never a foreign-key error at commit (critic round 1 D4). The fresh
+                # row also means the "active" check reads the committed state.
+                locked = ExpenseCategory.objects.select_for_update().filter(pk=self.category_id).first()
+                if locked is None:
+                    raise ValidationError({"category": "That category no longer exists. Choose another one."})
+                self.category = locked
+            if self.idempotency_key:
+                # A parallel request with this key may have committed while we waited for the
+                # lock: hand back its voucher (the view replays it) rather than a unique-key error.
+                existing = Expense.objects.filter(idempotency_key=self.idempotency_key).first()
+                if existing is not None:
+                    raise DuplicateIdempotencyKey(existing)
             self.full_clean(exclude=("voucher_number",))
             # Allocated inside this transaction: if the insert below fails, the increment rolls
             # back with it and the number is handed out again (no gaps).
