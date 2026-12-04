@@ -432,6 +432,10 @@ def test_seed_demo_school_is_idempotent(db, settings):
     assert TimetableEntry.objects.count() == 25
     resp = client_for(student).get(f"{API}/results/")
     assert len(resp.json()) == 10
+    # The demo Fees page (served from finance since Phase 5) still shows both terms, once each.
+    fees = client_for(student).get(f"{API}/fees/").json()
+    assert sorted((f["amount_due"], f["amount_paid"], f["balance"]) for f in fees) == [
+        ("32000.00", "14500.00", "17500.00"), ("32000.00", "32000.00", "0.00")]
 
 
 # ---------------------------------------------------------------- publish lock
