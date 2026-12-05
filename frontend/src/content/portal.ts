@@ -67,6 +67,7 @@ const studentActions = {
   timetable: { href: "/portal/student/timetable", icon: "calendar", label: "Timetable", description: "Which lessons you have, and when." },
   announcements: { href: "/portal/student/announcements", icon: "megaphone", label: "Announcements", description: "News from your teachers and the school." },
   fees: { href: "/portal/student/fees", icon: "wallet", label: "Fees", description: "What has been paid and what is still due." },
+  receipts: { href: "/portal/student/receipts", icon: "receipt", label: "My receipts", description: "A printable receipt for every fee payment." },
   profile: { href: "/portal/student/profile", icon: "user", label: "My profile", description: "Your class details and your password." },
 } satisfies Record<string, PortalAction>;
 
@@ -82,6 +83,8 @@ const bursarActions = {
   optIns: { href: "/portal/bursar/opt-ins", icon: "checklist", label: "Optional items", description: "Tick who takes lunch, transport and other extras, class by class." },
   generate: { href: "/portal/bursar/invoices/generate", icon: "sparkles", label: "Generate invoices", description: "Bill every eligible student for a term in one step." },
   invoices: { href: "/portal/bursar/invoices", icon: "receipt", label: "Invoices", description: "Find, print, adjust or void a student's invoice." },
+  recordPayment: { href: "/portal/bursar/payments/new", icon: "banknote", label: "Record a payment", navLabel: "Record payment", description: "Cash, M-Pesa, bank or cheque: issue a numbered receipt." },
+  payments: { href: "/portal/bursar/payments", icon: "wallet", label: "Payments", description: "Every payment and receipt. Cash up for the day, print or void." },
   announcements: { href: "/portal/bursar/announcements", icon: "megaphone", label: "Announcements", description: "School-wide news from the office." },
   profile: { href: "/portal/bursar/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details and your password." },
 } satisfies Record<string, PortalAction>;
@@ -102,7 +105,7 @@ export const portalLayout = {
     student: [
       { heading: "Start here", links: [{ href: "/portal/student", label: "Home", icon: "home" }] },
       { heading: "My learning", links: [navLink(studentActions.results), navLink(studentActions.timetable)] },
-      { heading: "News & fees", links: [navLink(studentActions.announcements), navLink(studentActions.fees)] },
+      { heading: "News & fees", links: [navLink(studentActions.announcements), navLink(studentActions.fees), navLink(studentActions.receipts)] },
       { heading: "Me", links: [navLink(studentActions.profile)] },
     ],
     staff: [
@@ -122,6 +125,7 @@ export const portalLayout = {
           navLink(bursarActions.invoices),
         ],
       },
+      { heading: "Money in", links: [navLink(bursarActions.recordPayment), navLink(bursarActions.payments)] },
       { heading: "School news", links: [navLink(bursarActions.announcements)] },
       { heading: "Me", links: [navLink(bursarActions.profile)] },
     ],
@@ -344,6 +348,8 @@ export const bursarPortal = {
   actions: bursarActions,
   hints: {
     newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
+    receivedToday: (amount: string) => `${amount} received today`,
+    receiptsToday: (n: number) => (n === 0 ? "No receipts yet today" : `${n} receipt${n === 1 ? "" : "s"} today`),
     staffId: (id: string) => `Staff ID ${id}`,
     addPhone: "Add your phone number",
   },

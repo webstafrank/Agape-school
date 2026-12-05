@@ -39,7 +39,7 @@ describe("PortalLayout sidebar", () => {
   it("shows the student's profile card and only student links, grouped", async () => {
     renderLayout();
     const menu = screen.getByRole("navigation", { name: "Student portal menu" });
-    expect(linkNames(menu)).toEqual(["Home", "My results", "Timetable", "Announcements", "Fees", "My profile"]);
+    expect(linkNames(menu)).toEqual(["Home", "My results", "Timetable", "Announcements", "Fees", "My receipts", "My profile"]);
     expect(within(menu).getByRole("list", { name: "My learning" })).toHaveTextContent("My resultsTimetable");
     expect(within(menu).queryByRole("link", { name: /Enter results/ })).not.toBeInTheDocument();
 
@@ -70,7 +70,12 @@ describe("PortalLayout sidebar", () => {
     renderLayout({ id: 5, username: "BURSAR-1", first_name: "Bursara", last_name: "Example", email: "", role: "bursar" });
     const menu = screen.getByRole("navigation", { name: "Bursar portal menu" });
     expect(linkNames(menu)).toEqual([
-      "Home", "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Announcements", "My profile",
+      "Home", "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record payment", "Payments",
+      "Announcements", "My profile",
+    ]);
+    const moneyIn = within(menu).getByRole("list", { name: "Money in" });
+    expect(within(moneyIn).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/portal/bursar/payments/new", "/portal/bursar/payments",
     ]);
     expect(within(menu).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/portal/bursar/announcements");
     // The Finance group, in the order a term is set up.

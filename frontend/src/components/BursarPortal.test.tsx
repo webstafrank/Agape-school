@@ -52,7 +52,8 @@ describe("BursarDashboard", () => {
     const actions = screen.getByRole("region", { name: "What you can do" });
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(tiles).toEqual([
-      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Announcements", "My profile & password",
+      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record a payment", "Payments",
+      "Announcements", "My profile & password",
     ]);
     const hrefs = {
       "Fee items": "/portal/bursar/fee-items",
@@ -60,6 +61,8 @@ describe("BursarDashboard", () => {
       "Optional items": "/portal/bursar/opt-ins",
       "Generate invoices": "/portal/bursar/invoices/generate",
       Invoices: "/portal/bursar/invoices",
+      "Record a payment": "/portal/bursar/payments/new",
+      Payments: "/portal/bursar/payments",
       Announcements: "/portal/bursar/announcements",
       "My profile & password": "/portal/bursar/profile",
     };

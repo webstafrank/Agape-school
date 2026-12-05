@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { myReceipts } from "@/content/finance";
 import { studentPortal } from "@/content/portal";
 import { getFees, type FeeRecord } from "@/lib/api";
 import { formatKes } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
+import { PortalIcon } from "./PortalIcon";
 
 const copy = studentPortal.fees;
 const loadFees = () => getFees();
@@ -51,6 +54,10 @@ export function StudentFees() {
               ))}
             </ul>
             <p className="mt-8 text-ink-muted">{copy.note}</p>
+            <Link href="/portal/student/receipts" className="mt-4 inline-flex min-h-11 items-center gap-2 font-bold text-primary-800 underline underline-offset-2">
+              {myReceipts.feesLink}
+              <PortalIcon name="arrow" className="h-5 w-5" />
+            </Link>
           </>
         )
       }

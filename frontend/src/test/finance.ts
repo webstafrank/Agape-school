@@ -7,6 +7,7 @@ export const FINANCE_METHODS = [
   "feeStructures", "createFeeStructure", "updateFeeStructure", "deleteFeeStructure", "copyFees",
   "students", "feeOptions", "addFeeOption", "removeFeeOption",
   "invoices", "invoice", "generateInvoices", "addInvoiceLine", "voidInvoice",
+  "payments", "payment", "recordPayment", "voidPayment", "statement", "myStatement", "myReceipts", "myReceipt",
 ] as const;
 
 export type FinanceMock = Record<(typeof FINANCE_METHODS)[number], Mock>;
@@ -27,6 +28,7 @@ export function resetFinanceMock() {
   finance.feeOptions.mockResolvedValue([]);
   finance.invoices.mockResolvedValue([]);
   finance.students.mockResolvedValue([]);
+  finance.payments.mockResolvedValue([]);
 }
 
 export const TERM_1: Term = {
