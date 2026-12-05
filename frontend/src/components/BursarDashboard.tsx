@@ -2,7 +2,9 @@
 
 import { setupSteps } from "@/content/finance";
 import { bursarPortal as copy, portalHome as home, studentPortal } from "@/content/portal";
-import { getAnnouncements, type StaffDetails } from "@/lib/api";
+import { financeApi, getAnnouncements, type StaffDetails } from "@/lib/api";
+import { formatCents } from "@/lib/money";
+import { paymentTotals, schoolToday } from "@/lib/payments";
 import { hintFrom, newThisWeek } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
 import { nextStep, pricedOfNeeded, useSetupProgress } from "@/lib/useSetupProgress";
@@ -17,6 +19,10 @@ import { useSchoolProfile } from "./PortalProfile";
 import { usePortalUser } from "./PortalShell";
 
 const loadAnnouncements = () => getAnnouncements();
+const loadTodaysPayments = () => {
+  const today = schoolToday();
+  return financeApi.payments({ date_from: today, date_to: today, voided: false });
+};
 
 /**
  * Bursar home: who you are, where this term's fee setup stands (and the next step),
@@ -26,6 +32,7 @@ const loadAnnouncements = () => getAnnouncements();
 export function BursarDashboard() {
   const user = usePortalUser();
   const announcements = useApi(loadAnnouncements);
+  const todays = useApi(loadTodaysPayments);
   const profile = useSchoolProfile();
   const progress = useSetupProgress();
   const next = progress.status === "ready" ? nextStep(progress.data) : null;
@@ -46,6 +53,8 @@ export function BursarDashboard() {
         <ActionTile {...a.optIns} hint={hintFrom(progress, (p) => s.optIns.status(p.ticks))} />
         <ActionTile tone={next === "generate" ? "featured" : "primary"} {...a.generate} hint={hintFrom(progress, (p) => s.generate.status(p.invoices, p.studentsToInvoice))} />
         <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
+        <ActionTile tone={next === null && progress.status === "ready" ? "featured" : "primary"} {...a.recordPayment} hint={hintFrom(todays, (list) => h.receiptsToday(list.length))} />
+        <ActionTile {...a.payments} hint={hintFrom(todays, (list) => h.receivedToday(formatCents(paymentTotals(list).total)))} />
         <ActionTile
           tone="accent"
           {...a.announcements}

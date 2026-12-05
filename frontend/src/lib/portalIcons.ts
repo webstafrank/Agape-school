@@ -23,6 +23,7 @@ export const PORTAL_ICON_PATHS = {
   checklist: "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   sparkles: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+  banknote: "M3 6h18v12H3zM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M6 9h.01M18 15h.01",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
 } as const;
 

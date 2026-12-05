@@ -1,12 +1,15 @@
 /** Test fixtures for the bursar finance screens. */
 import { vi, type Mock } from "vitest";
-import type { FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Term } from "@/lib/api";
+import type {
+  FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Payment, Receipt, Statement, Term,
+} from "@/lib/api";
 
 export const FINANCE_METHODS = [
   "terms", "setupStatus", "feeItems", "createFeeItem", "updateFeeItem", "deleteFeeItem",
   "feeStructures", "createFeeStructure", "updateFeeStructure", "deleteFeeStructure", "copyFees",
   "students", "feeOptions", "addFeeOption", "removeFeeOption",
   "invoices", "invoice", "generateInvoices", "addInvoiceLine", "voidInvoice",
+  "payments", "payment", "recordPayment", "voidPayment", "statement", "myStatement", "myReceipts", "myReceipt",
 ] as const;
 
 export type FinanceMock = Record<(typeof FINANCE_METHODS)[number], Mock>;
@@ -27,6 +30,7 @@ export function resetFinanceMock() {
   finance.feeOptions.mockResolvedValue([]);
   finance.invoices.mockResolvedValue([]);
   finance.students.mockResolvedValue([]);
+  finance.payments.mockResolvedValue([]);
 }
 
 export const TERM_1: Term = {
@@ -77,4 +81,38 @@ export const invoice = (o: Partial<Invoice> = {}): Invoice => ({
   charges: "23000.00", discounts: "0.00", total: "23000.00",
   voided: false, voided_at: null, voided_by_name: null, void_reason: "",
   ...o,
+});
+
+/** A recorded payment: KES 18,500 cash for Amy, all of it paying INV-2027-00007. */
+export const payment = (o: Partial<Payment> = {}): Payment => ({
+  id: 4, receipt_number: "RCT-2027-00004",
+  student: { id: 31, name: "Amy Kamau", username: "ADM-31" },
+  amount: "18500.00", method: "cash", method_label: "Cash", reference: "", paid_on: "2027-05-10",
+  transaction_total: null, received_by_name: "Bursara Example", note: "", created_at: "2027-05-10T06:15:00Z",
+  voided: false, voided_at: null, voided_by_name: null, void_reason: "",
+  allocation: { applied: [{ invoice: 7, invoice_number: "INV-2027-00007", term: { id: TERM_2.id, label: TERM_2.label }, amount: "18500.00" }], credit: "0.00" },
+  ...o,
+});
+
+/** What a student is sent for their own receipt: no note, no void fields. */
+export const receiptOf = (p: Payment): Receipt => ({
+  id: p.id, receipt_number: p.receipt_number, student: p.student, amount: p.amount, method: p.method,
+  method_label: p.method_label, reference: p.reference, paid_on: p.paid_on, transaction_total: p.transaction_total,
+  received_by_name: p.received_by_name, created_at: p.created_at, allocation: p.allocation,
+});
+
+/** A statement with the given totals; owing terms as [term, balance] pairs. */
+export const statement = (
+  totals: Partial<Statement["totals"]> = {},
+  owing: [Term, string][] = [],
+): Statement => ({
+  student: { id: 31, name: "Amy Kamau", username: "ADM-31", class: { id: 5, name: "Grade 4 Blue", grade: "grade-4", grade_label: "Grade 4", year: 2027 } },
+  as_at: "2027-05-10",
+  terms: owing.map(([t, balance]) => ({
+    term: { id: t.id, label: t.label, year: t.year, start_date: t.start_date },
+    billed: balance, paid: "0.00", balance, invoices: [],
+  })),
+  payments: [],
+  ledger: [],
+  totals: { billed: "0.00", paid: "0.00", balance: "0.00", credit: "0.00", ...totals },
 });

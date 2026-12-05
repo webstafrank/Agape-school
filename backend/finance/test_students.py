@@ -46,6 +46,19 @@ def test_filters_by_class_grade_and_search(school, bursar):
     assert ids(bursar.get(URL, {"q": "amy"})) == [school.amy.pk]
 
 
+def test_search_matches_every_word_across_first_and_last_name(school, bursar):
+    """The payment screen searches by full name: "first last" spans two columns."""
+    jane = school.student("S-JW1", school.g4_blue, first_name="Jane")
+    jane.last_name = "Wanjiru"
+    jane.save()
+    other = school.student("S-JW2", school.g4_blue, first_name="Jane")  # no last name
+    assert ids(bursar.get(URL, {"q": "Jane Wanjiru"})) == [jane.pk]
+    assert ids(bursar.get(URL, {"q": "wanjiru  jane"})) == [jane.pk]  # any order, extra blanks
+    assert ids(bursar.get(URL, {"q": "jane s-jw"})) == [other.pk, jane.pk]  # name + admission no.; blank last name sorts first
+    assert ids(bursar.get(URL, {"q": "Jane Nobody"})) == []
+    assert ids(bursar.get(URL, {"q": "   "})) == ids(bursar.get(URL))  # blank = everyone
+
+
 @pytest.mark.parametrize("params", [{"school_class": "abc"}, {"school_class": "1.5"}, {"grade": "grade-99"}])
 def test_bad_filters_are_400_not_empty(bursar, params):
     assert bursar.get(URL, params).status_code == 400

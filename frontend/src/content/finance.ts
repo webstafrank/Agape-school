@@ -3,7 +3,7 @@
  * invoice generation and invoices. Edit freely: no code changes needed.
  * Plain words for a first-time bursar; no jargon, no em dashes.
  */
-import type { Grade, InvoiceLineKind, SkipReason } from "@/lib/api";
+import type { Grade, InvoiceLineKind, PaymentMethod, SkipReason } from "@/lib/api";
 import type { MoneyProblem } from "@/lib/money";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -107,6 +107,17 @@ export const financePages = {
   },
   invoice: {
     title: "Invoice",
+  },
+  payments: {
+    title: "Payments",
+    lead: "Every fee payment recorded, with its receipt. Filter by date to cash up for the day, open one to print or void it.",
+  },
+  newPayment: {
+    title: "Record a payment",
+    lead: "Find the student, check what they owe, then enter what was paid. A numbered receipt is issued straight away.",
+  },
+  payment: {
+    title: "Receipt",
   },
 };
 
@@ -378,4 +389,203 @@ export const invoiceDetail = {
   voidFailed: "The invoice couldn't be voided. Please try again.",
   voided: "Invoice voided.",
   lineCount: (n: number) => plural(n, "line"),
+};
+
+/** How each payment method is named on screens and receipts. */
+export const methodLabels: Record<PaymentMethod | "opening_balance", string> = {
+  cash: "Cash",
+  mpesa: "M-Pesa",
+  bank: "Bank",
+  cheque: "Cheque",
+  opening_balance: "Opening balance",
+};
+
+/** Step 1 of recording a payment: find the student. */
+export const studentSearch = {
+  label: "Find the student",
+  hint: "Type part of a name or the admission number.",
+  placeholder: "For example, Amy Kamau or ADM-31",
+  tooShort: "Type at least 2 letters.",
+  searching: "Searching…",
+  results: (n: number) => (n === 0 ? "No students match." : `${plural(n, "student")} found.`),
+  more: (shown: number) => `Showing the first ${shown}. Type more of the name to narrow it down.`,
+  noClass: "No class",
+  /** The whole row is read out, so two pupils with one name can be told apart by ear. */
+  pick: (name: string, admission: string, cls: string) => `Record a payment for ${name}, ${admission}, ${cls}`,
+  failed: "The student search didn't work. Check your connection and try again.",
+};
+
+/** The selected student's account, shown before the amount is typed. */
+export const accountSummary = {
+  title: "Account",
+  change: "Change student",
+  admission: "Admission no.",
+  classLabel: "Class",
+  noClass: "Not placed in a class",
+  owes: "Owes",
+  inCredit: "In credit",
+  settled: "Fully paid",
+  creditNote: (amount: string) => `The school holds ${amount} for this student. It pays the next invoice issued.`,
+  noInvoices: "No invoices yet. A payment now is kept as credit and pays the first invoice issued.",
+  owingTitle: "Still owing, oldest first",
+  termOwes: (term: string, amount: string) => `${term}: ${amount}`,
+  statement: "Billed and paid so far",
+  billed: "Billed",
+  paid: "Paid",
+  loading: "Loading the account…",
+  loadFailed: "We couldn't load this student's account. You can still record the payment.",
+};
+
+/** Step 2: the payment itself. */
+export const paymentForm = {
+  title: "Payment details",
+  amount: "Amount received (KES)",
+  amountRequired: "Type the amount received.",
+  method: "How was it paid?",
+  methodHelp: {
+    cash: "Notes and coins at the office.",
+    mpesa: "Paybill or Send Money.",
+    bank: "Deposit, transfer or standing order.",
+    cheque: "A cheque handed in.",
+  } as Record<PaymentMethod, string>,
+  reference: {
+    cash: "Reference (optional)",
+    mpesa: "M-Pesa code",
+    bank: "Bank reference",
+    cheque: "Cheque number",
+  } as Record<PaymentMethod, string>,
+  referenceHint: {
+    cash: "A cash book or slip number, if there is one.",
+    mpesa: "The 10 letters and digits at the start of the M-Pesa message, for example SGK3H7Q2LX.",
+    bank: "From the deposit slip or the bank statement.",
+    cheque: "The number printed on the cheque.",
+  } as Record<PaymentMethod, string>,
+  referenceRequired: {
+    cash: "",
+    mpesa: "Type the M-Pesa code from the message.",
+    bank: "Type the bank reference.",
+    cheque: "Type the cheque number.",
+  } as Record<PaymentMethod, string>,
+  mpesaFormat: "An M-Pesa code is 10 letters and digits, for example SGK3H7Q2LX.",
+  referenceTooLong: "That reference is too long (at most 60 characters). Type only the reference, not the whole message.",
+  split: "This payment covers more than one child",
+  splitHelp: "One M-Pesa or bank payment for brothers and sisters: record one receipt per child, each with its own amount and the same transaction total.",
+  transactionTotal: "Whole transaction amount (KES)",
+  transactionTotalHint: "The full amount on the M-Pesa message or bank slip.",
+  transactionTotalRequired: "Type the full amount of the transaction.",
+  transactionTotalBelow: "The whole transaction can't be less than this child's amount.",
+  paidOn: "Date paid",
+  paidOnHint: "Today unless the money arrived earlier.",
+  paidOnRequired: "Choose the date it was paid.",
+  paidOnFuture: "The date can't be in the future.",
+  note: "Note (optional)",
+  noteHint: "For the office only. Not printed on the receipt and never shown to the student.",
+  pays: (amount: string) => `Pays ${amount} of what is owed.`,
+  credit: (amount: string) => `${amount} more than is owed will be kept as credit for the next invoice.`,
+  allCredit: (amount: string) => `Nothing is owed right now, so all ${amount} will be kept as credit for the next invoice.`,
+  submit: (amount: string) => (amount ? `Record ${amount}` : "Record payment"),
+  saving: "Recording…",
+  fixErrors: (n: number) => `Please fix ${plural(n, "problem")} before recording.`,
+  unknown: "We couldn't confirm the payment was saved (no answer from the server). Press Record again: it won't be recorded twice.",
+  keyUsed: "A payment from this form was already saved, with different details, before the connection dropped. Check today's payments before recording again.",
+  checkPayments: "Check today's payments",
+  recordAsNew: "It's a different payment: record it",
+  keyVoided: (receipt: string) =>
+    `This form's earlier receipt${receipt ? ` ${receipt}` : ""} has since been voided. Press Record again to issue a new receipt.`,
+  failed: "The payment couldn't be recorded. Please try again.",
+};
+
+/** The payments list. */
+export const paymentList = {
+  filtersTitle: "Find payments",
+  newPayment: "Record a payment",
+  from: "From",
+  to: "To",
+  today: "Today",
+  thisMonth: "This month",
+  method: "Method",
+  allMethods: "All methods",
+  status: "Status",
+  statuses: { all: "All", open: "Open", voided: "Voided" } as const,
+  search: "Search",
+  searchPlaceholder: "Name, admission no., receipt or reference",
+  badRange: "The From date is after the To date, so nothing can match.",
+  summary: (shown: number, total: number) => (shown === total ? plural(total, "payment") : `Showing ${shown} of ${plural(total, "payment")}`),
+  received: (amount: string) => `${amount} received`,
+  voidedTotal: (amount: string) => `${amount} voided (not counted as received)`,
+  oneStudent: (name: string | null) => (name ? `Only ${name}'s payments` : "Only one student's payments"),
+  allStudents: "Show every student",
+  byMethod: "By method",
+  methodLine: (label: string, n: number, amount: string) => `${label}: ${amount} (${n})`,
+  none: "No payments in these dates.",
+  noMatch: "No payments match these filters.",
+  clear: "Clear filters",
+  receipt: "Receipt",
+  date: "Date",
+  student: "Student",
+  methodCol: "Method",
+  amount: "Amount",
+  statusCol: "Status",
+  open: "Open",
+  voided: "Voided",
+  /** `details` (date, amount, status) for cards, whose label replaces everything shown on them. */
+  view: (receipt: string, student: string, details?: string) => `Receipt ${receipt} for ${student}${details ? `, ${details}` : ""}`,
+};
+
+/** The receipt, for the bursar and the student. */
+export const receipt = {
+  title: "Official receipt",
+  number: "Receipt no.",
+  date: "Date paid",
+  receivedFrom: "Received for",
+  admission: "Admission no.",
+  amount: "Amount",
+  inWords: "Amount in words",
+  method: "Paid by",
+  reference: "Reference",
+  splitOf: (total: string) => `Part of one payment of ${total} shared between brothers and sisters.`,
+  receivedBy: "Received by",
+  paidTitle: "What this payment paid",
+  paidInvoice: (invoice: string, term: string) => `${term} (invoice ${invoice})`,
+  credit: "Kept as credit for the next invoice",
+  nothingYet: "Nothing billed yet: kept as credit for the next invoice.",
+  allocationNote: "Payments always clear the oldest balance first.",
+  balanceTitle: "Account balance today",
+  balanceOwes: (amount: string) => `${amount} still owing`,
+  balanceCredit: (amount: string) => `${amount} in credit`,
+  balanceSettled: "Fully paid",
+  balanceUnavailable: "The account balance couldn't be loaded.",
+  issued: (when: string) => `Issued ${when}`,
+  thanks: "Thank you.",
+  print: "Print receipt",
+  back: "All payments",
+  backStudent: "My receipts",
+  another: "Record another payment",
+  notFound: "We couldn't find that receipt. It may have been typed wrongly.",
+  voidStamp: "VOID",
+  voidedTitle: "This receipt is void",
+  voidedBy: (when: string, who: string) => `Voided on ${when}${who ? ` by ${who}` : ""}.`,
+  voidedReason: (why: string) => `Reason: ${why}`,
+  voidedNote: "The money it recorded no longer counts towards the student's fees. Its number is never reused.",
+  note: "Office note",
+  voidTitle: "Void this receipt",
+  voidLead: "Only void a receipt entered by mistake (wrong student, wrong amount, a cheque that bounced). It stays on record, its number is never reused, and the student's balance goes back up. Then record the payment again correctly.",
+  voidStart: "Void receipt…",
+  voidReason: "Why is it being voided?",
+  voidReasonHint: "Required. Kept on the receipt for anyone who looks later. Never shown to the student.",
+  reasonRequired: "Say why this receipt is being voided.",
+  voidConfirm: (number: string) => `Void ${number}`,
+  voiding: "Voiding…",
+  voidCancel: "Keep receipt",
+  voidFailed: "The receipt couldn't be voided. Please try again.",
+  voided: "Receipt voided. The student's balance is updated.",
+};
+
+/** Student portal: My receipts. */
+export const myReceipts = {
+  title: "My receipts",
+  lead: "A receipt for every fee payment the school has recorded for you. Open one to print it.",
+  empty: "No receipts yet. When a payment is recorded at the office, its receipt appears here.",
+  view: (receipt: string, date: string, amount: string) => `Open receipt ${receipt}, ${date}, ${amount}`,
+  feesLink: "See my receipts",
 };

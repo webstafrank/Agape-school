@@ -172,8 +172,12 @@ class StudentListViewSet(FinanceView, mixins.ListModelMixin, viewsets.GenericVie
             qs = qs.filter(student_profile__school_class_id=cls)
         if grade := self.grade_param():
             qs = qs.filter(student_profile__school_class__grade=grade)
-        if q := (self.request.query_params.get("q") or "").strip()[:60]:
-            qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+        # Every word must match a name or the admission number, so "Jane Wanjiru" finds Jane
+        # Wanjiru (first and last name are separate columns) and word order does not matter.
+        # At most 5 words, so a pasted paragraph cannot build a huge query.
+        for word in (self.request.query_params.get("q") or "").strip()[:60].split()[:5]:
+            qs = qs.filter(Q(username__icontains=word) | Q(first_name__icontains=word)
+                           | Q(last_name__icontains=word))
         return qs
 
 

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchoolProfile, User } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
-import { finance, resetFinanceMock, setupStatus } from "@/test/finance";
+import { finance, payment, resetFinanceMock, setupStatus } from "@/test/finance";
 import { BursarDashboard } from "./BursarDashboard";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal/bursar", useRouter: () => ({ replace: vi.fn() }) }));
@@ -52,7 +52,8 @@ describe("BursarDashboard", () => {
     const actions = screen.getByRole("region", { name: "What you can do" });
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(tiles).toEqual([
-      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Announcements", "My profile & password",
+      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record a payment", "Payments",
+      "Announcements", "My profile & password",
     ]);
     const hrefs = {
       "Fee items": "/portal/bursar/fee-items",
@@ -60,6 +61,8 @@ describe("BursarDashboard", () => {
       "Optional items": "/portal/bursar/opt-ins",
       "Generate invoices": "/portal/bursar/invoices/generate",
       Invoices: "/portal/bursar/invoices",
+      "Record a payment": "/portal/bursar/payments/new",
+      Payments: "/portal/bursar/payments",
       Announcements: "/portal/bursar/announcements",
       "My profile & password": "/portal/bursar/profile",
     };
@@ -124,6 +127,20 @@ describe("BursarDashboard", () => {
     expect(await within(generate).findByText("20 invoices issued, 4 students still to bill")).toBeInTheDocument();
     expect(within(generate).queryByText("Done")).not.toBeInTheDocument();
     expect(within(generate).getByText("Next step")).toBeInTheDocument();
+  });
+
+  it("shows today's receipts and takings on the payment tiles", async () => {
+    finance.payments.mockResolvedValue([payment({ id: 1, amount: "0.10" }), payment({ id: 2, amount: "18500.20" })]);
+    render(<BursarDashboard />);
+    const record = screen.getByRole("link", { name: "Record a payment" }).closest("li")!;
+    expect(await within(record).findByText("2 receipts today")).toBeInTheDocument();
+    const list = screen.getByRole("link", { name: "Payments" }).closest("li")!;
+    expect(within(list).getByText("KES 18,500.30 received today")).toBeInTheDocument();
+    // Today's open payments only: one request, void ones left out by the server.
+    expect(finance.payments).toHaveBeenCalledTimes(1);
+    const [filters] = finance.payments.mock.calls[0];
+    expect(filters.voided).toBe(false);
+    expect(filters.date_from).toBe(filters.date_to);
   });
 
   it("counts this term's open invoices on the Invoices tile", async () => {

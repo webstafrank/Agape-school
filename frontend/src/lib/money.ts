@@ -81,7 +81,8 @@ export type ParsedMoney =
  * Blank is allowed and reported as `empty` (callers decide what blank means).
  */
 export function parseMoney(input: string): ParsedMoney {
-  let t = input.trim().replace(/^(KES|KSH|Ksh|ksh|kes)\.?\s*/, "");
+  // Any letter case: "KES", "Kes", "KSh", "Ksh.", "ksh".
+  let t = input.trim().replace(/^(KES|KSH)\.?\s*/i, "");
   if (t === "") return { ok: true, empty: true };
   // "-5" or "−5": say what is wrong (must be more than 0), not "wrong format".
   if (/^[-−]\s*[\d.,]/.test(t)) return { ok: false, problem: "zero" };
@@ -102,4 +103,56 @@ export function parseMoney(input: string): ParsedMoney {
   const cents = parseInt(whole, 10) * 100 + parseInt(frac.padEnd(2, "0"), 10);
   if (cents === 0) return { ok: false, problem: "zero" };
   return { ok: true, empty: false, cents, api: centsToApi(cents) };
+}
+
+const ONES = [
+  "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+  "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen",
+];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+const SCALES = ["", "Thousand", "Million", "Billion"];
+
+/** 0..99 in words ("" for 0): 45 -> "Forty-Five". */
+function underHundred(n: number): string {
+  if (n < 20) return ONES[n];
+  return TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : "");
+}
+
+/** 0..999 in words ("" for 0), British style: 105 -> "One Hundred and Five". */
+function underThousand(n: number): string {
+  const hundreds = Math.floor(n / 100);
+  const rest = underHundred(n % 100);
+  if (!hundreds) return rest;
+  return `${ONES[hundreds]} Hundred${rest ? ` and ${rest}` : ""}`;
+}
+
+/** A whole number below 10^12 in words: 18500 -> "Eighteen Thousand Five Hundred". */
+function wholeInWords(n: number): string {
+  if (n === 0) return "Zero";
+  // British usage, as on Kenyan cheques: a last group under 100 after a bigger one takes "and",
+  // so 1,001 is "One Thousand and One", just as 105 is "One Hundred and Five".
+  const tail = n % 1000;
+  const andTail = n >= 1000 && tail > 0 && tail < 100;
+  const groups: string[] = [];
+  for (let scale = 0; n > 0; scale++, n = Math.floor(n / 1000)) {
+    const chunk = n % 1000;
+    if (chunk) groups.unshift(`${underThousand(chunk)}${SCALES[scale] ? ` ${SCALES[scale]}` : ""}`);
+  }
+  if (andTail) groups[groups.length - 1] = `and ${groups[groups.length - 1]}`;
+  return groups.join(" ");
+}
+
+/**
+ * The amount in words, as printed on a Kenyan receipt or cheque:
+ * 1850000 -> "Kenya Shillings Eighteen Thousand Five Hundred Only",
+ * 120050 -> "Kenya Shillings One Thousand Two Hundred and Cents Fifty Only".
+ * Cents follow "and Cents" so "Five Hundred and Fifty Cents" can never be misread as 550.
+ * Integer arithmetic only. Refuses negatives, fractions of a cent and 13+ integer digits.
+ */
+export function amountInWords(cents: Cents): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new Error(`Not a payable amount: ${cents}`);
+  const whole = Math.floor(cents / 100);
+  if (whole >= 1_000_000_000_000) throw new Error(`Amount too large to write out: ${cents}`);
+  const frac = cents % 100;
+  return `Kenya Shillings ${wholeInWords(whole)}${frac ? ` and Cents ${underHundred(frac)}` : ""} Only`;
 }
