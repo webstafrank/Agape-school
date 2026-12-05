@@ -28,7 +28,7 @@ export function StudentReceipts() {
                 <li key={r.id}>
                   <Link
                     href={`/portal/student/receipts/${r.id}`}
-                    aria-label={copy.view(r.receipt_number)}
+                    aria-label={copy.view(r.receipt_number, day(r.paid_on), formatMoney(r.amount))}
                     className="block rounded-2xl border border-surface-border bg-surface p-4 hover:bg-primary-50"
                   >
                     <span className="flex flex-wrap items-baseline justify-between gap-2">

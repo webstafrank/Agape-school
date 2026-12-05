@@ -251,7 +251,7 @@ function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, on
               {shown.map((p) => (
                 <tr key={p.id} className="border-t border-surface-border hover:bg-primary-50">
                   <td className="px-3 py-2">
-                    <Link href={href(p)} aria-label={copy.view(p.receipt_number, p.student.name)} className="inline-flex min-h-11 items-center font-bold whitespace-nowrap text-primary-800 underline underline-offset-2">
+                    <Link href={href(p)} aria-label={copy.view(p.receipt_number, p.student.name || p.student.username)} className="inline-flex min-h-11 items-center font-bold whitespace-nowrap text-primary-800 underline underline-offset-2">
                       {p.receipt_number}
                     </Link>
                   </td>
@@ -275,7 +275,7 @@ function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, on
         <ul className="space-y-3">
           {shown.map((p) => (
             <li key={p.id}>
-              <Link href={href(p)} aria-label={copy.view(p.receipt_number, p.student.name)} className="block rounded-2xl border border-surface-border bg-surface p-4 hover:bg-primary-50">
+              <Link href={href(p)} aria-label={copy.view(p.receipt_number, p.student.name || p.student.username, `${day(p.paid_on)}, ${formatMoney(p.amount)}, ${p.voided ? copy.voided : copy.open}`)} className="block rounded-2xl border border-surface-border bg-surface p-4 hover:bg-primary-50">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-bold text-primary-800">{p.receipt_number}</span>
                   {badge(p)}

@@ -170,7 +170,7 @@ export function PaymentForm({
         {keyUsed && (
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
-              href={`/portal/bursar/payments?student=${student}`}
+              href={`/portal/bursar/payments?from=${today}&student=${student}`}
               className="inline-flex min-h-11 items-center rounded-full border border-primary-300 bg-surface px-4 font-bold text-primary-800 hover:bg-primary-50"
             >
               {copy.checkPayments}
@@ -207,16 +207,16 @@ export function PaymentForm({
           className={`${fieldClass} min-h-12 text-right text-2xl font-bold tabular-nums sm:max-w-xs`}
         />
         {fieldError("amount")}
-        {preview && amountCents !== null && (
-          <p id="payment-preview" aria-live="polite" className="mt-2 text-sm text-primary-900">
-            {preview.pays > 0 && copy.pays(formatCents(preview.pays))}{" "}
-            {preview.credit > 0 && (
-              <strong className="font-bold text-accent-900">
-                {preview.pays > 0 ? copy.credit(formatCents(preview.credit)) : copy.allCredit(formatCents(preview.credit))}
-              </strong>
-            )}
-          </p>
-        )}
+        {/* Always in the page (empty when there is nothing to say), so a screen reader is
+            already watching it when the first preview appears. */}
+        <p id="payment-preview" aria-live="polite" className={preview ? "mt-2 text-sm text-primary-900" : "sr-only"}>
+          {preview && preview.pays > 0 && copy.pays(formatCents(preview.pays))}{" "}
+          {preview && preview.credit > 0 && (
+            <strong className="font-bold text-accent-900">
+              {preview.pays > 0 ? copy.credit(formatCents(preview.credit)) : copy.allCredit(formatCents(preview.credit))}
+            </strong>
+          )}
+        </p>
       </div>
 
       <fieldset>
@@ -231,6 +231,10 @@ export function PaymentForm({
                 type="radio"
                 name="payment-method"
                 value={m}
+                ref={(el) => {
+                  // A server message about the method focuses the chosen option.
+                  if (v.method === m) refs.current.method = el;
+                }}
                 checked={v.method === m}
                 onChange={() => {
                   set("method", m);

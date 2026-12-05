@@ -528,7 +528,8 @@ export const paymentList = {
   statusCol: "Status",
   open: "Open",
   voided: "Voided",
-  view: (receipt: string, student: string) => `Receipt ${receipt} for ${student}`,
+  /** `details` (date, amount, status) for cards, whose label replaces everything shown on them. */
+  view: (receipt: string, student: string, details?: string) => `Receipt ${receipt} for ${student}${details ? `, ${details}` : ""}`,
 };
 
 /** The receipt, for the bursar and the student. */
@@ -585,6 +586,6 @@ export const myReceipts = {
   title: "My receipts",
   lead: "A receipt for every fee payment the school has recorded for you. Open one to print it.",
   empty: "No receipts yet. When a payment is recorded at the office, its receipt appears here.",
-  view: (receipt: string) => `Open receipt ${receipt}`,
+  view: (receipt: string, date: string, amount: string) => `Open receipt ${receipt}, ${date}, ${amount}`,
   feesLink: "See my receipts",
 };

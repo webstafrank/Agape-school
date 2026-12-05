@@ -146,6 +146,8 @@ describe("PaymentList", () => {
     await screen.findByTestId("payments-total");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Receipt RCT/ })).toHaveLength(4);
+    // A card's label replaces what it shows, so it carries the date, amount and status too.
+    expect(screen.getByRole("link", { name: "Receipt RCT-2027-00007 for Amy Kamau, 10 May 2027, KES 9,999.00, Voided" })).toBeInTheDocument();
   });
 
   it("says when the dates hold no payments", async () => {

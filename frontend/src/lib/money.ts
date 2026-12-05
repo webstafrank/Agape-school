@@ -129,11 +129,16 @@ function underThousand(n: number): string {
 /** A whole number below 10^12 in words: 18500 -> "Eighteen Thousand Five Hundred". */
 function wholeInWords(n: number): string {
   if (n === 0) return "Zero";
+  // British usage, as on Kenyan cheques: a last group under 100 after a bigger one takes "and",
+  // so 1,001 is "One Thousand and One", just as 105 is "One Hundred and Five".
+  const tail = n % 1000;
+  const andTail = n >= 1000 && tail > 0 && tail < 100;
   const groups: string[] = [];
   for (let scale = 0; n > 0; scale++, n = Math.floor(n / 1000)) {
     const chunk = n % 1000;
     if (chunk) groups.unshift(`${underThousand(chunk)}${SCALES[scale] ? ` ${SCALES[scale]}` : ""}`);
   }
+  if (andTail) groups[groups.length - 1] = `and ${groups[groups.length - 1]}`;
   return groups.join(" ");
 }
 

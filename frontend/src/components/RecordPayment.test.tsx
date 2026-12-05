@@ -323,7 +323,7 @@ describe("the payment form", () => {
     await user.type(amount(), "1000");
     await user.click(submit());
     expect(await screen.findByText(/already saved, with different details/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Check today's payments" })).toHaveAttribute("href", "/portal/bursar/payments?student=31");
+    expect(screen.getByRole("link", { name: "Check today's payments" })).toHaveAttribute("href", `/portal/bursar/payments?from=${schoolToday()}&student=31`);
     await user.click(screen.getByRole("button", { name: /different payment: record it/ }));
     await user.click(submit());
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/portal/bursar/payments/14"));

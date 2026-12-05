@@ -141,6 +141,7 @@ describe("student receipts", () => {
     render(<StudentReceipts />);
     const links = await screen.findAllByRole("link", { name: /Open receipt/ });
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/portal/student/receipts/4", "/portal/student/receipts/2"]);
+    expect(links[0]).toHaveAccessibleName("Open receipt RCT-2027-00004, 10 May 2027, KES 18,500.00");
     expect(links[0]).toHaveTextContent("KES 18,500.00");
   });
 
