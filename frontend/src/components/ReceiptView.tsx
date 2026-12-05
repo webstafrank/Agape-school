@@ -58,9 +58,12 @@ export function ReceiptView({
           <div className="text-right">
             <p className="text-sm font-bold tracking-wide text-ink-muted uppercase">{copy.title}</p>
             <p className="text-xs text-ink-muted">{copy.number}</p>
-            <h2 id="receipt-number" className="font-display text-2xl font-bold text-primary-900 tabular-nums">
+            <h2
+              id="receipt-number"
+              aria-label={voided ? `${r.receipt_number} (${copy.voidStamp})` : undefined}
+              className="font-display text-2xl font-bold text-primary-900 tabular-nums"
+            >
               {r.receipt_number}
-              {voided && <span className="sr-only"> ({copy.voidStamp})</span>}
             </h2>
           </div>
         </header>
