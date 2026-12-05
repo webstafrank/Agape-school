@@ -202,6 +202,72 @@ describe("financeApi: payments, receipts, statements", () => {
     expect(headers(1)).not.toHaveProperty("Idempotency-Key");
   });
 
+  it("calls every expense and category endpoint at the right URL and method", async () => {
+    fetchMock.mockImplementation(async () => json(200, {}));
+    await financeApi.expenses({
+      category: 2, method: "bank", voided: false, has_receipt: false, date_from: "2027-01-01", date_to: "2027-01-31", payee: "juma",
+    });
+    await financeApi.expenses();
+    await financeApi.expenseSummary({ has_receipt: true, voided: true });
+    await financeApi.expenseSummary();
+    await financeApi.expense(9);
+    await financeApi.voidExpense(9, "Supplier refunded");
+    await financeApi.expenseCategories();
+    await financeApi.expenseCategories(true);
+    await financeApi.createExpenseCategory({ name: "Fuel" });
+    await financeApi.updateExpenseCategory(4, { is_active: false });
+    fetchMock.mockImplementationOnce(async () => new Response(null, { status: 204 }));
+    await financeApi.deleteExpenseCategory(4);
+    const calls = fetchMock.mock.calls.map(([url, req]) => `${(req as RequestInit).method} ${String(url).replace(API_BASE_URL, "")}`);
+    expect(calls).toEqual([
+      "GET /api/finance/expenses/?category=2&method=bank&voided=false&has_receipt=false&date_from=2027-01-01&date_to=2027-01-31&payee=juma",
+      "GET /api/finance/expenses/",
+      "GET /api/finance/expenses/summary/?has_receipt=true&voided=true",
+      "GET /api/finance/expenses/summary/",
+      "GET /api/finance/expenses/9/",
+      "POST /api/finance/expenses/9/void/",
+      "GET /api/finance/expense-categories/",
+      "GET /api/finance/expense-categories/?include_inactive=true",
+      "POST /api/finance/expense-categories/",
+      "PATCH /api/finance/expense-categories/4/",
+      "DELETE /api/finance/expense-categories/4/",
+    ]);
+    expect(init(5).body).toBe(JSON.stringify({ reason: "Supplier refunded" }));
+    expect(init(8).body).toBe(JSON.stringify({ name: "Fuel" }));
+    expect(init(9).body).toBe(JSON.stringify({ is_active: false }));
+  });
+
+  it("recordExpense sends the Idempotency-Key header when given, and nothing extra otherwise", async () => {
+    fetchMock.mockImplementation(async () => json(201, { voucher_number: "PV-2027-00001" }));
+    const data = {
+      category: 2, amount: "4500.50", method: "mpesa" as const, reference: "QGH7XK2L9P", payee: "Juma Hardware",
+      description: "Padlocks", receipt_url: "https://res.cloudinary.com/agape/r.jpg",
+    };
+    await expect(financeApi.recordExpense(data, "exp-form-1")).resolves.toEqual({ voucher_number: "PV-2027-00001" });
+    await financeApi.recordExpense(data);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE_URL}/api/finance/expenses/`);
+    expect(init(0).method).toBe("POST");
+    expect(init(0).body).toBe(JSON.stringify(data));
+    expect(headers(0)["Idempotency-Key"]).toBe("exp-form-1");
+    expect(headers(0).Authorization).toBe("Bearer a");
+    expect(headers(1)).not.toHaveProperty("Idempotency-Key");
+  });
+
+  it("a refused category delete or replayed voucher key comes back as an ApiError with the server's words", async () => {
+    fetchMock.mockResolvedValueOnce(json(400, { category: ['"Food" is used by 3 expenses (void ones count too), so it cannot be deleted.'] }));
+    const del = await financeApi.deleteExpenseCategory(1).catch((e: unknown) => e);
+    expect(del).toBeInstanceOf(ApiError);
+    expect((del as ApiError).status).toBe(400);
+    expect((del as ApiError).data).toEqual({ category: ['"Food" is used by 3 expenses (void ones count too), so it cannot be deleted.'] });
+
+    fetchMock.mockResolvedValueOnce(json(409, { idempotency_key: ["voided"], voucher_number: "PV-2027-00001" }));
+    const replay = await financeApi
+      .recordExpense({ category: 1, amount: "1.00", method: "cash", payee: "P", description: "D" }, "k")
+      .catch((e: unknown) => e);
+    expect((replay as ApiError).status).toBe(409);
+    expect((replay as ApiError).data).toEqual({ idempotency_key: ["voided"], voucher_number: "PV-2027-00001" });
+  });
+
   it("a duplicate reference comes back as an ApiError carrying the field message", async () => {
     fetchMock.mockResolvedValueOnce(json(400, { reference: ["M-Pesa code QGH7XK2L9P is already on receipt RCT-2027-00001"] }));
     const err = await financeApi

@@ -936,6 +936,91 @@ export type Statement = {
   totals: { billed: string; paid: string; balance: string; credit: string };
 };
 
+// --- Expenses and expense categories -------------------------------------------
+// Money the school pays out. Each expense gets a PV-<year of paid_on>-NNNNN voucher number;
+// it is never edited or deleted, only voided with a reason (bursar only; admin reads).
+
+/** How the school paid. Same four as payments. */
+export type ExpenseMethod = "cash" | "mpesa" | "bank" | "cheque";
+
+export type ExpenseCategory = {
+  id: number;
+  name: string;
+  /** Inactive: hidden from new expenses and from the default list; still on old expenses. */
+  is_active: boolean;
+  created_at: string;
+  /** Every expense in the category, void ones included (any of them blocks deletion). */
+  expense_count: number;
+  /** True only while no expense uses the category. */
+  can_delete: boolean;
+};
+
+export type ExpenseCategoryInput = { name: string; is_active?: boolean };
+
+export type Expense = {
+  id: number;
+  /** "PV-2027-00042" */
+  voucher_number: string;
+  category: { id: number; name: string; is_active: boolean };
+  /** Decimal as a string with 2 dp, e.g. "4500.50". Never parse to a float for arithmetic. */
+  amount: string;
+  /** "YYYY-MM-DD" */
+  paid_on: string;
+  payee: string;
+  method: ExpenseMethod;
+  method_label: string;
+  /** Normalised by the server, as for payments. Not unique: one transfer can pay several bills. */
+  reference: string;
+  description: string;
+  /** Photo of the supplier's receipt in cloud storage, or "" when none was attached. */
+  receipt_url: string;
+  has_receipt: boolean;
+  recorded_by_name: string | null;
+  created_at: string;
+  voided: boolean;
+  voided_at: string | null;
+  voided_by_name: string | null;
+  void_reason: string;
+};
+
+export type ExpenseInput = {
+  category: number;
+  amount: string;
+  method: ExpenseMethod;
+  /** Required for mpesa (10 letters and digits), bank and cheque. */
+  reference?: string;
+  /** Defaults to today on the server; future dates and dates before 2000 are refused. */
+  paid_on?: string;
+  payee: string;
+  description: string;
+  /** Optional https link on an allowed image host (MEDIA_IMAGE_HOSTS / IMAGE_REMOTE_HOSTS). */
+  receipt_url?: string;
+};
+
+export type ExpenseFilters = {
+  category?: number;
+  method?: ExpenseMethod;
+  voided?: boolean;
+  /** false lists expenses with no receipt photo (pair with voided: false to chase them). */
+  has_receipt?: boolean;
+  /** "YYYY-MM-DD", inclusive. */
+  date_from?: string;
+  date_to?: string;
+  /** Case-insensitive "contains" on the payee. */
+  payee?: string;
+};
+
+/** GET /api/finance/expenses/summary/ for the same filters. Void expenses never count towards totals. */
+export type ExpenseSummary = {
+  count: number;
+  open_count: number;
+  open_total: string;
+  voided_count: number;
+  /** Open expenses with no receipt photo: the ones the bursar still has to chase. */
+  missing_receipt_count: number;
+  missing_receipt_total: string;
+};
+
 const flag = (b?: boolean) => (b === undefined ? undefined : String(b));
 
 export const financeApi = {
@@ -998,6 +1083,40 @@ export const financeApi = {
   voidPayment: (id: number, reason: string) =>
     apiFetch<Payment>(`/api/finance/payments/${id}/void/`, { method: "POST", body: { reason } }),
   statement: (studentId: number) => apiFetch<Statement>(`/api/finance/students/${studentId}/statement/`),
+
+  expenses: (params: ExpenseFilters = {}) =>
+    apiFetch<Expense[]>(
+      `/api/finance/expenses/${qs({ ...params, voided: flag(params.voided), has_receipt: flag(params.has_receipt) })}`,
+    ),
+  expenseSummary: (params: ExpenseFilters = {}) =>
+    apiFetch<ExpenseSummary>(
+      `/api/finance/expenses/summary/${qs({ ...params, voided: flag(params.voided), has_receipt: flag(params.has_receipt) })}`,
+    ),
+  expense: (id: number) => apiFetch<Expense>(`/api/finance/expenses/${id}/`),
+  /**
+   * Record an expense. Same Idempotency-Key contract as recordPayment: one key per form, reused
+   * on retries, returns the voucher already issued; any field changed is a 400; the key of a
+   * voided voucher is a 409.
+   */
+  recordExpense: (data: ExpenseInput, idempotencyKey?: string) =>
+    apiFetch<Expense>("/api/finance/expenses/", {
+      method: "POST",
+      body: data,
+      ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+    }),
+  voidExpense: (id: number, reason: string) =>
+    apiFetch<Expense>(`/api/finance/expenses/${id}/void/`, { method: "POST", body: { reason } }),
+
+  /** Active categories only unless includeInactive. */
+  expenseCategories: (includeInactive?: boolean) =>
+    apiFetch<ExpenseCategory[]>(`/api/finance/expense-categories/${qs({ include_inactive: includeInactive ? "true" : undefined })}`),
+  createExpenseCategory: (data: ExpenseCategoryInput) =>
+    apiFetch<ExpenseCategory>("/api/finance/expense-categories/", { method: "POST", body: data }),
+  /** Rename, deactivate or reactivate. */
+  updateExpenseCategory: (id: number, data: Partial<ExpenseCategoryInput>) =>
+    apiFetch<ExpenseCategory>(`/api/finance/expense-categories/${id}/`, { method: "PATCH", body: data }),
+  /** Only while unused (can_delete); otherwise a 400 telling the bursar to deactivate it instead. */
+  deleteExpenseCategory: (id: number) => apiFetch<null>(`/api/finance/expense-categories/${id}/`, { method: "DELETE" }),
 
   // The signed-in student's own (students only; everyone else gets 403).
   myStatement: () => apiFetch<Statement>("/api/finance/me/statement/"),

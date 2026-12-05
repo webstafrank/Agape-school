@@ -1,3 +1,4 @@
+import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -42,3 +43,48 @@ def test_unhandled_api_exception_returns_json_500(client, db, settings, monkeypa
     assert resp.status_code == 500
     assert resp.json()["detail"].startswith("Something went wrong")
     assert b"secret internal detail" not in resp.content
+
+
+# validate_image_host must judge the host a BROWSER opens (WHATWG URL), not only what Python's
+# urlparse says. They disagree on backslashes ("evil.com\@res.cloudinary.com": Python sees host
+# res.cloudinary.com, a browser goes to evil.com) and on stripped whitespace, so anything that
+# could make them disagree, and any userinfo ("user:pw@"), is refused (expense critic round 1 D2).
+ALLOWED = "res.cloudinary.com"
+
+
+@pytest.mark.parametrize("url", [
+    f"https://evil.com\\@{ALLOWED}/x.jpg",
+    f"https://evil.com\\\\@{ALLOWED}/x.jpg",
+    f"https://user:pw@{ALLOWED}/x.jpg",
+    f"https://user@{ALLOWED}/x.jpg",
+    f"https://@{ALLOWED}/x.jpg",
+    f"https://{ALLOWED}@evil.com/x.jpg",
+    f"https://evil.com%5C@{ALLOWED}/x.jpg",
+    f"https://{ALLOWED}\\x.jpg",
+    f"https:\\\\{ALLOWED}/x.jpg",
+    f"https://evil.com\t@{ALLOWED}/x.jpg",
+    f"https://evil.com\n@{ALLOWED}/x.jpg",
+    f"https://{ALLOWED}/x.jpg​",
+    f"https://{ALLOWED} /x.jpg",
+])
+def test_image_host_refuses_urls_a_browser_could_read_as_another_host(settings, url):
+    from django.core.exceptions import ValidationError
+
+    from core.validators import validate_image_host
+
+    settings.MEDIA_IMAGE_HOSTS = [ALLOWED]
+    with pytest.raises(ValidationError):
+        validate_image_host(url)
+
+
+@pytest.mark.parametrize("url", [
+    f"https://{ALLOWED}/agape/image/upload/v1/receipts/pv-1.jpg",
+    f"https://{ALLOWED.upper()}/agape/x.jpg",
+    f"https://{ALLOWED}:443/agape/x.jpg",
+    f"https://{ALLOWED}/agape/image/upload/l_text:Arial_20:a@b/x.jpg",  # "@" in the PATH is fine
+])
+def test_image_host_still_accepts_plain_links(settings, url):
+    from core.validators import validate_image_host
+
+    settings.MEDIA_IMAGE_HOSTS = [ALLOWED]
+    validate_image_host(url)
