@@ -410,7 +410,8 @@ export const studentSearch = {
   results: (n: number) => (n === 0 ? "No students match." : `${plural(n, "student")} found.`),
   more: (shown: number) => `Showing the first ${shown}. Type more of the name to narrow it down.`,
   noClass: "No class",
-  pick: (name: string) => `Record a payment for ${name}`,
+  /** The whole row is read out, so two pupils with one name can be told apart by ear. */
+  pick: (name: string, admission: string, cls: string) => `Record a payment for ${name}, ${admission}, ${cls}`,
   failed: "The student search didn't work. Check your connection and try again.",
 };
 
@@ -511,6 +512,9 @@ export const paymentList = {
   badRange: "The From date is after the To date, so nothing can match.",
   summary: (shown: number, total: number) => (shown === total ? plural(total, "payment") : `Showing ${shown} of ${plural(total, "payment")}`),
   received: (amount: string) => `${amount} received`,
+  voidedTotal: (amount: string) => `${amount} voided (not counted as received)`,
+  oneStudent: (name: string | null) => (name ? `Only ${name}'s payments` : "Only one student's payments"),
+  allStudents: "Show every student",
   byMethod: "By method",
   methodLine: (label: string, n: number, amount: string) => `${label}: ${amount} (${n})`,
   none: "No payments in these dates.",

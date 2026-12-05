@@ -32,6 +32,8 @@ function readFilters(params: URLSearchParams, today: string) {
     // Own keys only: `in` would also accept "constructor".
     status: rawStatus && Object.hasOwn(copy.statuses, rawStatus) ? (rawStatus as Status) : ("all" as Status),
     student: /^[1-9]\d{0,9}$/.test(rawStudent) ? Number(rawStudent) : null,
+    /** The search box. Filtered here, not on the server, but kept in the URL like the rest. */
+    q: (params.get("q") ?? "").slice(0, 100),
   };
 }
 
@@ -56,12 +58,14 @@ export function PaymentList() {
     if (merged.method) q.set("method", merged.method);
     if (merged.status !== "all") q.set("status", merged.status);
     if (merged.student !== null) q.set("student", String(merged.student));
+    if (merged.q.trim()) q.set("q", merged.q);
     const s = q.toString();
     router.replace(`/portal/bursar/payments${s ? `?${s}` : ""}`);
   }
 
   const badRange = f.from > f.to;
-  const isDefault = f.from === monthStart(today) && f.to === today && !f.method && f.status === "all" && f.student === null;
+  const isDefault =
+    f.from === monthStart(today) && f.to === today && !f.method && f.status === "all" && f.student === null && !f.q.trim();
 
   return (
     <>
@@ -130,30 +134,60 @@ export function PaymentList() {
             voided: f.status === "all" ? undefined : f.status === "voided",
             student: f.student ?? undefined,
           }}
+          query={f.q}
+          onQuery={(q) => setFilters({ q })}
+          voidedOnly={f.status === "voided"}
+          onClearStudent={f.student !== null ? () => setFilters({ student: null }) : undefined}
         />
       )}
     </>
   );
 }
 
-function PaymentsFor({ filters }: { filters: PaymentFilters }) {
-  // The parent remounts this (key) whenever a filter changes, so one loader per mount is right.
+type SearchProps = {
+  query: string;
+  onQuery: (q: string) => void;
+  voidedOnly: boolean;
+  onClearStudent?: () => void;
+};
+
+function PaymentsFor({ filters, ...rest }: { filters: PaymentFilters } & SearchProps) {
+  // The parent remounts this (key) whenever a server-side filter changes, so one loader per mount is right.
   const [load] = useState(() => () => financeApi.payments(filters));
   const state = useApi(load);
   return (
     <AsyncView state={state} reload={state.reload}>
-      {(payments) => <SearchablePayments payments={payments} />}
+      {(payments) => <SearchablePayments payments={payments} {...rest} />}
     </AsyncView>
   );
 }
 
-function SearchablePayments({ payments }: { payments: Payment[] }) {
+function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, onClearStudent }: { payments: Payment[] } & SearchProps) {
   const wide = useMediaQuery("(min-width: 768px)", true);
-  const [query, setQuery] = useState("");
+  // Typed text stays local so typing never lags; every change is also written to the URL
+  // (?q=), so the search survives a reload, Back from a receipt and a change of date or method.
+  const [query, setQuery] = useState(urlQuery);
   const shown = payments.filter((p) => matchesPayment(p, query));
   const totals = paymentTotals(shown);
+  const voided = paymentTotals(shown.map((p) => ({ ...p, voided: !p.voided })));
+  const studentName = onClearStudent && payments[0] ? payments[0].student.name || payments[0].student.username : null;
 
-  if (payments.length === 0) return <EmptyState role="status">{copy.none}</EmptyState>;
+  const studentBanner = onClearStudent && (
+    <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-primary-50 px-4 py-2 text-primary-900 ring-1 ring-primary-200">
+      <span className="font-semibold">{copy.oneStudent(studentName)}</span>
+      <button type="button" onClick={onClearStudent} className="min-h-11 text-sm font-bold text-primary-800 underline">
+        {copy.allStudents}
+      </button>
+    </p>
+  );
+
+  if (payments.length === 0)
+    return (
+      <>
+        {studentBanner}
+        <EmptyState role="status">{copy.none}</EmptyState>
+      </>
+    );
 
   const badge = (p: Payment) => (
     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${p.voided ? "bg-accent-100 text-accent-900 ring-1 ring-accent-300" : "bg-primary-100 text-primary-900"}`}>
@@ -165,15 +199,30 @@ function SearchablePayments({ payments }: { payments: Payment[] }) {
 
   return (
     <>
+      {studentBanner}
       <div className="mb-4 max-w-md">
         <label htmlFor="payments-search" className={label}>{copy.search}</label>
-        <input id="payments-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={copy.searchPlaceholder} className={field} />
+        <input
+          id="payments-search"
+          type="search"
+          value={query}
+          maxLength={100}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onQuery(e.target.value);
+          }}
+          placeholder={copy.searchPlaceholder}
+          className={field}
+        />
       </div>
 
       <div className="mb-3 rounded-2xl bg-surface-muted p-4">
         <p role="status" aria-live="polite" className="font-semibold text-primary-900">
           {copy.summary(shown.length, payments.length)}
-          <span className="ml-2 text-lg font-bold" data-testid="payments-total">{copy.received(formatCents(totals.total))}</span>
+          <span className="ml-2 text-lg font-bold" data-testid="payments-total">
+            {/* Void payments received nothing; a voided-only view says how much was voided instead. */}
+            {voidedOnly ? copy.voidedTotal(formatCents(voided.total)) : copy.received(formatCents(totals.total))}
+          </span>
         </p>
         {totals.byMethod.size > 1 && (
           <p className="mt-1 text-sm text-ink-muted">

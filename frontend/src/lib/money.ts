@@ -81,7 +81,8 @@ export type ParsedMoney =
  * Blank is allowed and reported as `empty` (callers decide what blank means).
  */
 export function parseMoney(input: string): ParsedMoney {
-  let t = input.trim().replace(/^(KES|KSH|Ksh|ksh|kes)\.?\s*/, "");
+  // Any letter case: "KES", "Kes", "KSh", "Ksh.", "ksh".
+  let t = input.trim().replace(/^(KES|KSH)\.?\s*/i, "");
   if (t === "") return { ok: true, empty: true };
   // "-5" or "−5": say what is wrong (must be more than 0), not "wrong format".
   if (/^[-−]\s*[\d.,]/.test(t)) return { ok: false, problem: "zero" };

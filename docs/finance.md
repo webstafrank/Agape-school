@@ -75,6 +75,15 @@ Added 2026-12-03, at the start of Phase 5 item 3 (payments, receipts, statements
 - **FeeRecord migration is full, with checks, and keeps the money** (see "Migrating
   FeeRecord" below).
 
+Added 2026-12-06, at the start of the "Bursar UI: record payments" item:
+
+- **Search the student first.** The bursar finds the student (name or admission no.), sees the
+  account balance and each term still owing, then types the payment.
+- **After saving, open the receipt** with a Print button and "Record another payment". The print
+  dialog never opens by itself.
+- **The sibling split is in the UI**: for M-Pesa and bank only, a "covers more than one child"
+  tick reveals the whole-transaction amount.
+
 ## Payments, receipts and statements (built)
 
 - `Payment` (`finance/models.py`): receipt number `RCT-<year of paid_on>-NNNNN` from
@@ -330,6 +339,37 @@ invoice exists yet); the money is on their statement as credit.
 - Admin portal: read-only Finance reports page. Admin user management can create bursar users.
 - Charts: token-styled CSS bars; no chart dependency unless reports outgrow them.
 - Amounts formatted with the existing `formatKes` in `frontend/src/lib/format.ts`.
+
+### Payment screens (built)
+
+- Pages: `/portal/bursar/payments/new` (record), `/portal/bursar/payments` (list),
+  `/portal/bursar/payments/<id>` (receipt, print, void); `/portal/student/receipts` and
+  `/portal/student/receipts/<id>`. Sidebar group "Money in"; dashboard tiles show today's receipt
+  count and takings (open payments dated today, school time zone).
+- Record (`RecordPayment` → `StudentSearch`, `AccountSummary`, `PaymentForm`): search is
+  debounced (250 ms, at least 2 characters, first 20 shown; stale answers dropped). The server's
+  `GET students/?q=` matches every word against first name, last name and admission no., so
+  "Jane Wanjiru" finds her (at most 5 words).
+- Rules live in `frontend/src/lib/payments.ts` (pure, unit-tested): `checkPayment` mirrors the
+  server (amount via `parseMoney`; reference required except cash; M-Pesa code 10 letters/digits
+  after removing blanks; 60 characters once normalised; date not after today in Africa/Nairobi;
+  transaction total only when the split is ticked and only for M-Pesa/bank, never below the
+  amount). `creditPreview` shows, before saving, how much becomes credit.
+- Double submits: one Idempotency-Key per form (`newIdempotencyKey`, with a `getRandomValues`
+  fallback for plain-http LANs where `crypto.randomUUID` is missing). No answer or a 5xx keeps
+  the key, so pressing Record again returns the receipt already issued. A 409 (that receipt was
+  voided since) gets a new key. A 400 on `idempotency_key` (the key already made a receipt with
+  other details) stops and offers "Check today's payments" or an explicit "record it" with a new
+  key. Field errors from the server land under their field; the first problem gets focus.
+- Receipt (`ReceiptView`, shared): letterhead, number, date, student, method + reference, amount
+  in figures and in words (`amountInWords`: "Kenya Shillings ... and Cents ... Only", integer
+  maths), what it paid (current allocation) and the account balance now. A void receipt shows a
+  VOID stamp and the reason (bursar only); the office note is on screen for the bursar, never on
+  paper and never sent to students. Prints on one A4 page (portal chrome is `print:hidden`).
+- Void: `VoidPanel` is the shared two-step void (reason required) used by invoices and receipts.
+- **CORS**: `CORS_ALLOW_HEADERS` includes `idempotency-key`. Without it the browser's preflight
+  blocked every payment and expense POST from the Vercel origin while all API tests passed (found
+  by the 2026-12-06 browser check; `finance/test_cors.py`).
 
 ## Not in v1
 

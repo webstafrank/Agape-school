@@ -13,7 +13,7 @@ export const SEARCH_DELAY_MS = 250;
 type State =
   | { status: "idle" }
   | { status: "searching" }
-  | { status: "ready"; students: FinanceStudent[] }
+  | { status: "ready"; q: string; students: FinanceStudent[] }
   | { status: "error" };
 
 /**
@@ -36,14 +36,17 @@ export function StudentSearch({ onPick, initialQuery = "" }: { onPick: (s: Finan
     const timer = setTimeout(() => {
       setState({ status: "searching" });
       financeApi.students({ q }).then(
-        (students) => ticket === latest.current && setState({ status: "ready", students }),
+        (students) => ticket === latest.current && setState({ status: "ready", q, students }),
         () => ticket === latest.current && setState({ status: "error" }),
       );
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [q]);
 
-  const shown = q.length < 2 ? { status: "idle" as const } : state;
+  // Results belong to the words they were found for: while newer words wait for their search,
+  // the old list is neither shown nor clickable, so a quick typist can't pick a stale row.
+  const shown: State =
+    q.length < 2 ? { status: "idle" } : state.status === "ready" && state.q !== q ? { status: "searching" } : state;
   const students = shown.status === "ready" ? shown.students.slice(0, SEARCH_LIMIT) : [];
   const status =
     q.length === 1
@@ -84,7 +87,7 @@ export function StudentSearch({ onPick, initialQuery = "" }: { onPick: (s: Finan
               <button
                 type="button"
                 onClick={() => onPick(s)}
-                aria-label={copy.pick(s.name || s.username)}
+                aria-label={copy.pick(s.name || s.username, s.username, s.school_class?.name ?? copy.noClass)}
                 className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-primary-50 focus-visible:bg-primary-50"
               >
                 <span>

@@ -80,6 +80,44 @@ describe("PaymentList", () => {
     expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?from=2027-05-10");
   });
 
+  it("keeps the search in the URL, so it survives reload, Back and other filter changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    nav.params = new URLSearchParams("status=voided");
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    await user.type(screen.getByLabelText("Search"), "RCT-2027-00007");
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?status=voided&q=RCT-2027-00007");
+  });
+
+  it("starts from the search in the URL and carries it into a filter change", async () => {
+    const user = userEvent.setup({ delay: null });
+    nav.params = new URLSearchParams("q=sgk3");
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    expect(screen.getByLabelText("Search")).toHaveValue("sgk3");
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 4 payments");
+    // The search is done here, not by the server.
+    expect(finance.payments.mock.calls[0][0]).not.toHaveProperty("q");
+    await user.selectOptions(screen.getByLabelText("Method"), "mpesa");
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?method=mpesa&q=sgk3");
+  });
+
+  it("says how much was voided, not 'KES 0.00 received', when only void payments are listed", async () => {
+    nav.params = new URLSearchParams("status=voided");
+    finance.payments.mockResolvedValue([LIST[3]]);
+    render(<PaymentList />);
+    expect(await screen.findByTestId("payments-total")).toHaveTextContent("KES 9,999.00 voided (not counted as received)");
+  });
+
+  it("says whose payments a ?student= link narrowed the list to, with a way back to everyone", async () => {
+    const user = userEvent.setup({ delay: null });
+    nav.params = new URLSearchParams("student=31");
+    render(<PaymentList />);
+    expect(await screen.findByText("Only Amy Kamau's payments")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show every student" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments");
+  });
+
   it("explains a backwards date range instead of asking the server", async () => {
     nav.params = new URLSearchParams("from=2027-05-09&to=2027-05-01");
     render(<PaymentList />);

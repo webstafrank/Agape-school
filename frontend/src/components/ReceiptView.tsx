@@ -44,12 +44,15 @@ export function ReceiptView({
         {voided && (
           <p
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 -rotate-12 rounded-xl border-8 border-accent-700 px-6 font-display text-7xl font-bold tracking-widest text-accent-700 opacity-30 select-none sm:text-8xl print:opacity-40"
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-xl border-8 border-accent-700 px-6 font-display text-7xl font-bold tracking-widest text-accent-700 opacity-30 select-none sm:text-8xl print:opacity-40"
           >
             {copy.voidStamp}
           </p>
         )}
 
+        {/* Positioned after the stamp, so the content paints over it: the stamp shows through the
+            blank parts of the receipt but never sits on top of text (the void reason included). */}
+        <div className="relative">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-primary-800 pb-4">
           <div>
             <p className="font-display text-2xl font-bold text-primary-900">{site.name}</p>
@@ -165,6 +168,7 @@ export function ReceiptView({
             <p className="font-semibold text-primary-900">{copy.thanks}</p>
           </div>
         </footer>
+        </div>
       </div>
     </article>
   );

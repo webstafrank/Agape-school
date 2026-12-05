@@ -65,6 +65,10 @@ describe("parseMoney", () => {
     expect(ok(" 18 500.5 ")).toBe("18500.50");
     expect(ok("KES 18,500.00")).toBe("18500.00");
     expect(ok("Ksh 750")).toBe("750.00");
+    // Any letter case, with or without the dot: how receipts and SMSes actually write it.
+    expect(ok("KSh 750")).toBe("750.00");
+    expect(ok("KSh. 1,200")).toBe("1200.00");
+    expect(ok("Kes750")).toBe("750.00");
     expect(ok("450,5")).toBe("450.50"); // phone keypad decimal comma
     expect(ok(".5")).toBe("0.50");
     expect(ok("0007")).toBe("7.00");

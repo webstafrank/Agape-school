@@ -33,7 +33,7 @@ const setup = () => userEvent.setup({ delay: null });
 async function pickAmy(user: ReturnType<typeof setup>) {
   render(<RecordPayment />);
   await user.type(screen.getByLabelText("Find the student"), "Amy Kamau");
-  await user.click(await screen.findByRole("button", { name: "Record a payment for Amy Kamau" }));
+  await user.click(await screen.findByRole("button", { name: /^Record a payment for Amy Kamau,/ }));
   await screen.findByRole("heading", { name: "Amy Kamau" });
 }
 
@@ -53,10 +53,35 @@ describe("finding the student", () => {
     // Debounced: one request for the whole name, not one per key.
     expect(finance.students).toHaveBeenCalledTimes(1);
     expect(finance.students).toHaveBeenCalledWith({ q: "Amy Kamau" });
-    const amy = screen.getByRole("button", { name: "Record a payment for Amy Kamau" });
+    const amy = screen.getByRole("button", { name: /^Record a payment for Amy Kamau,/ });
     expect(amy).toHaveTextContent("ADM-31");
     expect(amy).toHaveTextContent("Grade 4 Blue");
-    expect(screen.getByRole("button", { name: "Record a payment for Ben Otieno" })).toHaveTextContent("No class");
+    expect(screen.getByRole("button", { name: /^Record a payment for Ben Otieno,/ })).toHaveTextContent("No class");
+  });
+
+  it("reads out the admission no. and class, so two pupils with one name can be told apart by ear", async () => {
+    const user = setup();
+    const twin = { ...student(40, "Amy Kamau", { id: 6, name: "PP2 Red", grade: "pp2" }), username: "ADM-40" };
+    finance.students.mockResolvedValue([AMY, twin]);
+    render(<RecordPayment />);
+    await user.type(screen.getByLabelText("Find the student"), "Amy Kamau");
+    expect(await screen.findByRole("button", { name: "Record a payment for Amy Kamau, ADM-31, Grade 4 Blue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Record a payment for Amy Kamau, ADM-40, PP2 Red" })).toBeInTheDocument();
+  });
+
+  it("hides the old results the moment the words change, so a stale row can't be picked", async () => {
+    const user = setup();
+    finance.students.mockResolvedValueOnce([AMY]).mockResolvedValueOnce([BEN]);
+    render(<RecordPayment />);
+    const box = screen.getByLabelText("Find the student");
+    await user.type(box, "Amy");
+    await screen.findByRole("button", { name: /^Record a payment for Amy Kamau,/ });
+    await user.clear(box);
+    await user.type(box, "Ben");
+    // Before the new search has even started, Amy's row is gone.
+    expect(screen.queryByRole("button", { name: /Amy Kamau/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Searching…");
+    expect(await screen.findByRole("button", { name: /^Record a payment for Ben Otieno,/ })).toBeInTheDocument();
   });
 
   it("drops an answer that arrives after a newer search", async () => {
@@ -71,7 +96,7 @@ describe("finding the student", () => {
     await waitFor(() => expect(finance.students).toHaveBeenCalledTimes(1));
     await user.clear(box);
     await user.type(box, "Ben");
-    expect(await screen.findByRole("button", { name: "Record a payment for Ben Otieno" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Record a payment for Ben Otieno,/ })).toBeInTheDocument();
     slow([AMY]); // the old answer finally lands
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("button", { name: /Amy Kamau/ })).not.toBeInTheDocument();
