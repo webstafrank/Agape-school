@@ -55,7 +55,7 @@ export function ReceiptView({
             <p className="font-display text-2xl font-bold text-primary-900">{site.name}</p>
             <p className="text-sm text-ink-muted italic">{site.motto}</p>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right print:text-right">
             <p className="text-sm font-bold tracking-wide text-ink-muted uppercase">{copy.title}</p>
             <p className="text-xs text-ink-muted">{copy.number}</p>
             <h2

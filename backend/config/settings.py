@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from corsheaders.defaults import default_headers as default_cors_headers
 
 from config.env import load_env_file
 
@@ -182,6 +183,10 @@ CORS_ALLOWED_ORIGINS = [
     ).split(',')
     if o.strip()
 ]
+# Payments and expenses send an Idempotency-Key header so a double submit can't record twice.
+# The frontend is on another origin (Vercel vs Railway), so the browser's preflight must be
+# told the header is allowed, or it blocks every POST before it leaves the browser.
+CORS_ALLOW_HEADERS = (*default_cors_headers, 'idempotency-key')
 
 
 # Hosts that admins may link images from (gallery photos, news covers).
