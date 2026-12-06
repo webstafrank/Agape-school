@@ -53,8 +53,9 @@ type NavDropdownProps = {
  *   was inside the menu.
  * - A press anywhere else closes it.
  *
- * The list stays in the DOM when closed, hidden with `invisible` (which also
- * takes it out of the tab order and accessibility tree). Opening makes it
+ * The list stays in the DOM when closed: `inert` takes it out of the tab order
+ * and accessibility tree the moment it closes, and `invisible` hides it once
+ * the fade-out ends. Opening makes it
  * visible at once and fades/slides only opacity and position, so its links
  * are focusable immediately; closing fades out, then hides. Reduced motion:
  * no transitions at all.
@@ -88,11 +89,17 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   // Before paint: keep the menu inside the window. Left-aligned under its item
   // by default; right-aligned if that would run past the window's right edge.
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    const panel = panelRef.current;
-    if (!open || !root || !panel) return;
-    const naturalRight = root.getBoundingClientRect().left + panel.offsetWidth;
-    panel.dataset.align = naturalRight > document.documentElement.clientWidth - EDGE_MARGIN_PX ? "end" : "start";
+    if (!open) return;
+    const align = () => {
+      const root = rootRef.current;
+      const panel = panelRef.current;
+      if (!root || !panel) return;
+      const naturalRight = root.getBoundingClientRect().left + panel.offsetWidth;
+      panel.dataset.align = naturalRight > document.documentElement.clientWidth - EDGE_MARGIN_PX ? "end" : "start";
+    };
+    align();
+    window.addEventListener("resize", align);
+    return () => window.removeEventListener("resize", align);
   }, [open]);
 
   useEffect(() => {
@@ -159,9 +166,12 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
     if (open && !pinned.current) timer.current = setTimeout(() => onOpenChange(false), HOVER_CLOSE_MS);
   }
 
-  function onLabelPointerDown() {
-    hoverSuppressed.current = true;
+  function onLabelPointerDown(e: PointerEvent) {
     clearTimer();
+    // Only a mouse gets a matching pointerleave to lift this; a touch tap must not leave hover stuck off.
+    if (e.pointerType === "mouse") hoverSuppressed.current = true;
+    // Going to the page (or staying on it): its menu has done its job.
+    if (open) onOpenChange(false);
   }
 
   function onButtonClick() {
@@ -261,6 +271,8 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
       <div
         ref={panelRef}
         data-state={open ? "open" : "closed"}
+        // Closed means unreachable at once, even while it is still fading out.
+        inert={!open}
         className={`absolute left-0 top-full z-50 pt-2 duration-150 ease-out motion-reduce:transition-none data-[align=end]:left-auto data-[align=end]:right-0 ${
           open
             ? "visible translate-y-0 opacity-100 transition-[opacity,transform]"
@@ -277,7 +289,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
             <li key={topic.href}>
               <Link
                 href={topic.href}
-                className="block px-4 py-2 text-sm font-semibold text-primary-900 transition-colors hover:bg-accent-100 hover:text-primary-950 focus-visible:bg-accent-100"
+                className="block break-words px-4 py-2 text-sm font-semibold text-primary-900 transition-colors hover:bg-accent-100 hover:text-primary-950 focus-visible:bg-accent-100"
                 onClick={() => onOpenChange(false)}
               >
                 {topic.label}

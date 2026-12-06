@@ -181,6 +181,29 @@ describe("SiteHeader topic menus (desktop)", () => {
     expect(panel.className).toContain("motion-reduce:transition-none");
   });
 
+  it("a closed menu is inert at once, so a fast Tab can't land in it while it fades out", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    const panel = menu("About").parentElement!;
+    expect(panel).toHaveAttribute("inert");
+    await user.click(toggle("About"));
+    expect(panel).not.toHaveAttribute("inert");
+    await user.click(toggle("About"));
+    // Browsers skip inert subtrees when tabbing; jsdom/user-event do not model inert,
+    // so the attribute is the contract here (the real-browser Tab check is in the PR notes).
+    expect(panel).toHaveAttribute("inert");
+  });
+
+  it("pressing the label of an open menu closes it, even for the page you are on", async () => {
+    pathname.current = "/about";
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.click(toggle("About"));
+    expect(isOpen("About")).toBe(true);
+    await user.click(within(main()).getByRole("link", { name: "About" }));
+    expect(isOpen("About")).toBe(false);
+  });
+
   it("toggles with a click and stays open when the mouse leaves", async () => {
     const user = userEvent.setup();
     render(<SiteHeader />);
