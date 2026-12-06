@@ -12,6 +12,7 @@ export const about = {
   title: "About Agape",
   lead: "A school built on love, learning, and the belief that every child has a bright future.",
   story: {
+    id: "story",
     heading: "Our story",
     paragraphs: [
       "Agape Education Center was founded to give families a school where children are cared for as well as taught. The name “Agape” means selfless love — the kind of love we aim to show every learner who walks through our gates.",
@@ -19,14 +20,17 @@ export const about = {
     ],
   },
   mission: {
+    id: "mission",
     heading: "Our mission",
     text: "To nurture every learner academically, socially, and spiritually through dedicated teaching, a caring community, and strong values.",
   },
   vision: {
+    id: "vision",
     heading: "Our vision",
     text: "Confident, compassionate, and capable young people ready to shape their future — and their community.",
   },
   values: {
+    id: "values",
     heading: "Our values",
     items: [
       { name: "Love", text: "We care for each child as an individual and treat everyone with kindness and respect." },
@@ -37,6 +41,7 @@ export const about = {
     ],
   },
   welcome: {
+    id: "welcome",
     heading: "A welcome from our Head Teacher",
     // Placeholder — do not attribute to a real person until the school confirms the text.
     text: "Welcome to Agape Education Center. Our teachers know each child by name, and we are proud of the caring, hard-working community our families help us build. We would love to show you around.",

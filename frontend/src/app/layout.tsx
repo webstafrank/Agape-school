@@ -38,7 +38,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} h-full`}>
+    // data-scroll-behavior: page-to-page navigations jump straight to the top
+    // instead of smooth-scrolling (globals.css smooths in-page topic jumps).
+    <html lang="en" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable} h-full`}>
       <body className="flex min-h-full flex-col">
         {/* First Tab stop: lets keyboard users jump past the navigation. */}
         <a

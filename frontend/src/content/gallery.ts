@@ -7,10 +7,12 @@ export const gallery = {
   title: "Gallery",
   lead: "Moments from classrooms, celebrations, sports, and everyday life at Agape.",
   photos: {
+    id: "photos",
     heading: "Photos",
     empty: "Photos are coming soon.",
   },
   videos: {
+    id: "videos",
     heading: "Videos",
     empty: "Videos are coming soon.",
   },

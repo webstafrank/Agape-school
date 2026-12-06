@@ -24,10 +24,12 @@ export const academicsOverview = {
   title: "Academics",
   lead: "From first steps in Kindergarten to Junior Secondary, learning at Agape builds step by step — with caring teachers at every stage.",
   curriculum: {
+    id: "curriculum",
     heading: "Our curriculum",
     text: "We follow Kenya's Competency-Based Curriculum (CBC), which develops knowledge, practical skills, and values together. Learners are assessed continuously, so teachers and parents can see progress throughout the year — not only at exam time.",
   },
   approach: {
+    id: "approach",
     heading: "How we teach",
     items: [
       { title: "Small classes", text: "Teachers know every learner and can give individual attention." },

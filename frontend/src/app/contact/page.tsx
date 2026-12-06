@@ -25,7 +25,7 @@ export default function ContactPage() {
       <PageHeader title={contact.title} lead={contact.lead} eyebrow="Get in touch" />
       {contact.draft && <DraftNotice />}
 
-      <section aria-label="Contact details" className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
+      <section id={contact.details.id} aria-label={contact.details.heading} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
         <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {methods.map((m, i) => (
             <li key={m.label}>
@@ -44,10 +44,10 @@ export default function ContactPage() {
         </ul>
       </section>
 
-      <section aria-labelledby="map-heading" className="bg-surface-muted py-16">
+      <section aria-labelledby={contact.map.id} className="bg-surface-muted py-16">
         <div className="mx-auto grid max-w-content gap-10 px-4 sm:px-6 lg:grid-cols-3">
           <Reveal>
-            <h2 className="text-3xl font-bold">{contact.hours.heading}</h2>
+            <h2 id={contact.hours.id} className="text-3xl font-bold">{contact.hours.heading}</h2>
             <dl className="mt-6 space-y-4">
               {contact.hours.items.map((h) => (
                 <div key={h.days} className="rounded-xl bg-surface px-4 py-3 shadow-sm">
@@ -66,7 +66,7 @@ export default function ContactPage() {
           </Reveal>
 
           <Reveal delay={0.1} className="lg:col-span-2">
-            <h2 id="map-heading" className="text-3xl font-bold">{contact.map.heading}</h2>
+            <h2 id={contact.map.id} className="text-3xl font-bold">{contact.map.heading}</h2>
             <div className="mt-6 aspect-[4/3] overflow-hidden rounded-2xl bg-surface shadow-sm sm:aspect-video">
               <iframe
                 src={mapEmbedUrl}

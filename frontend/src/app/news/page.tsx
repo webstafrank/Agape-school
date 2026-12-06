@@ -56,9 +56,9 @@ export default async function NewsPage() {
 function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
   return (
     <>
-      <section aria-labelledby="upcoming-heading" className="bg-surface-muted py-16">
+      <section aria-labelledby={news.upcoming.id} className="bg-surface-muted py-16">
         <div className="mx-auto max-w-content px-4 sm:px-6">
-          <h2 id="upcoming-heading" className="text-3xl font-bold">{news.upcoming.heading}</h2>
+          <h2 id={news.upcoming.id} className="text-3xl font-bold">{news.upcoming.heading}</h2>
           {upcoming.length === 0 ? (
             <div className="mt-8">
               <EmptyState>{news.upcoming.empty}</EmptyState>
@@ -77,8 +77,8 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
         </div>
       </section>
 
-      <section aria-labelledby="latest-heading" className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <h2 id="latest-heading" className="text-3xl font-bold">{news.latest.heading}</h2>
+      <section aria-labelledby={news.latest.id} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
+        <h2 id={news.latest.id} className="text-3xl font-bold">{news.latest.heading}</h2>
         {latest.length === 0 ? (
           <div className="mt-8">
             <EmptyState>{news.latest.empty}</EmptyState>

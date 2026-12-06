@@ -29,14 +29,14 @@ export default function AcademicsPage() {
         </ul>
       </section>
 
-      <section aria-labelledby="curriculum-heading" className="bg-surface-muted py-16">
+      <section aria-labelledby={academicsOverview.curriculum.id} className="bg-surface-muted py-16">
         <div className="mx-auto grid max-w-content gap-10 px-4 sm:px-6 lg:grid-cols-2">
           <Reveal>
-            <h2 id="curriculum-heading" className="text-3xl font-bold">{academicsOverview.curriculum.heading}</h2>
+            <h2 id={academicsOverview.curriculum.id} className="text-3xl font-bold">{academicsOverview.curriculum.heading}</h2>
             <p className="mt-4 text-lg leading-relaxed text-ink-muted">{academicsOverview.curriculum.text}</p>
           </Reveal>
           <Reveal delay={0.1}>
-            <h2 className="text-3xl font-bold">{academicsOverview.approach.heading}</h2>
+            <h2 id={academicsOverview.approach.id} className="text-3xl font-bold">{academicsOverview.approach.heading}</h2>
             <ul className="mt-4 space-y-4">
               {academicsOverview.approach.items.map((item) => (
                 <li key={item.title} className="rounded-xl bg-surface p-5 shadow-sm">
