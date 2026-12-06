@@ -5,7 +5,7 @@ import { about } from "@/content/about";
 import { admissions } from "@/content/admissions";
 import { siteMenu } from "@/content/navigation";
 import { mainNav } from "@/content/site";
-import { HOVER_CLOSE_MS, HOVER_OPEN_MS } from "./NavDropdown";
+import { HOVER_CLOSE_MS, HOVER_INTENT_MS, HOVER_INTENT_PX } from "./NavDropdown";
 import { SiteHeader } from "./SiteHeader";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
@@ -125,15 +125,60 @@ describe("SiteHeader topic menus (desktop)", () => {
     render(<SiteHeader />);
     await user.hover(toggle("About"));
     await user.unhover(toggle("About"));
-    await wait(HOVER_OPEN_MS + 50);
+    await wait(HOVER_INTENT_MS * 2);
     expect(isOpen("About")).toBe(false);
+  });
+
+  it("a pointer that keeps moving across an item never opens it; it opens once the pointer settles", async () => {
+    render(<SiteHeader />);
+    const item = toggle("About").closest("li")!;
+    fireEvent.pointerEnter(item, { pointerType: "mouse", clientX: 0, clientY: 30 });
+    // Sweep: each intent check sees the pointer well past HOVER_INTENT_PX from the last one.
+    for (let x = 0; x < 20; x++) {
+      fireEvent.pointerMove(item, { pointerType: "mouse", clientX: x * (HOVER_INTENT_PX * 2), clientY: 30 });
+      await wait(HOVER_INTENT_MS / 2);
+      expect(isOpen("About")).toBe(false);
+    }
+    // Settle: no more movement, so the next check opens it.
+    await waitFor(() => expect(isOpen("About")).toBe(true));
   });
 
   it("does not open when a touch pointer enters (touch taps the button instead)", async () => {
     render(<SiteHeader />);
     fireEvent.pointerEnter(toggle("About").closest("li")!, { pointerType: "touch" });
-    await wait(HOVER_OPEN_MS + 50);
+    await wait(HOVER_INTENT_MS * 2);
     expect(isOpen("About")).toBe(false);
+  });
+
+  it("pressing a page label to navigate does not also pop its menu open", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.click(within(main()).getByRole("link", { name: "Gallery" }));
+    await wait(HOVER_INTENT_MS * 2);
+    expect(isOpen("Gallery")).toBe(false);
+  });
+
+  it("Escape dismisses a hover-opened menu even when focus is elsewhere (WCAG 1.4.13)", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.hover(toggle("About"));
+    await waitFor(() => expect(isOpen("About")).toBe(true));
+    expect(document.activeElement).toBe(document.body);
+    await user.keyboard("{Escape}");
+    expect(isOpen("About")).toBe(false);
+    expect(document.activeElement).toBe(document.body); // focus is not stolen
+  });
+
+  it("opening shows the list without a visibility transition, so it can take focus at once", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    const panel = menu("About").parentElement!;
+    expect(panel.className).toContain("invisible");
+    expect(panel.className).toContain("transition-[opacity,transform,visibility]"); // closing: fade, then hide
+    await user.click(toggle("About"));
+    expect(panel.className).not.toContain("invisible");
+    expect(panel.className).not.toContain("visibility"); // opening: visible immediately
+    expect(panel.className).toContain("motion-reduce:transition-none");
   });
 
   it("toggles with a click and stays open when the mouse leaves", async () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import type { MenuItem } from "@/content/navigation";
+import { menuCopy, type MenuItem } from "@/content/navigation";
 import type { NavLink } from "@/content/site";
 
 type MobileNavGroupProps = {
@@ -20,6 +20,7 @@ type MobileNavGroupProps = {
 export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps) {
   const [expanded, setExpanded] = useState(active);
   const listId = useId();
+  const topicsLabel = menuCopy.topicsLabel(item.label);
 
   return (
     <li>
@@ -39,7 +40,7 @@ export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps
           className="flex w-11 shrink-0 items-center justify-center rounded-md text-primary-50 transition-colors hover:bg-primary-800 hover:text-ink-inverse"
           aria-expanded={expanded}
           aria-controls={listId}
-          aria-label={`${item.label} topics`}
+          aria-label={topicsLabel}
           onClick={() => setExpanded((v) => !v)}
         >
           <svg
@@ -55,7 +56,7 @@ export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps
       <ul
         id={listId}
         hidden={!expanded}
-        aria-label={`${item.label} topics`}
+        aria-label={topicsLabel}
         className="mb-1 ml-3 mt-1 border-l-2 border-primary-700 pl-3"
       >
         {item.topics.map((topic) => (

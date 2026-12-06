@@ -19,6 +19,12 @@ import { gallery } from "./gallery";
 import { news } from "./news";
 import { mainNav, type NavLink } from "./site";
 
+/** Menu wording that isn't a page's own heading. */
+export const menuCopy = {
+  /** Accessible name of a page's topics button and list, e.g. "About topics". */
+  topicsLabel: (page: string) => `${page} topics`,
+};
+
 export type MenuItem = NavLink & {
   /** Links shown in this item's dropdown; absent for items with no topics. */
   topics?: NavLink[];

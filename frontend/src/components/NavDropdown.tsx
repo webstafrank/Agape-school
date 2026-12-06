@@ -1,14 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
-import type { MenuItem } from "@/content/navigation";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { menuCopy, type MenuItem } from "@/content/navigation";
 import type { NavLink } from "@/content/site";
 
-/** Hover intent: a pointer passing over an item on its way elsewhere should not flash its menu open. */
-export const HOVER_OPEN_MS = 90;
+/**
+ * Hover intent (the classic "hoverIntent" technique): while the mouse is over
+ * an item, check its position every HOVER_INTENT_MS and open only once it has
+ * moved less than HOVER_INTENT_PX since the last check, i.e. the user has
+ * slowed down on the item. A pointer sweeping across the bar on its way
+ * somewhere else never opens anything, however slowly the bar is crossed.
+ */
+export const HOVER_INTENT_MS = 80;
+export const HOVER_INTENT_PX = 7;
 /** Grace period so the pointer can cross the gap between the item and its menu. */
 export const HOVER_CLOSE_MS = 180;
+/** Keep a menu this far from the window edge; flip it to right-aligned if it would cross. */
+const EDGE_MARGIN_PX = 8;
 
 type NavDropdownProps = {
   item: MenuItem & { topics: NavLink[] };
@@ -23,29 +40,39 @@ type NavDropdownProps = {
  * WAI-ARIA "disclosure navigation menu" pattern: the label stays a normal
  * link to the page, and a separate button shows or hides the topic list.
  *
- * - Mouse: hovering opens it (after a short intent delay); leaving closes it
- *   unless it was opened, or pinned, with a click.
- * - Click / Enter / Space on the button toggles it; touch and pen use this
- *   too, since they have no hover.
+ * - Mouse: resting on the item opens it (hover intent, above); leaving closes
+ *   it after a short grace period, unless a click pinned it open. Pressing the
+ *   label to go to the page does not also pop its menu open.
+ * - Click / Enter / Space on the button toggles it; touch and pen use this,
+ *   since they have no hover.
  * - Keyboard: ArrowDown on the label or button opens it and focuses the first
- *   topic; ArrowUp/ArrowDown/Home/End move between topics; Escape closes it
- *   and returns focus to the button; tabbing out closes it.
- * - A click anywhere else closes it.
+ *   topic; ArrowUp/ArrowDown/Home/End move between topics (wrapping); tabbing
+ *   out closes it.
+ * - Escape closes it from anywhere, even when it was opened by hover and focus
+ *   is elsewhere (WCAG 1.4.13, dismissible); focus returns to the button if it
+ *   was inside the menu.
+ * - A press anywhere else closes it.
  *
- * The list stays in the DOM when closed (hidden with `invisible`, which also
- * removes it from the tab order and accessibility tree), so its show/hide is
- * a CSS transition with a reduced-motion variant that simply switches.
+ * The list stays in the DOM when closed, hidden with `invisible` (which also
+ * takes it out of the tab order and accessibility tree). Opening makes it
+ * visible at once and fades/slides only opacity and position, so its links
+ * are focusable immediately; closing fades out, then hides. Reduced motion:
+ * no transitions at all.
  */
 export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownProps) {
   const menuId = useId();
   const rootRef = useRef<HTMLLIElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pointer = useRef({ x: 0, y: 0 });
   /** Opened or confirmed by a click: hover-out should not close it. */
   const pinned = useRef(false);
+  /** The label was pressed (navigating away): ignore hover until the pointer leaves. */
+  const hoverSuppressed = useRef(false);
   const focusFirstOnOpen = useRef(false);
-  // Latest callback in a ref, so the outside-press listener is not re-added every render.
+  // Latest callback in a ref, so document listeners are not re-added every render.
   const onOpenChangeRef = useRef(onOpenChange);
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange;
@@ -58,6 +85,16 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
 
   useEffect(() => clearTimer, []);
 
+  // Before paint: keep the menu inside the window. Left-aligned under its item
+  // by default; right-aligned if that would run past the window's right edge.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const panel = panelRef.current;
+    if (!open || !root || !panel) return;
+    const naturalRight = root.getBoundingClientRect().left + panel.offsetWidth;
+    panel.dataset.align = naturalRight > document.documentElement.clientWidth - EDGE_MARGIN_PX ? "end" : "start";
+  }, [open]);
+
   useEffect(() => {
     if (!open) {
       pinned.current = false;
@@ -67,28 +104,64 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
       focusFirstOnOpen.current = false;
       topicLinks()[0]?.focus();
     }
-    // A press anywhere outside this item closes it.
     const onPointerDown = (e: globalThis.PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) onOpenChangeRef.current(false);
     };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const focusInside = rootRef.current?.contains(document.activeElement) ?? false;
+      onOpenChangeRef.current(false);
+      if (focusInside) {
+        e.preventDefault();
+        buttonRef.current?.focus();
+      }
+    };
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
   function topicLinks() {
     return Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>("a") ?? []);
   }
 
+  /** Open once the pointer has slowed down on the item (see HOVER_INTENT_*). */
+  function checkIntent(last: { x: number; y: number }) {
+    timer.current = setTimeout(() => {
+      const now = pointer.current;
+      if (Math.hypot(now.x - last.x, now.y - last.y) < HOVER_INTENT_PX) {
+        timer.current = undefined;
+        onOpenChangeRef.current(true);
+      } else {
+        checkIntent({ ...now });
+      }
+    }, HOVER_INTENT_MS);
+  }
+
   function onPointerEnter(e: PointerEvent) {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || hoverSuppressed.current) return;
     clearTimer();
-    if (!open) timer.current = setTimeout(() => onOpenChange(true), HOVER_OPEN_MS);
+    pointer.current = { x: e.clientX, y: e.clientY };
+    if (!open) checkIntent({ ...pointer.current });
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (e.pointerType === "mouse") pointer.current = { x: e.clientX, y: e.clientY };
   }
 
   function onPointerLeave(e: PointerEvent) {
     if (e.pointerType !== "mouse") return;
+    hoverSuppressed.current = false;
     clearTimer();
     if (open && !pinned.current) timer.current = setTimeout(() => onOpenChange(false), HOVER_CLOSE_MS);
+  }
+
+  function onLabelPointerDown() {
+    hoverSuppressed.current = true;
+    clearTimer();
   }
 
   function onButtonClick() {
@@ -105,12 +178,6 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape" && open) {
-      e.preventDefault();
-      onOpenChange(false);
-      buttonRef.current?.focus();
-      return;
-    }
     const links = topicLinks();
     const index = links.indexOf(document.activeElement as HTMLAnchorElement);
     const inList = index !== -1;
@@ -149,12 +216,14 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   const itemClass = active
     ? "text-accent-300"
     : "text-primary-50 group-hover/item:bg-primary-800 group-hover/item:text-ink-inverse";
+  const topicsLabel = menuCopy.topicsLabel(item.label);
 
   return (
     <li
       ref={rootRef}
       className="relative"
       onPointerEnter={onPointerEnter}
+      onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
@@ -164,6 +233,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
           href={item.href}
           className={`whitespace-nowrap rounded-l-md py-2 pl-3 pr-1 text-sm font-semibold transition-colors ${itemClass}`}
           aria-current={active ? "page" : undefined}
+          onPointerDown={onLabelPointerDown}
         >
           {item.label}
         </Link>
@@ -173,7 +243,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
           className={`rounded-r-md py-2 pl-0.5 pr-2 transition-colors ${itemClass}`}
           aria-expanded={open}
           aria-controls={menuId}
-          aria-label={`${item.label} topics`}
+          aria-label={topicsLabel}
           onClick={onButtonClick}
         >
           <svg
@@ -189,22 +259,25 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
 
       {/* pt-2 is a transparent bridge: the pointer crosses it without leaving the item. */}
       <div
-        className={`absolute left-0 top-full z-50 pt-2 transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none ${
-          open ? "visible translate-y-0 opacity-100" : "invisible -translate-y-1 opacity-0"
-        }`}
+        ref={panelRef}
         data-state={open ? "open" : "closed"}
+        className={`absolute left-0 top-full z-50 pt-2 duration-150 ease-out motion-reduce:transition-none data-[align=end]:left-auto data-[align=end]:right-0 ${
+          open
+            ? "visible translate-y-0 opacity-100 transition-[opacity,transform]"
+            : "invisible -translate-y-1 opacity-0 transition-[opacity,transform,visibility]"
+        }`}
       >
         <ul
           ref={listRef}
           id={menuId}
-          aria-label={`${item.label} topics`}
-          className="min-w-56 overflow-hidden rounded-xl border border-surface-border bg-surface py-2 shadow-xl"
+          aria-label={topicsLabel}
+          className="w-max min-w-56 max-w-xs overflow-hidden rounded-xl border border-surface-border bg-surface py-2 shadow-xl"
         >
           {item.topics.map((topic) => (
             <li key={topic.href}>
               <Link
                 href={topic.href}
-                className="block whitespace-nowrap px-4 py-2 text-sm font-semibold text-primary-900 transition-colors hover:bg-accent-100 hover:text-primary-950 focus-visible:bg-accent-100"
+                className="block px-4 py-2 text-sm font-semibold text-primary-900 transition-colors hover:bg-accent-100 hover:text-primary-950 focus-visible:bg-accent-100"
                 onClick={() => onOpenChange(false)}
               >
                 {topic.label}
