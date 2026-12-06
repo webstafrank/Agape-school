@@ -2,6 +2,23 @@
 @config "../../tailwind.config.ts";
 
 @layer base {
+  /*
+   * Jumping to a topic from the menu (/about#values) must not tuck the heading
+   * under the sticky site header (4rem tall). 7rem, not 4rem: most headings sit
+   * in a <Reveal>, which starts 24px low and slides up after the jump lands,
+   * so the room has to cover that slide too (~1.5rem gap after it settles).
+   * Smooth scrolling only for people who have not asked for reduced motion.
+   */
+  html {
+    scroll-padding-top: 7rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     @apply bg-surface text-ink font-sans antialiased;
   }

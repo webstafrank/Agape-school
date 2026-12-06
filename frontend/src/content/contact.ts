@@ -10,7 +10,16 @@ export const contact = {
   draft: true,
   title: "Contact us",
   lead: "We'd love to hear from you. Call, email, or visit — our office team will be happy to help.",
+  /**
+   * The call / email / visit cards. No visible heading: this names the
+   * section for screen readers and in the site menu.
+   */
+  details: {
+    id: "get-in-touch",
+    heading: "Contact details",
+  },
   hours: {
+    id: "hours",
     heading: "Office hours",
     items: [
       { days: "Monday – Friday", time: "7:30 am – 5:00 pm" },
@@ -19,6 +28,7 @@ export const contact = {
     ],
   },
   map: {
+    id: "find-us",
     heading: "Find us",
     /**
      * What Google Maps searches for. Use the school's name as listed on

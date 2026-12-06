@@ -10,6 +10,7 @@ export const admissions = {
   title: "Admissions",
   lead: "We'd love to welcome your family. Send an enquiry and our admissions team will be in touch.",
   steps: {
+    id: "steps",
     heading: "How to join Agape",
     items: [
       { title: "Send an enquiry", text: "Fill in the short form below — it takes about two minutes." },
@@ -19,6 +20,7 @@ export const admissions = {
     ],
   },
   form: {
+    id: "enquiry",
     heading: "Admissions enquiry",
     intro: "Fields marked * are required. We only ask for your child's first name.",
     successHeading: "Thank you — we've received your enquiry.",

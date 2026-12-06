@@ -44,8 +44,8 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
 
   return (
     <>
-      <section aria-labelledby="photos-heading" className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <h2 id="photos-heading" className="text-3xl font-bold">{gallery.photos.heading}</h2>
+      <section aria-labelledby={gallery.photos.id} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
+        <h2 id={gallery.photos.id} className="text-3xl font-bold">{gallery.photos.heading}</h2>
         {photos.length === 0 ? (
           <div className="mt-8">
             <EmptyState>{gallery.photos.empty}</EmptyState>
@@ -63,9 +63,9 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
         )}
       </section>
 
-      <section aria-labelledby="videos-heading" className="bg-surface-muted py-16">
+      <section aria-labelledby={gallery.videos.id} className="bg-surface-muted py-16">
         <div className="mx-auto max-w-content px-4 sm:px-6">
-          <h2 id="videos-heading" className="text-3xl font-bold">{gallery.videos.heading}</h2>
+          <h2 id={gallery.videos.id} className="text-3xl font-bold">{gallery.videos.heading}</h2>
           {videos.length === 0 ? (
             <div className="mt-8">
               <EmptyState>{gallery.videos.empty}</EmptyState>
