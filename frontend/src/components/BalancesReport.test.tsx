@@ -72,7 +72,7 @@ describe("BalancesReport", () => {
     expect(eve).toHaveTextContent("Left school");
     expect(eve).toHaveTextContent("incl. 50.00 on later terms");
     expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("40,000.005,249.5034,750.5019,850.5048,651.00");
-    expect(within(table).getByRole("link", { name: "Payments from Ben Otieno" })).toHaveAttribute("href", "/portal/bursar/payments?student=2");
+    expect(within(table).getByRole("link", { name: "Payments from Ben Otieno" })).toHaveAttribute("href", "/portal/bursar/payments?student=2&from=2000-01-01"); // all time, not this month
     await expectNoA11yViolations(container);
   });
 
@@ -150,5 +150,29 @@ describe("BalancesReport", () => {
     finance.terms.mockResolvedValue([]);
     render(<BalancesReport base="/portal/bursar/reports/balances" linkStudents />);
     expect(await screen.findByText(/No terms have been set up yet/)).toBeInTheDocument();
+  });
+
+  // Critic round 1 regressions.
+  it("falls back to the current term when the URL names a term that does not exist (no dead end)", async () => {
+    nav.params = new URLSearchParams("term=999");
+    render(<BalancesReport base="/portal/bursar/reports/balances" linkStudents />);
+    await screen.findByRole("table");
+    expect(finance.balances).toHaveBeenCalledWith({});
+    expect(finance.balances).not.toHaveBeenCalledWith({ term: 999 });
+  });
+
+  it("ignores a grade or class from the URL that no student is in, so the dropdowns show what is applied", async () => {
+    nav.params = new URLSearchParams("grade=grade-9&class=99999");
+    render(<BalancesReport base="/portal/bursar/reports/balances" linkStudents />);
+    await screen.findByRole("table");
+    expect(screen.getByText("4 students")).toBeInTheDocument();
+    expect(screen.getByLabelText("Grade")).toHaveValue("");
+    expect(screen.getByLabelText("Class")).toHaveValue("");
+  });
+
+  it("explains how the owed total and the table's balance total differ when credit is held", async () => {
+    render(<BalancesReport base="/portal/bursar/reports/balances" linkStudents />);
+    // 54,651.00 owed - 6,000.00 credit = 48,651.00, the table footer's Balance.
+    expect(await screen.findByText(/Total owed KES 54,651.00 minus credit held KES 6,000.00 is KES 48,651.00/)).toBeInTheDocument();
   });
 });

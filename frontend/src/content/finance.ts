@@ -667,6 +667,8 @@ export const financeReports = {
     credit: "Credit held",
     creditHint: (n: number) => `${plural(n, "student")} paid ahead`,
     definition: "Arrears are fees still owed from terms before the one shown. Payments always clear the oldest fees first.",
+    netOf: (owed: string, credit: string, net: string) =>
+      `Total owed ${owed} minus credit held ${credit} is ${net}, the Balance total in the table.`,
     cols: {
       student: "Student",
       cls: "Class",

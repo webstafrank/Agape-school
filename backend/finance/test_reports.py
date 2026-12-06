@@ -482,7 +482,7 @@ def test_balances_default_to_the_current_term(accounts):
 @pytest.mark.parametrize("params, field", [
     ({"term": "99999"}, "term"), ({"term": "x"}, "term"), ({"grade": "grade-99"}, "grade"),
     ({"school_class": "-1"}, "school_class"), ({"status": "late"}, "status"), ({"sort": "random"}, "sort"),
-    ({"q": "x" * 101}, "q"),
+    ({"q": "x" * 101}, "q"), ({"q": "a\x00b"}, "q"), ({"q": "a\x1bb"}, "q"),
 ])
 def test_bad_balances_input_is_a_400_naming_the_field(accounts, params, field):
     res = client_for(accounts.bursar).get(BALANCES, params)

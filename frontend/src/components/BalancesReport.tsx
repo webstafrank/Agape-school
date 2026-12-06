@@ -17,6 +17,7 @@ import {
   type BalancesView,
   classOptions,
   filterBalances,
+  MIN_YEAR,
   readBalances,
   sortBalances,
 } from "@/lib/reports";
@@ -42,8 +43,13 @@ const loadTerms = () => financeApi.terms();
 export function BalancesReport({ base, linkStudents }: { base: string; linkStudents: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const view = readBalances(params);
   const terms = useApi(loadTerms);
+  const parsed = readBalances(params);
+  // An unknown term id falls back to the current term instead of a dead end (critic round 1, M3).
+  const view =
+    parsed.term !== null && terms.status === "ready" && !terms.data.some((t) => t.id === parsed.term)
+      ? { ...parsed, term: null }
+      : parsed;
   const go = (next: Partial<BalancesView>) =>
     router.replace(`${base}${balancesSearch({ ...view, ...next })}`, { scroll: false });
 
@@ -71,14 +77,18 @@ function BalancesFor({ view, ...rest }: { view: BalancesView; terms: Term[]; go:
   );
 }
 
-function BalancesBody({ report, view, terms, go, linkStudents }: { report: Report; view: BalancesView; terms: Term[]; go: (v: Partial<BalancesView>) => void; linkStudents: boolean }) {
+function BalancesBody({ report, view: asked, terms, go, linkStudents }: { report: Report; view: BalancesView; terms: Term[]; go: (v: Partial<BalancesView>) => void; linkStudents: boolean }) {
   // Typed text stays local so typing never lags; every change also goes to the URL (?q=).
-  const [query, setQuery] = useState(view.q);
+  const [query, setQuery] = useState(asked.q);
+  // A grade or class from the URL that none of this term's students are in is ignored, so the
+  // dropdowns always show the filter actually applied (critic round 1, L1).
+  const grades = GRADES.filter((g) => report.rows.some((r) => r.school_class?.grade === g));
+  const grade = asked.grade && grades.includes(asked.grade) ? asked.grade : null;
+  const classes = classOptions(report.rows, grade);
+  const view = { ...asked, grade, cls: asked.cls !== null && classes.some((c) => c.id === asked.cls) ? asked.cls : null };
   const live = { ...view, q: query };
   const shown = sortBalances(filterBalances(report.rows, live), view.sort);
   const t = balanceTotals(shown);
-  const classes = classOptions(report.rows, view.grade);
-  const grades = GRADES.filter((g) => report.rows.some((r) => r.school_class?.grade === g));
   const filtered = view.grade !== null || view.cls !== null || view.status !== null || query.trim() !== "";
 
   return (
@@ -101,7 +111,10 @@ function BalancesBody({ report, view, terms, go, linkStudents }: { report: Repor
         <ReportStat label={copy.thisTerm} value={formatCents(t.termOutstanding)} hint={copy.thisTermHint(formatCents(t.billed), formatCents(t.paid))} />
         <ReportStat label={copy.credit} value={formatCents(t.credit)} hint={copy.creditHint(t.inCredit)} tone="good" />
       </div>
-      <p className="mt-3 text-sm text-ink-muted">{copy.definition}</p>
+      <p className="mt-3 text-sm text-ink-muted">
+        {copy.definition}{" "}
+        {t.credit > 0 && copy.netOf(formatCents(t.outstanding), formatCents(t.credit), formatCents(t.balance))}
+      </p>
 
       <section aria-label={copy.filters}className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 print:hidden">
         <div className="sm:col-span-2 lg:col-span-1">
@@ -164,7 +177,9 @@ function StudentName({ row, link }: { row: BalanceRow; link: boolean }) {
   return (
     <>
       {link ? (
-        <Link href={`/portal/bursar/payments?student=${s.id}`} aria-label={copy.payments(s.name)} className="font-bold text-primary-700 underline">
+        // Every payment the student ever made, not just this month's (critic round 1, M2): a
+        // debtor's link must never read as "never paid".
+        <Link href={`/portal/bursar/payments?student=${s.id}&from=${MIN_YEAR}-01-01`} aria-label={copy.payments(s.name)} className="font-bold text-primary-700 underline">
           {s.name}
         </Link>
       ) : (

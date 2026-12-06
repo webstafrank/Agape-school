@@ -42,8 +42,14 @@ const loadTerms = () => financeApi.terms();
 export function CashbookReport({ base, linkReceipts }: { base: string; linkReceipts: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const view = readCashbook(params);
   const terms = useApi(loadTerms);
+  const parsed = readCashbook(params);
+  // A term id that no longer exists (old bookmark, typo) falls back to the current term rather
+  // than a permanent "couldn't load" (critic round 1, M3).
+  const view =
+    parsed.term !== null && terms.status === "ready" && !terms.data.some((t) => t.id === parsed.term)
+      ? { ...parsed, term: null }
+      : parsed;
 
   const go = (v: CashbookView) => router.replace(`${base}${cashbookSearch(v)}`, { scroll: false });
 
@@ -154,7 +160,8 @@ function PeriodControls({ report, terms, go }: { report: Report; terms: Term[]; 
 function CashbookBody({ report, view, terms, go, linkReceipts }: { report: Report; view: CashbookView; terms: Term[]; go: (v: CashbookView) => void; linkReceipts: boolean }) {
   const [hideEmpty, setHideEmpty] = useState(false);
   const net = toCents(report.net);
-  const nothing = report.money_in.count === 0 && report.money_out.count === 0;
+  // A day with only void entries still lists them (as its CSV does); critic round 1, L4.
+  const nothing = report.money_in.count === 0 && report.money_out.count === 0 && !report.transactions?.length;
   const rows = hideEmpty
     ? report.breakdown.filter((b) => toCents(b.money_in) !== 0 || toCents(b.money_out) !== 0)
     : report.breakdown;

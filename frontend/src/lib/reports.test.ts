@@ -121,6 +121,15 @@ describe("balances", () => {
     expect(names(rows)).toEqual(["Amy Kamau", "Ben Otieno", "Cal Mwangi", "Fay Njeri", "gus Ali"]); // not mutated
   });
 
+  it("breaks name ties in code-point order like the server's Python sort, not locale order", () => {
+    // localeCompare ignores punctuation ("O'Brien" ~ "OBrien"); Python compares code points ("'" < "b").
+    const a = balanceRow({ id: 7, name: "Obama" });
+    const b = balanceRow({ id: 8, name: "O'Neil" });
+    const c = balanceRow({ id: 9, name: "O-Neil" });
+    expect(names(sortBalances([a, b, c], "name"))).toEqual(["O'Neil", "O-Neil", "Obama"]);
+    expect(["obama", "o'neil", "o-neil"].sort()).toEqual(["o'neil", "o-neil", "obama"]); // what Python's sorted() gives too
+  });
+
   it("adds up the rows shown exactly, in cents", () => {
     const t = balanceTotals(rows);
     expect(t).toMatchObject({ students: 5, owing: 3, withArrears: 2, inCredit: 1 });

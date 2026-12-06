@@ -164,6 +164,10 @@ class BalancesView(ReportView):
         q = request.query_params.get("q") or ""
         if len(q) > 100:
             raise ValidationError({"q": "Search with at most 100 characters."})
+        # PostgreSQL text cannot hold NUL: icontains with one is a DataError (500), so refuse
+        # control characters up front (critic round 1, M1). Tabs and the like are blanks anyway.
+        if any(ord(ch) < 32 and ch not in "\t\n\r" or ord(ch) == 127 for ch in q):
+            raise ValidationError({"q": "Search with letters, digits and spaces only."})
         data = reports.balances(term, grade=self.grade_param(), school_class=self.int_param("school_class"),
                                 status=status, q=q, sort=sort)
         data["as_at"] = timezone.localdate()

@@ -283,7 +283,9 @@ def balances(term: Term, *, grade=None, school_class=None, status="", q="", sort
         students = students.filter(student_profile__school_class_id=school_class)
     if grade:
         students = students.filter(student_profile__school_class__grade=grade)
-    for word in (q or "").strip()[:60].split()[:5]:
+    # Same rule as the screen (frontend lib/reports.ts matchesStudent): the first 5 words, the
+    # view having refused anything over 100 characters, so the CSV holds the rows shown.
+    for word in (q or "").split()[:5]:
         students = students.filter(Q(username__icontains=word) | Q(first_name__icontains=word)
                                    | Q(last_name__icontains=word))
     students = list(students)

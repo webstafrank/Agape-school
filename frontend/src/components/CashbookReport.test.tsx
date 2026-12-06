@@ -199,4 +199,28 @@ describe("CashbookReport", () => {
     render(<CashbookReport base="/portal/bursar/reports" linkReceipts />);
     expect(await screen.findByText("Nothing was received or spent in this period.")).toBeInTheDocument();
   });
+
+  // Critic round 1 regressions.
+  it("falls back to the current term when the URL names a term that does not exist (no dead end)", async () => {
+    nav.params = new URLSearchParams("period=term&term=999");
+    finance.cashbook.mockResolvedValue(report({ period: "term", label: "Term 2 2027", term: { id: 2, label: "Term 2 2027" } }));
+    render(<CashbookReport base="/portal/bursar/reports" linkReceipts />);
+    await screen.findByRole("heading", { name: "Term 2 2027" });
+    expect(finance.cashbook).toHaveBeenCalledWith({ period: "term" });
+    expect(finance.cashbook).not.toHaveBeenCalledWith({ period: "term", term: 999 });
+  });
+
+  it("still lists a day's entries when every one of them was voided", async () => {
+    nav.params = new URLSearchParams("period=day&date=2027-02-01");
+    finance.cashbook.mockResolvedValue({
+      ...DAY,
+      money_in: { ...DAY.money_in, total: "0.00", count: 0 }, money_out: { ...DAY.money_out, total: "0.00", count: 0, by_category: [] },
+      net: "0.00", voided: { payments: 1, expenses: 0 },
+      transactions: [DAY.transactions![2]],
+    });
+    render(<CashbookReport base="/portal/bursar/reports" linkReceipts />);
+    const section = await screen.findByRole("region", { name: "Every payment and expense" });
+    expect(within(within(section).getByRole("table")).getByText("RCT-2027-00042").closest("tr")!).toHaveTextContent("Void");
+    expect(screen.queryByText("Nothing was received or spent in this period.")).not.toBeInTheDocument();
+  });
 });

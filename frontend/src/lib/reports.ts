@@ -160,8 +160,11 @@ export function filterBalances(rows: BalanceRow[], v: BalancesView): BalanceRow[
   );
 }
 
+// Plain code-point order on lower-cased text, exactly as Python sorts on the server, so the
+// CSV lists rows in the same order as the screen (localeCompare differs on punctuation).
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byName = (a: BalanceRow, b: BalanceRow) =>
-  a.student.name.toLowerCase().localeCompare(b.student.name.toLowerCase()) || a.student.admission_no.localeCompare(b.student.admission_no);
+  cmp(a.student.name.toLowerCase(), b.student.name.toLowerCase()) || cmp(a.student.admission_no, b.student.admission_no);
 const gradeIndex = (r: BalanceRow) => (r.school_class ? GRADES.indexOf(r.school_class.grade) : Number.MAX_SAFE_INTEGER);
 
 /** Same order as the server: largest balance first; arrears; name; school order of classes, no class last. */
@@ -173,7 +176,7 @@ export function sortBalances(rows: BalanceRow[], sort: BalanceSort): BalanceRow[
     name: byName,
     class: (a, b) =>
       gradeIndex(a) - gradeIndex(b) ||
-      (a.school_class?.name ?? "").toLowerCase().localeCompare((b.school_class?.name ?? "").toLowerCase()) ||
+      cmp((a.school_class?.name ?? "").toLowerCase(), (b.school_class?.name ?? "").toLowerCase()) ||
       byName(a, b),
   };
   return [...rows].sort(compare[sort]);
