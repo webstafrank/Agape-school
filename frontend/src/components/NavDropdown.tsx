@@ -73,6 +73,8 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   /** The label was pressed (navigating away): ignore hover until the pointer leaves. */
   const hoverSuppressed = useRef(false);
   const focusFirstOnOpen = useRef(false);
+  /** Closing because a topic was chosen: focus follows that link, so don't pull it back. */
+  const closingForTopic = useRef(false);
   // Latest callback in a ref, so document listeners are not re-added every render.
   const onOpenChangeRef = useRef(onOpenChange);
   useEffect(() => {
@@ -105,6 +107,13 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   useEffect(() => {
     if (!open) {
       pinned.current = false;
+      // Closed some other way (mouse left, another menu opened) while keyboard
+      // focus was on a topic: that link is now inert, so hand focus back to the
+      // button instead of letting it fall to <body>.
+      if (!closingForTopic.current && listRef.current?.contains(document.activeElement)) {
+        buttonRef.current?.focus({ preventScroll: true });
+      }
+      closingForTopic.current = false;
       return;
     }
     if (focusFirstOnOpen.current) {
@@ -290,7 +299,10 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
               <Link
                 href={topic.href}
                 className="block break-words px-4 py-2 text-sm font-semibold text-primary-900 transition-colors hover:bg-accent-100 hover:text-primary-950 focus-visible:bg-accent-100"
-                onClick={() => onOpenChange(false)}
+                onClick={() => {
+                  closingForTopic.current = true;
+                  onOpenChange(false);
+                }}
               >
                 {topic.label}
               </Link>

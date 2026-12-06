@@ -194,6 +194,19 @@ describe("SiteHeader topic menus (desktop)", () => {
     expect(panel).toHaveAttribute("inert");
   });
 
+  it("when the mouse closes a menu that holds keyboard focus, focus returns to its button, not <body>", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    toggle("About").focus();
+    await user.keyboard("{ArrowDown}");
+    expect(within(menu("About")).getAllByRole("link")[0]).toHaveFocus();
+    // Mouse rests on another item: it opens, About closes under the keyboard user.
+    await user.hover(toggle("News & Events"));
+    await waitFor(() => expect(isOpen("News & Events")).toBe(true));
+    expect(isOpen("About")).toBe(false);
+    expect(toggle("About")).toHaveFocus();
+  });
+
   it("pressing the label of an open menu closes it, even for the page you are on", async () => {
     pathname.current = "/about";
     const user = userEvent.setup();
