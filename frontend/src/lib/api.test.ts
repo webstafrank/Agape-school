@@ -277,3 +277,50 @@ describe("financeApi: payments, receipts, statements", () => {
     expect((err as ApiError).data).toEqual({ reference: ["M-Pesa code QGH7XK2L9P is already on receipt RCT-2027-00001"] });
   });
 });
+
+describe("financeApi: reports", () => {
+  const url = (call: number) => fetchMock.mock.calls[call][0] as string;
+  const headers = (call: number) => (fetchMock.mock.calls[call][1] as RequestInit).headers as Record<string, string>;
+
+  beforeEach(() => tokenStore.set({ access: "a", refresh: "r" }));
+
+  it("asks for the reports with their filters", async () => {
+    fetchMock.mockImplementation(async () => json(200, {}));
+    await financeApi.cashbook({ period: "week", date: "2027-02-14" });
+    await financeApi.cashbook();
+    await financeApi.balances({ term: 2, grade: "grade-4", status: "arrears", q: "ben", sort: "name" });
+    expect(url(0)).toBe(`${API_BASE_URL}/api/finance/reports/cashbook/?period=week&date=2027-02-14`);
+    expect(url(1)).toBe(`${API_BASE_URL}/api/finance/reports/cashbook/`);
+    expect(url(2)).toBe(`${API_BASE_URL}/api/finance/reports/balances/?term=2&grade=grade-4&status=arrears&q=ben&sort=name`);
+    expect(headers(0).Accept).toBe("application/json");
+  });
+
+  it("downloads a CSV with the token, an Accept the server honours, and the server's file name", async () => {
+    fetchMock.mockResolvedValue(new Response("﻿Money in,9000.25\r\n", {
+      status: 200, headers: { "Content-Type": "text/csv", "Content-Disposition": 'attachment; filename="payments-expenses-month-2027-02-01.csv"' },
+    }));
+    const file = await financeApi.cashbookCsv({ period: "month", date: "2027-02-01" });
+    expect(url(0)).toBe(`${API_BASE_URL}/api/finance/reports/cashbook/?period=month&date=2027-02-01&format=csv`);
+    // DRF answers format=csv with 406 if Accept lists only JSON (backend test_csv_works_with_the_accept_header_the_portal_sends).
+    expect(headers(0).Accept).toBe("text/csv, application/json");
+    expect(headers(0).Authorization).toBe("Bearer a");
+    expect(file.filename).toBe("payments-expenses-month-2027-02-01.csv");
+    expect(await file.blob.text()).toContain("Money in,9000.25");
+  });
+
+  it("falls back to a default file name, refreshes an expired token, and throws the API's JSON error", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(401, { detail: "expired" }))
+      .mockResolvedValueOnce(json(200, { access: "a2" }))
+      .mockResolvedValueOnce(new Response("x", { status: 200, headers: { "Content-Type": "text/csv" } }));
+    const file = await financeApi.balancesCsv({ term: 2, status: "owing" });
+    expect(file.filename).toBe("balances-arrears.csv");
+    expect(headers(2).Authorization).toBe("Bearer a2");
+    expect(url(2)).toBe(`${API_BASE_URL}/api/finance/reports/balances/?term=2&status=owing&format=csv`);
+
+    fetchMock.mockResolvedValueOnce(json(400, { period: ["Unknown period"] }));
+    const err = await financeApi.cashbookCsv({ period: "day", date: "1999-01-01" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).data).toEqual({ period: ["Unknown period"] });
+  });
+});

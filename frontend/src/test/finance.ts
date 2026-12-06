@@ -1,7 +1,7 @@
 /** Test fixtures for the bursar finance screens. */
 import { vi, type Mock } from "vitest";
 import type {
-  FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Payment, Receipt, Statement, Term,
+  BalanceRow, FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Payment, Receipt, Statement, Term,
 } from "@/lib/api";
 
 export const FINANCE_METHODS = [
@@ -10,6 +10,7 @@ export const FINANCE_METHODS = [
   "students", "feeOptions", "addFeeOption", "removeFeeOption",
   "invoices", "invoice", "generateInvoices", "addInvoiceLine", "voidInvoice",
   "payments", "payment", "recordPayment", "voidPayment", "statement", "myStatement", "myReceipts", "myReceipt",
+  "cashbook", "balances", "cashbookCsv", "balancesCsv",
 ] as const;
 
 export type FinanceMock = Record<(typeof FINANCE_METHODS)[number], Mock>;
@@ -116,3 +117,15 @@ export const statement = (
   ledger: [],
   totals: { billed: "0.00", paid: "0.00", balance: "0.00", credit: "0.00", ...totals },
 });
+
+/** One row of the balances report; every figure 0.00 unless given. */
+export function balanceRow(over: Partial<BalanceRow> & { name: string; id: number }): BalanceRow {
+  const { name, id, ...rest } = over;
+  return {
+    student: { id, name, admission_no: `ADM-${id}`, is_active: true },
+    school_class: { id: 1, name: "Grade 4 Blue", grade: "grade-4", grade_label: "Grade 4", year: 2027 },
+    billed: "0.00", paid: "0.00", term_outstanding: "0.00", arrears: "0.00", later: "0.00",
+    outstanding: "0.00", credit: "0.00", balance: "0.00",
+    ...rest,
+  };
+}

@@ -326,6 +326,20 @@ def test_csv_neutralises_formulas_in_typed_text_but_not_negative_money(school):
 
 
 @pytest.mark.django_db
+def test_csv_works_with_the_accept_header_the_portal_sends(feb):
+    """The browser asks for "text/csv, application/json" (frontend lib/api.ts apiDownload).
+    DRF answers a format=csv request whose Accept lists only JSON with 406, which no test
+    client caught because it sends no Accept header at all."""
+    c = client_for(feb.bursar)
+    params = {"period": "month", "date": "2027-02-01", "format": "csv"}
+    res = c.get(CASHBOOK, params, HTTP_ACCEPT="text/csv, application/json")
+    assert res.status_code == 200 and ["Money in", "9000.25", "3 payments"] in read_csv(res)
+    bad = c.get(CASHBOOK, {**params, "period": "fortnight"}, HTTP_ACCEPT="text/csv, application/json")
+    assert bad.status_code == 400 and "period" in bad.json()
+    assert c.get(CASHBOOK, params, HTTP_ACCEPT="application/json").status_code == 406  # why the header matters
+
+
+@pytest.mark.django_db
 def test_an_error_asked_for_as_csv_is_still_json(school):
     res = client_for(school.bursar).get(CASHBOOK, {"period": "fortnight", "format": "csv"})
     assert res.status_code == 400 and res["Content-Type"].startswith("application/json")
@@ -432,8 +446,10 @@ def test_balances_filters_and_sorts(accounts):
     names = lambda **p: [r["student"]["name"] for r in get(c, BALANCES, term=t2, **p)["rows"]]  # noqa: E731
     assert names(grade="grade-7") == ["Cal"]
     assert names(school_class=accounts.g4_red.pk) == ["Ben", "Dan"]
-    assert names(owing="true") == ["Ben", "Eve", "Amy"]
-    assert names(owing="false") == ["Dan", "Cal"]
+    assert names(status="owing") == ["Ben", "Eve", "Amy"]
+    assert names(status="arrears") == ["Ben", "Eve"]
+    assert names(status="credit") == ["Cal"]
+    assert names(status="clear") == ["Dan", "Cal"]
     assert names(q="eve") == ["Eve"]
     assert names(q="S-AMY") == ["Amy"]
     assert names(sort="name") == ["Amy", "Ben", "Cal", "Dan", "Eve"]
@@ -445,6 +461,18 @@ def test_balances_filters_and_sorts(accounts):
 
 
 @pytest.mark.django_db
+def test_sorting_by_class_follows_school_order_and_puts_no_class_last(accounts):
+    fay = accounts.student("S-FAY", accounts.pp1, first_name="Fay")
+    gus = accounts.student("S-GUS", None, first_name="Gus")
+    pay(accounts, fay, "100.00", date(2027, 5, 1))
+    pay(accounts, gus, "100.00", date(2027, 5, 1))
+    rows = get(client_for(accounts.bursar), BALANCES, term=accounts.t2.pk, sort="class")["rows"]
+    # "pp1" sorts after "grade-7" alphabetically; PP1 comes first in school order.
+    assert [r["student"]["name"] for r in rows] == ["Fay", "Amy", "Eve", "Ben", "Dan", "Cal", "Gus"]
+    assert rows[-1]["school_class"] is None
+
+
+@pytest.mark.django_db
 def test_balances_default_to_the_current_term(accounts):
     Term.objects.filter(pk=accounts.t2.pk).update(is_current=True)
     assert get(client_for(accounts.admin), BALANCES)["term"]["id"] == accounts.t2.pk
@@ -453,7 +481,7 @@ def test_balances_default_to_the_current_term(accounts):
 @pytest.mark.django_db
 @pytest.mark.parametrize("params, field", [
     ({"term": "99999"}, "term"), ({"term": "x"}, "term"), ({"grade": "grade-99"}, "grade"),
-    ({"school_class": "-1"}, "school_class"), ({"owing": "yes"}, "owing"), ({"sort": "random"}, "sort"),
+    ({"school_class": "-1"}, "school_class"), ({"status": "late"}, "status"), ({"sort": "random"}, "sort"),
     ({"q": "x" * 101}, "q"),
 ])
 def test_bad_balances_input_is_a_400_naming_the_field(accounts, params, field):

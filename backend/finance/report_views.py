@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from school.models import Term
 
 from . import reports
-from .views import FinanceView, bool_param, date_param
+from .views import FinanceView, date_param
 
 SCHOOL = "Agape Education Center"
 # A spreadsheet treats a cell starting with one of these as a formula (CSV injection). Student
@@ -144,7 +144,7 @@ def cashbook_rows(data) -> list:
 
 
 class BalancesView(ReportView):
-    """GET reports/balances/?term=<id>&grade=&school_class=&owing=true&q=&sort=balance|arrears|name|class.
+    """GET reports/balances/?term=<id>&grade=&school_class=&status=owing|arrears|credit|clear&q=&sort=balance|arrears|name|class.
 
     Every student fee account as at now, seen from one term: billed and paid this term, this
     term's balance, arrears (older terms), credit and the account balance. Defaults to the
@@ -158,11 +158,14 @@ class BalancesView(ReportView):
         sort = request.query_params.get("sort") or "balance"
         if sort not in reports.BALANCE_SORTS:
             raise ValidationError({"sort": f'Unknown sort "{sort}". Use one of: {", ".join(reports.BALANCE_SORTS)}.'})
+        status = request.query_params.get("status") or ""
+        if status and status not in reports.STATUS_TESTS:
+            raise ValidationError({"status": f'Unknown status "{status}". Use one of: {", ".join(reports.STATUS_TESTS)}.'})
         q = request.query_params.get("q") or ""
         if len(q) > 100:
             raise ValidationError({"q": "Search with at most 100 characters."})
         data = reports.balances(term, grade=self.grade_param(), school_class=self.int_param("school_class"),
-                                owing=bool_param(request, "owing"), q=q, sort=sort)
+                                status=status, q=q, sort=sort)
         data["as_at"] = timezone.localdate()
         if not self.wants_csv(request):
             return Response(data)

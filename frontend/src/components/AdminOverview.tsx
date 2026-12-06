@@ -66,6 +66,7 @@ export function AdminOverview() {
             hint={hintFrom(state, (o) => (o.current_term ? h.currentTerm(o.current_term.label, o.current_term.results_published) : h.noCurrentTerm))}
           />
           <ActionTile {...a.classes} hint={hintFrom(state, (o) => h.classes(o.classes))} />
+          <ActionTile {...a.finance} hint={h.finance} />
         </ActionGrid>
 
         <section aria-labelledby="admin-stats">

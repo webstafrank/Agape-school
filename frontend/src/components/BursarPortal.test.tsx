@@ -53,6 +53,7 @@ describe("BursarDashboard", () => {
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(tiles).toEqual([
       "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record a payment", "Payments",
+      "Payments & expenses", "Balances & arrears",
       "Announcements", "My profile & password",
     ]);
     const hrefs = {
@@ -63,6 +64,8 @@ describe("BursarDashboard", () => {
       Invoices: "/portal/bursar/invoices",
       "Record a payment": "/portal/bursar/payments/new",
       Payments: "/portal/bursar/payments",
+      "Payments & expenses": "/portal/bursar/reports",
+      "Balances & arrears": "/portal/bursar/reports/balances",
       Announcements: "/portal/bursar/announcements",
       "My profile & password": "/portal/bursar/profile",
     };

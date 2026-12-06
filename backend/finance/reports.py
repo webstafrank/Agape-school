@@ -26,7 +26,7 @@ from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q, Sum
 
-from school.models import Term
+from school.models import Grade, Term
 
 from .allocation import ZERO
 from .ledger import accounts_for, money
@@ -258,9 +258,17 @@ def transactions(period: Period) -> list:
 # ---------------------------------------------------------------------------
 
 BALANCE_SORTS = ("balance", "arrears", "name", "class")
+# ?status= filters. "clear" = owes nothing (paid up, or in credit).
+STATUS_TESTS = {
+    "owing": lambda r: r["balance"] > ZERO,
+    "arrears": lambda r: r["arrears"] > ZERO,
+    "credit": lambda r: r["credit"] > ZERO,
+    "clear": lambda r: r["balance"] <= ZERO,
+}
+GRADE_ORDER = {g: i for i, (g, _) in enumerate(Grade.choices)}  # PP1, PP2, Grade 1 ... Grade 9
 
 
-def balances(term: Term, *, grade=None, school_class=None, owing=None, q="", sort="balance") -> dict:
+def balances(term: Term, *, grade=None, school_class=None, status="", q="", sort="balance") -> dict:
     """One row per student with any invoice or payment, filtered, sorted, with totals of the rows shown.
 
     term_*: the selected term's non-void invoices (billed, what the allocation has paid on them,
@@ -302,9 +310,7 @@ def balances(term: Term, *, grade=None, school_class=None, owing=None, q="", sor
             "later": outstanding - term_out - arrears, "outstanding": outstanding,
             "credit": alloc.credit, "balance": alloc.balance,
         }
-        if owing is True and row["balance"] <= ZERO:
-            continue
-        if owing is False and row["balance"] > ZERO:
+        if status and not STATUS_TESTS[status](row):
             continue
         cls = getattr(getattr(s, "student_profile", None), "school_class", None)
         rows.append({
@@ -320,8 +326,9 @@ def balances(term: Term, *, grade=None, school_class=None, owing=None, q="", sor
         "balance": lambda r: (-r["balance"], *name_key(r)),
         "arrears": lambda r: (-r["arrears"], -r["balance"], *name_key(r)),
         "name": name_key,
-        "class": lambda r: (r["school_class"] is None, (r["school_class"] or {}).get("grade", ""),
-                            (r["school_class"] or {}).get("name", ""), *name_key(r)),
+        # School order (PP1 before Grade 1, not alphabetical), then class name; no class last.
+        "class": lambda r: (r["school_class"] is None, GRADE_ORDER.get((r["school_class"] or {}).get("grade"), 99),
+                            (r["school_class"] or {}).get("name", "").lower(), *name_key(r)),
     }
     rows.sort(key=keys[sort])
 
