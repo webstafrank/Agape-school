@@ -76,6 +76,9 @@ BURSAR_ALLOWED = {
     # Categories: added, renamed, (de)activated; deleted only while unused.
     "api/finance/expense-categories/": {"get", "post"},
     "api/finance/expense-categories/<pk>/": {"get", "put", "patch", "delete"},
+    # Reports: read only (JSON, or CSV with ?format=csv).
+    "api/finance/reports/cashbook/": {"get"},
+    "api/finance/reports/balances/": {"get"},
     # Deliberately NOT here: api/finance/me/statement/ and api/finance/me/receipts/ are the
     # signed-in student's own; the sweep below proves the bursar gets 403 on them.
 }
