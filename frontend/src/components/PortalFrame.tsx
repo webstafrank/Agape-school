@@ -19,9 +19,16 @@ export function PortalFrame({
 }) {
   return (
     <>
-      <PageHeader title={title} lead={lead} eyebrow={eyebrow} />
-      <PortalNav links={nav} label={eyebrow} />
-      <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-12">{children}</div>
+      {/* On paper: no banner (browsers drop its dark background, leaving white text on white)
+          and no tabs; a plain title instead. */}
+      <div className="print:hidden">
+        <PageHeader title={title} lead={lead} eyebrow={eyebrow} />
+        <PortalNav links={nav} label={eyebrow} />
+      </div>
+      <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-12 print:p-0">
+        <p aria-hidden="true" className="mb-4 hidden text-2xl font-bold text-primary-900 print:block">{title}</p>
+        {children}
+      </div>
     </>
   );
 }

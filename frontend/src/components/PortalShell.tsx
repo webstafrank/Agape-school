@@ -121,7 +121,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
   return (
     <PortalUserContext.Provider value={user}>
-      <div className="border-b border-surface-border bg-surface-muted">
+      <div className="border-b border-surface-border bg-surface-muted print:hidden">
         <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <p className="text-sm text-ink-muted">
             {copy.signedInAs} <strong className="text-primary-900">{displayName}</strong>

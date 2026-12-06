@@ -25,6 +25,20 @@ def test_preflight_allows_the_idempotency_key_header(db, url):
     assert {"authorization", "content-type", "idempotency-key"} <= allowed
 
 
+def test_report_downloads_expose_their_file_name_cross_origin(db):
+    """Report CSVs name the file in Content-Disposition, which a cross-origin page can only read
+    if the response lists it in Access-Control-Expose-Headers (frontend lib/api.ts apiDownload)."""
+    from django.contrib.auth import get_user_model
+    bursar = get_user_model().objects.create_user(username="B-CORS", password="pw-not-real-123", role="bursar")
+    c = APIClient()
+    c.force_authenticate(bursar)
+    res = c.get("/api/finance/reports/cashbook/", {"format": "csv"}, HTTP_ORIGIN=ORIGIN,
+                HTTP_ACCEPT="text/csv, application/json")
+    assert res.status_code == 200 and res["Content-Disposition"].startswith("attachment; filename=")
+    exposed = {h.strip().lower() for h in res["Access-Control-Expose-Headers"].split(",")}
+    assert "content-disposition" in exposed
+
+
 def test_preflight_still_refuses_an_unknown_origin(db):
     res = APIClient().options(
         "/api/finance/payments/",
