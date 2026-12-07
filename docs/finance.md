@@ -199,7 +199,48 @@ Owner decisions of 2026-12-04, as built in `finance/models.py` (`Expense`, `Expe
 - Frontend contract: `financeApi.expenses`, `expenseSummary`, `expense`,
   `recordExpense(data, key)`, `voidExpense`, `expenseCategories(includeInactive)`,
   `createExpenseCategory`, `updateExpenseCategory`, `deleteExpenseCategory`. The bursar's expense
-  pages are a later PLAN item.
+  pages are described in "Bursar expenses screens (built)" below.
+
+## Bursar expenses screens (built)
+
+Owner decisions of 2026-12-07: the receipt is an optional pasted cloud-storage link (no upload
+pipeline); saving opens the printable payment voucher with a Print button (no auto-print) and
+prepared / approved / received-by signature lines; categories have their own page. Admin sees
+spending through the finance reports, not these pages. No backend change.
+
+- **Sidebar "Money out"** (after "Money in") and three dashboard tiles: Record an expense (this
+  month's open total from `expenses/summary`), Expenses (receipts still to chase this month),
+  Expense categories (active count).
+- **`/portal/bursar/expenses/new`** (`RecordExpense`, `ExpenseForm`): active categories only
+  (none active: a link to add one); amount (parsed to cents, never a float, shown in words as
+  typed); payee; method; reference with the payment rule (required for M-Pesa/bank/cheque,
+  M-Pesa 10 characters, at most 60; `referenceProblem` in `lib/payments.ts` is shared);
+  date (today in Nairobi by default, not in the future, not before 2000); description
+  (multi-line, line breaks kept); optional receipt link (https only, no blanks, userinfo or
+  backslash; the allowed-host rule stays the server's and its message lands under the field).
+  Every rule lives in `lib/expenses.ts` (`checkExpense`), unit-tested. Idempotency is the
+  payments contract: one key per form, kept on a lost answer or 5xx, kept on a field refusal,
+  renewed after success and on 409 (`classifyRecordError`, shared with payments).
+- **`/portal/bursar/expenses/[id]`** (`ExpenseVoucher`, `VoucherView`): PV number, payee, date,
+  category (marked if since deactivated), method and reference, amount in figures and words,
+  description with its line breaks, the receipt link (new tab, `rel="noopener noreferrer"`; its
+  address prints on paper), three signature blocks, recorded by. Prints on one A4 page (portal
+  chrome and buttons are `print:hidden`). Void reuses `VoidPanel` (reason required, blank or
+  invisible-only refused, confirm button naming the PV); the page turns VOID in place. No edit or
+  delete control exists. The receipt and the voucher share `FinanceDocument` (letterhead, number,
+  VOID stamp and notice) and `AmountPanel` (figures and words).
+- **`/portal/bursar/expenses`** (`ExpenseList`): newest first as the server sends; filters date
+  range, category (inactive ones included, marked), method, status, receipt (has/missing) and
+  payee (server search, 300 ms after typing stops), all in the URL (`readExpenseFilters` /
+  `expenseFiltersQuery`; junk values and unknown category ids fall back to the default). Totals
+  come from `expenses/summary` with the same filter object as the list: open total and count,
+  voided count, missing receipts count and total, and "Show only these" (status open + receipt
+  missing, dates kept). Voided rows are struck through and never counted. Table from 768px,
+  cards on phones; the first description line shows with "+N more lines".
+- **`/portal/bursar/expenses/categories`** (`ExpenseCategoriesManager`): every category with its
+  usage count; add, rename, deactivate/reactivate; Delete only while `can_delete`, otherwise
+  "Deactivate it instead"; duplicate or too-long names and a delete that lost the race to a first
+  expense show the server's message under the field or row.
 
 ## Architecture
 
