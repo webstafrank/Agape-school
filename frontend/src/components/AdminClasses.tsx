@@ -4,7 +4,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { gradeOptions } from "@/content/admissions";
 import { adminPortal } from "@/content/portal";
 import { adminApi, type AdminClass, type AdminUser, type Subject } from "@/lib/api";
-import { dangerButton, fieldClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
+import { dangerButton, fieldCellClass, fieldClass, hintClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
 import { actionError } from "@/lib/errors";
 import { useApi } from "@/lib/useApi";
 import { AsyncView } from "./AsyncView";
@@ -49,25 +49,29 @@ export function AdminClasses() {
             <form onSubmit={onCreate} className="mt-4 space-y-4">
               <div>
                 <label htmlFor="class-name" className={labelClass}>{copy.name}</label>
-                <input id="class-name" name="name" required maxLength={40} placeholder={copy.namePlaceholder} className={fieldClass} />
+                <p id="class-name-hint" className={hintClass}>{copy.nameHint}</p>
+                <input id="class-name" aria-describedby="class-name-hint" name="name" required maxLength={40} placeholder={copy.namePlaceholder} className={fieldClass} />
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div>
+                <div className={fieldCellClass}>
                   <label htmlFor="class-grade" className={labelClass}>{copy.grade}</label>
-                  <select id="class-grade" name="grade" required className={fieldClass}>
+                  <p id="class-grade-hint" className={hintClass}>{copy.gradeHint}</p>
+                  <select id="class-grade" aria-describedby="class-grade-hint" name="grade" required className={fieldClass}>
                     {gradeOptions.map((g) => (
                       <option key={g.value} value={g.value}>{g.label}</option>
                     ))}
                   </select>
                 </div>
-                <div>
+                <div className={fieldCellClass}>
                   <label htmlFor="class-year" className={labelClass}>{copy.year}</label>
-                  <input id="class-year" name="year" type="number" required min={2000} max={2100} defaultValue={new Date().getFullYear()} className={fieldClass} />
+                  <p id="class-year-hint" className={hintClass}>{copy.yearHint}</p>
+                  <input id="class-year" aria-describedby="class-year-hint" name="year" type="number" required min={2000} max={2100} defaultValue={new Date().getFullYear()} className={fieldClass} />
                 </div>
               </div>
               <div>
                 <label htmlFor="class-teacher" className={labelClass}>{copy.classTeacher}</label>
-                <select id="class-teacher" name="class_teacher" defaultValue="" className={fieldClass}>
+                <p id="class-teacher-hint" className={hintClass}>{copy.classTeacherHint}</p>
+                <select id="class-teacher" aria-describedby="class-teacher-hint" name="class_teacher" defaultValue="" className={fieldClass}>
                   <option value="">{copy.none}</option>
                   {staff.map((u) => (
                     <option key={u.id} value={u.id}>{staffName(u)}</option>

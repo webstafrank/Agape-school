@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useState, type FormEvent } from "react";
 import { adminPortal } from "@/content/portal";
 import { adminApi, type AdminClass, type AdminUser, type Role } from "@/lib/api";
-import { fieldClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
+import { fieldCellClass, fieldClass, hintClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
 import { actionError } from "@/lib/errors";
 import { useApi } from "@/lib/useApi";
 import { AdminProfileFields, detailsFromForm } from "./AdminProfileFields";
@@ -136,35 +136,40 @@ function AddUserForm({
             {error}
           </p>
         )}
-        <div>
+        <div className={fieldCellClass}>
           <label htmlFor="new-role" className={labelClass}>{copy.role}</label>
-          <select id="new-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={fieldClass}>
+          <p id="new-role-hint" className={hintClass}>{copy.roleHint}</p>
+          <select id="new-role" aria-describedby="new-role-hint" value={role} onChange={(e) => setRole(e.target.value as Role)} className={fieldClass}>
             {ROLES.map((r) => (
               <option key={r} value={r}>{copy.roles[r]}</option>
             ))}
           </select>
         </div>
-        <div>
+        <div className={fieldCellClass}>
           <label htmlFor="new-username" className={labelClass}>{copy.username}</label>
+          <p id="new-username-hint" className={hintClass}>{copy.usernameHint}</p>
           <input id="new-username" name="username" required maxLength={150} autoComplete="off" aria-describedby="new-username-hint" className={fieldClass} />
-          <p id="new-username-hint" className="mt-1 text-sm text-ink-muted">{copy.usernameHint}</p>
         </div>
-        <div>
+        <div className={fieldCellClass}>
           <label htmlFor="new-first" className={labelClass}>{copy.firstName}</label>
-          <input id="new-first" name="first_name" required maxLength={150} autoComplete="off" className={fieldClass} />
+          <p id="new-first-hint" className={hintClass}>{copy.firstNameHint}</p>
+          <input id="new-first" aria-describedby="new-first-hint" name="first_name" required maxLength={150} autoComplete="off" className={fieldClass} />
         </div>
-        <div>
+        <div className={fieldCellClass}>
           <label htmlFor="new-last" className={labelClass}>{copy.lastName}</label>
-          <input id="new-last" name="last_name" maxLength={150} autoComplete="off" className={fieldClass} />
+          <p id="new-last-hint" className={hintClass}>{copy.lastNameHint}</p>
+          <input id="new-last" aria-describedby="new-last-hint" name="last_name" maxLength={150} autoComplete="off" className={fieldClass} />
         </div>
-        <div>
+        <div className={fieldCellClass}>
           <label htmlFor="new-email" className={labelClass}>{copy.email}</label>
-          <input id="new-email" name="email" type="email" maxLength={254} autoComplete="off" className={fieldClass} />
+          <p id="new-email-hint" className={hintClass}>{copy.emailHint}</p>
+          <input id="new-email" aria-describedby="new-email-hint" name="email" type="email" maxLength={254} autoComplete="off" className={fieldClass} />
         </div>
         {role === "student" && (
-          <div>
+          <div className={fieldCellClass}>
             <label htmlFor="new-class" className={labelClass}>{copy.schoolClass}</label>
-            <select id="new-class" name="school_class" defaultValue="" className={fieldClass}>
+            <p id="new-class-hint" className={hintClass}>{copy.schoolClassHint}</p>
+            <select id="new-class" aria-describedby="new-class-hint" name="school_class" defaultValue="" className={fieldClass}>
               <option value="">{copy.noClass}</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>{c.name} ({c.year})</option>
@@ -263,22 +268,26 @@ function UserRow({
       {message && <p role="status" className="mt-2 text-sm font-semibold text-primary-800">{message}</p>}
       {editing && (
         <form onSubmit={onSubmit} className="mt-4 grid gap-4 rounded-xl bg-surface-muted p-4 sm:grid-cols-2">
-          <div>
+          <div className={fieldCellClass}>
             <label htmlFor={`u${user.id}-first`} className={labelClass}>{copy.firstName}</label>
-            <input id={`u${user.id}-first`} name="first_name" defaultValue={user.first_name} className={fieldClass} />
+            <p id={`u${user.id}-first-hint`} className={hintClass}>{copy.firstNameHint}</p>
+            <input id={`u${user.id}-first`} aria-describedby={`u${user.id}-first-hint`} name="first_name" defaultValue={user.first_name} className={fieldClass} />
           </div>
-          <div>
+          <div className={fieldCellClass}>
             <label htmlFor={`u${user.id}-last`} className={labelClass}>{copy.lastName}</label>
-            <input id={`u${user.id}-last`} name="last_name" defaultValue={user.last_name} className={fieldClass} />
+            <p id={`u${user.id}-last-hint`} className={hintClass}>{copy.lastNameHint}</p>
+            <input id={`u${user.id}-last`} aria-describedby={`u${user.id}-last-hint`} name="last_name" defaultValue={user.last_name} className={fieldClass} />
           </div>
-          <div>
+          <div className={fieldCellClass}>
             <label htmlFor={`u${user.id}-email`} className={labelClass}>{copy.email}</label>
-            <input id={`u${user.id}-email`} name="email" type="email" defaultValue={user.email} className={fieldClass} />
+            <p id={`u${user.id}-email-hint`} className={hintClass}>{copy.emailHint}</p>
+            <input id={`u${user.id}-email`} aria-describedby={`u${user.id}-email-hint`} name="email" type="email" defaultValue={user.email} className={fieldClass} />
           </div>
           {user.role === "student" && (
-            <div>
+            <div className={fieldCellClass}>
               <label htmlFor={`u${user.id}-class`} className={labelClass}>{copy.schoolClass}</label>
-              <select id={`u${user.id}-class`} name="school_class" defaultValue={user.school_class ?? ""} className={fieldClass}>
+              <p id={`u${user.id}-class-hint`} className={hintClass}>{copy.editClassHint}</p>
+              <select id={`u${user.id}-class`} aria-describedby={`u${user.id}-class-hint`} name="school_class" defaultValue={user.school_class ?? ""} className={fieldClass}>
                 <option value="">{copy.noClass}</option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>{c.name} ({c.year})</option>

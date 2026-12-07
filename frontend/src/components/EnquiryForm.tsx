@@ -3,31 +3,36 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { admissions, gradeOptions } from "@/content/admissions";
 import { ApiError, submitEnquiry, type EnquiryInput, type FieldErrors } from "@/lib/api";
+import { fieldCellClass, hintClass } from "@/lib/styles";
 
 type Status = "idle" | "submitting" | "success";
 
 const fieldClass =
   "mt-1 block w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500 aria-[invalid=true]:border-accent-700";
 
+type FieldName = keyof typeof admissions.form.fields;
+
 function Field({
   name,
-  label,
   required,
   error,
   children,
 }: {
-  name: keyof EnquiryInput;
-  label: string;
+  name: FieldName;
   required?: boolean;
   error?: string[];
   children: ReactNode;
 }) {
+  const { label, hint } = admissions.form.fields[name];
   return (
-    <div>
+    <div className={fieldCellClass}>
       <label htmlFor={`enquiry-${name}`} className="block text-sm font-bold text-primary-900">
         {label}
         {required && <span aria-hidden="true"> *</span>}
       </label>
+      <p id={`enquiry-${name}-hint`} className={hintClass}>
+        {hint}
+      </p>
       {children}
       {error && (
         <p id={`enquiry-${name}-error`} className="mt-1 text-sm font-semibold text-accent-800">
@@ -82,8 +87,11 @@ export function EnquiryForm() {
     );
   }
 
-  const aria = (name: keyof EnquiryInput) =>
-    errors[name] ? { "aria-invalid": true as const, "aria-describedby": `enquiry-${name}-error` } : {};
+  // Every field has a caption; an error is read out after it.
+  const aria = (name: FieldName) =>
+    errors[name]
+      ? { "aria-invalid": true as const, "aria-describedby": `enquiry-${name}-hint enquiry-${name}-error` }
+      : { "aria-describedby": `enquiry-${name}-hint` };
 
   return (
     // method="post": a submit before JavaScript loads must not put family details in the URL.
@@ -97,22 +105,22 @@ export function EnquiryForm() {
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field name="parent_name" label="Parent / guardian name" required error={errors.parent_name}>
+        <Field name="parent_name" required error={errors.parent_name}>
           <input id="enquiry-parent_name" name="parent_name" required maxLength={120} autoComplete="name" className={fieldClass} {...aria("parent_name")} />
         </Field>
-        <Field name="phone" label="Phone number" required error={errors.phone}>
-          <input id="enquiry-phone" name="phone" type="tel" required maxLength={30} autoComplete="tel" placeholder="+254 7XX XXX XXX" className={fieldClass} {...aria("phone")} />
+        <Field name="phone" required error={errors.phone}>
+          <input id="enquiry-phone" name="phone" type="tel" required maxLength={30} autoComplete="tel" placeholder={admissions.form.fields.phone.placeholder} className={fieldClass} {...aria("phone")} />
         </Field>
-        <Field name="email" label="Email" error={errors.email}>
+        <Field name="email" error={errors.email}>
           <input id="enquiry-email" name="email" type="email" maxLength={254} autoComplete="email" className={fieldClass} {...aria("email")} />
         </Field>
-        <Field name="child_first_name" label="Child's first name" required error={errors.child_first_name}>
+        <Field name="child_first_name" required error={errors.child_first_name}>
           <input id="enquiry-child_first_name" name="child_first_name" required maxLength={60} autoComplete="off" className={fieldClass} {...aria("child_first_name")} />
         </Field>
-        <Field name="grade" label="Grade applying for" required error={errors.grade}>
+        <Field name="grade" required error={errors.grade}>
           <select id="enquiry-grade" name="grade" required defaultValue="" className={fieldClass} {...aria("grade")}>
             <option value="" disabled>
-              Select a grade
+              {admissions.form.fields.grade.placeholder}
             </option>
             {gradeOptions.map((g) => (
               <option key={g.value} value={g.value}>
@@ -121,12 +129,12 @@ export function EnquiryForm() {
             ))}
           </select>
         </Field>
-        <Field name="start_term" label="Preferred start" error={errors.start_term}>
-          <input id="enquiry-start_term" name="start_term" maxLength={60} placeholder="e.g. January 2027" className={fieldClass} {...aria("start_term")} />
+        <Field name="start_term" error={errors.start_term}>
+          <input id="enquiry-start_term" name="start_term" maxLength={60} placeholder={admissions.form.fields.start_term.placeholder} className={fieldClass} {...aria("start_term")} />
         </Field>
       </div>
 
-      <Field name="message" label="Message" error={errors.message}>
+      <Field name="message" error={errors.message}>
         <textarea id="enquiry-message" name="message" rows={4} maxLength={2000} className={fieldClass} {...aria("message")} />
       </Field>
 
