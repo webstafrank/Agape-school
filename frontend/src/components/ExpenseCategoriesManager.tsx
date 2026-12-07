@@ -230,16 +230,17 @@ export function ExpenseCategoriesManager({ initial }: { initial: ExpenseCategory
                             setNewName(item.name);
                             setRowError(null);
                           }}
+                          aria-label={`${copy.rename} ${item.name}`}
                           className={neutral}
                         >
-                          {copy.rename}<span className="sr-only"> {item.name}</span>
+                          {copy.rename}
                         </button>
-                        <button type="button" disabled={disabled} onClick={() => toggleActive(item)} className={neutral}>
-                          {item.is_active ? copy.deactivate : copy.reactivate}<span className="sr-only"> {item.name}</span>
+                        <button type="button" disabled={disabled} onClick={() => toggleActive(item)} aria-label={`${item.is_active ? copy.deactivate : copy.reactivate} ${item.name}`} className={neutral}>
+                          {item.is_active ? copy.deactivate : copy.reactivate}
                         </button>
                         {item.can_delete && (
-                          <button type="button" disabled={disabled} onClick={() => remove(item)} className={danger}>
-                            {copy.remove}<span className="sr-only"> {item.name}</span>
+                          <button type="button" disabled={disabled} onClick={() => remove(item)} aria-label={`${copy.remove} ${item.name}`} className={danger}>
+                            {copy.remove}
                           </button>
                         )}
                       </div>
