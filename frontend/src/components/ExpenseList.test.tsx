@@ -147,6 +147,27 @@ describe("ExpenseList", () => {
     await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, method: "cash", has_receipt: false }));
   });
 
+  it("asks the server once for the list and once for the totals per filter change, also with a lagging URL", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true);
+    setUrl("/portal/bursar/expenses?method=cash");
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    expect(finance.expenses).toHaveBeenCalledTimes(1);
+    expect(finance.expenseSummary).toHaveBeenCalledTimes(1);
+    await user.selectOptions(screen.getByLabelText("Status"), "open");
+    await screen.findByTestId("expenses-total");
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(finance.expenses).toHaveBeenCalledTimes(2);
+    expect(finance.expenseSummary).toHaveBeenCalledTimes(2);
+    expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, method: "cash", voided: false });
+    await user.type(screen.getByLabelText("Paid to"), "njeri");
+    await act(() => new Promise((r) => setTimeout(r, 450)));
+    // Five keys, one search: the box waits for typing to stop.
+    expect(finance.expenses).toHaveBeenCalledTimes(3);
+    expect(finance.expenseSummary).toHaveBeenCalledTimes(3);
+  });
+
   it("remembers the current filters for the voucher's back link (filter values only)", async () => {
     const user = userEvent.setup({ delay: null });
     window.sessionStorage.clear();
