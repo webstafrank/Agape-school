@@ -86,11 +86,11 @@ describe("RecordExpense", () => {
     const user = setup();
     await openForm();
     await user.type(amount(), "1,200.50");
-    expect(screen.getByTestId("expense-words")).toHaveTextContent("Kenya Shillings One Thousand Two Hundred and Cents Fifty Only");
+    expect(screen.getByTestId("expense-words")).toHaveTextContent("Kenya Shillings One Thousand Two Hundred and Fifty Cents Only");
     expect(amount()).toHaveAccessibleDescription(/One Thousand Two Hundred/);
     await user.clear(amount());
     await user.type(amount(), "0.1");
-    expect(screen.getByTestId("expense-words")).toHaveTextContent("Kenya Shillings Zero and Cents Ten Only");
+    expect(screen.getByTestId("expense-words")).toHaveTextContent("Kenya Shillings Zero and Ten Cents Only");
   });
 
   it("checks every required field before sending, focuses the first, and counts the problems", async () => {

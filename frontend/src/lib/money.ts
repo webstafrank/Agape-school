@@ -145,8 +145,8 @@ function wholeInWords(n: number): string {
 /**
  * The amount in words, as printed on a Kenyan receipt or cheque:
  * 1850000 -> "Kenya Shillings Eighteen Thousand Five Hundred Only",
- * 120050 -> "Kenya Shillings One Thousand Two Hundred and Cents Fifty Only".
- * Cents follow "and Cents" so "Five Hundred and Fifty Cents" can never be misread as 550.
+ * 120050 -> "Kenya Shillings One Thousand Two Hundred and Fifty Cents Only".
+ * Cents come last, as on a cheque ("... and Fifty Cents Only"); the figures beside the words settle any doubt.
  * Integer arithmetic only. Refuses negatives, fractions of a cent and 13+ integer digits.
  */
 export function amountInWords(cents: Cents): string {
@@ -154,5 +154,5 @@ export function amountInWords(cents: Cents): string {
   const whole = Math.floor(cents / 100);
   if (whole >= 1_000_000_000_000) throw new Error(`Amount too large to write out: ${cents}`);
   const frac = cents % 100;
-  return `Kenya Shillings ${wholeInWords(whole)}${frac ? ` and Cents ${underHundred(frac)}` : ""} Only`;
+  return `Kenya Shillings ${wholeInWords(whole)}${frac ? ` and ${underHundred(frac)} Cents` : ""} Only`;
 }
