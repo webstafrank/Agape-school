@@ -79,6 +79,8 @@ type RequestOptions = {
   revalidate?: number;
   /** Extra request headers, e.g. Idempotency-Key. Cannot override Accept, Content-Type or Authorization. */
   headers?: Record<string, string>;
+  /** Accept header. Default JSON; downloads ask for their file type (DRF answers 406 otherwise). */
+  accept?: string;
 };
 
 async function parseBody(res: Response): Promise<unknown> {
@@ -91,8 +93,8 @@ async function parseBody(res: Response): Promise<unknown> {
   }
 }
 
-function send(path: string, { method = "GET", body, revalidate, headers: extra }: RequestOptions, accessToken?: string) {
-  const headers: Record<string, string> = { ...extra, Accept: "application/json" };
+function send(path: string, { method = "GET", body, revalidate, headers: extra, accept }: RequestOptions, accessToken?: string) {
+  const headers: Record<string, string> = { ...extra, Accept: accept ?? "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   return fetch(`${API_BASE_URL}${path}`, {
@@ -139,6 +141,26 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   const data = await parseBody(res);
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
+}
+
+/** A file the API sent (CSV reports), with the name from its Content-Disposition header. */
+export type DownloadedFile = { blob: Blob; filename: string };
+
+const FILENAME = /filename="?([^";]+)"?/i;
+
+/**
+ * Fetches a file with the signed-in user's token (a plain link can't send it), refreshing the
+ * token on a 401 like apiFetch. Errors come back as JSON, so they throw the same ApiError.
+ */
+export async function apiDownload(path: string, fallbackName: string, accept = "text/csv, application/json"): Promise<DownloadedFile> {
+  let res = await send(path, { accept }, tokenStore.get()?.access);
+  if (res.status === 401 && tokenStore.get()) {
+    const newAccess = await refreshAccessToken();
+    if (newAccess) res = await send(path, { accept }, newAccess);
+  }
+  if (!res.ok) throw new ApiError(res.status, await parseBody(res));
+  const name = FILENAME.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  return { blob: await res.blob(), filename: name };
 }
 
 // --- Endpoints ---------------------------------------------------------------
@@ -1021,6 +1043,109 @@ export type ExpenseSummary = {
   missing_receipt_total: string;
 };
 
+export type ReportPeriod = "day" | "week" | "month" | "term" | "year";
+
+/** One method or category line of a report: what came in or went out that way. */
+export type ReportLine = { total: string; count: number };
+
+export type CashbookTransaction = {
+  kind: "payment" | "expense";
+  id: number;
+  date: string;
+  /** Receipt (RCT-) or voucher (PV-) number. */
+  number: string;
+  /** The student (payments) or payee (expenses). */
+  party: string;
+  admission_no: string;
+  /** Expense category; empty for payments. */
+  detail: string;
+  method: string;
+  method_label: string;
+  reference: string;
+  money_in: string | null;
+  money_out: string | null;
+  /** Listed, but counted in no total. */
+  voided: boolean;
+  /** Migrated FeeRecord money: listed, never counted as money in. */
+  opening_balance: boolean;
+};
+
+/** GET reports/cashbook/: money in and out for one period, broken down one unit down. */
+export type CashbookReport = {
+  period: ReportPeriod;
+  label: string;
+  start: string;
+  end: string;
+  term: { id: number; label: string } | null;
+  /** Query for the neighbouring period: a date (day/week/month/year) or a term; null at the ends. */
+  previous: { date?: string; term?: number; label?: string } | null;
+  next: { date?: string; term?: number; label?: string } | null;
+  money_in: ReportLine & { by_method: (ReportLine & { method: PaymentMethod; label: string })[] };
+  money_out: ReportLine & {
+    by_category: (ReportLine & { id: number; name: string })[];
+    by_method: (ReportLine & { method: ExpenseMethod; label: string })[];
+  };
+  net: string;
+  opening_balances: ReportLine;
+  voided: { payments: number; expenses: number };
+  breakdown: { start: string; end: string; label: string; money_in: string; money_out: string; net: string }[];
+  /** Every payment and expense, for period=day only. */
+  transactions: CashbookTransaction[] | null;
+};
+
+export type CashbookParams = { period?: ReportPeriod; date?: string; term?: number };
+
+export type BalanceSort = "balance" | "arrears" | "name" | "class";
+/** owing: balance above 0; arrears: owes on an older term; credit: school holds money; clear: owes nothing. */
+export type BalanceStatus = "owing" | "arrears" | "credit" | "clear";
+
+export type BalanceRow = {
+  student: { id: number; name: string; admission_no: string; is_active: boolean };
+  school_class: { id: number; name: string; grade: Grade; grade_label: string; year: number } | null;
+  /** The selected term's open invoices. */
+  billed: string;
+  paid: string;
+  term_outstanding: string;
+  /** Still owed on invoices of terms before the selected one. */
+  arrears: string;
+  /** Still owed on invoices of terms after it (looking back at an older term). */
+  later: string;
+  outstanding: string;
+  credit: string;
+  /** arrears + term_outstanding + later - credit. Negative means the school holds credit. */
+  balance: string;
+};
+
+/** GET reports/balances/: every student fee account as at now, seen from one term. */
+export type BalancesReport = {
+  term: { id: number; label: string; start_date: string; end_date: string };
+  as_at: string;
+  summary: {
+    students: number;
+    owing: number;
+    with_arrears: number;
+    in_credit: number;
+    billed: string;
+    paid: string;
+    term_outstanding: string;
+    arrears: string;
+    later: string;
+    outstanding: string;
+    credit: string;
+    balance: string;
+  };
+  rows: BalanceRow[];
+};
+
+export type BalancesParams = {
+  term?: number;
+  grade?: Grade;
+  school_class?: number;
+  status?: BalanceStatus;
+  q?: string;
+  sort?: BalanceSort;
+};
+
 const flag = (b?: boolean) => (b === undefined ? undefined : String(b));
 
 export const financeApi = {
@@ -1117,6 +1242,15 @@ export const financeApi = {
     apiFetch<ExpenseCategory>(`/api/finance/expense-categories/${id}/`, { method: "PATCH", body: data }),
   /** Only while unused (can_delete); otherwise a 400 telling the bursar to deactivate it instead. */
   deleteExpenseCategory: (id: number) => apiFetch<null>(`/api/finance/expense-categories/${id}/`, { method: "DELETE" }),
+
+  // Reports (bursar and admin read; CSV with format=csv).
+  cashbook: (params: CashbookParams = {}) => apiFetch<CashbookReport>(`/api/finance/reports/cashbook/${qs(params)}`),
+  balances: (params: BalancesParams = {}) =>
+    apiFetch<BalancesReport>(`/api/finance/reports/balances/${qs(params)}`),
+  cashbookCsv: (params: CashbookParams = {}) =>
+    apiDownload(`/api/finance/reports/cashbook/${qs({ ...params, format: "csv" })}`, "payments-expenses.csv"),
+  balancesCsv: (params: BalancesParams = {}) =>
+    apiDownload(`/api/finance/reports/balances/${qs({ ...params, format: "csv" })}`, "balances-arrears.csv"),
 
   // The signed-in student's own (students only; everyone else gets 403).
   myStatement: () => apiFetch<Statement>("/api/finance/me/statement/"),

@@ -71,11 +71,16 @@ describe("PortalLayout sidebar", () => {
     const menu = screen.getByRole("navigation", { name: "Bursar portal menu" });
     expect(linkNames(menu)).toEqual([
       "Home", "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record payment", "Payments",
+      "Payments & expenses", "Balances & arrears",
       "Announcements", "My profile",
     ]);
     const moneyIn = within(menu).getByRole("list", { name: "Money in" });
     expect(within(moneyIn).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       "/portal/bursar/payments/new", "/portal/bursar/payments",
+    ]);
+    const reports = within(menu).getByRole("list", { name: "Reports" });
+    expect(within(reports).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/portal/bursar/reports", "/portal/bursar/reports/balances",
     ]);
     expect(within(menu).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/portal/bursar/announcements");
     // The Finance group, in the order a term is set up.

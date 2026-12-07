@@ -78,7 +78,7 @@ describe("Admin overview", () => {
     const tile = (name: string) => within(actions).getByRole("link", { name }).closest("li")!;
     expect(within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Add or manage users", "Review photos & videos", "Admissions enquiries", "Post a school-wide notice",
-      "Terms & results", "Classes & teachers",
+      "Terms & results", "Classes & teachers", "Finance reports",
     ]);
     expect(tile("Add or manage users")).toHaveTextContent("Checking…"); // hints say so while loading
     expect(await within(tile("Review photos & videos")).findByText("3 waiting for approval")).toBeInTheDocument();

@@ -261,8 +261,10 @@ file, named exports), all calls in a finance section of `frontend/src/lib/api.ts
 
 `fee-items`, `fee-structures` (+ `copy-from`), `invoices` (+ `generate?term=`), `payments`
 (+ `void`), `expenses` (+ `void`), `expense-categories`, `students/<id>/statement`,
-`me/statement`, `me/receipts/<id>`, and reports `term-summary`, `defaulters`,
-`expenses-by-category`, `income-vs-expenditure` (by month), each with `?format=csv`.
+`me/statement`, `me/receipts/<id>`, and reports `reports/cashbook/` and `reports/balances/`,
+each with `?format=csv`. As built (2026-12-06) the four planned reports are two: the cashbook
+covers expenses by category and income vs expenditure (by month for a year, by any period), and
+balances covers the term summary and defaulters (`status=owing`). See "Reports (built)".
 
 ## Migrating `FeeRecord`
 
@@ -370,6 +372,70 @@ invoice exists yet); the money is on their statement as credit.
 - **CORS**: `CORS_ALLOW_HEADERS` includes `idempotency-key`. Without it the browser's preflight
   blocked every payment and expense POST from the Vercel origin while all API tests passed (found
   by the 2026-12-06 browser check; `finance/test_cors.py`).
+
+### Reports (built)
+
+Owner decisions 2026-12-06: the bursar reports payments and expenses by day, week, month, term
+and year, and sees every student's balance and arrears; the admin sees the same pages read only.
+Breakdown is the next unit down; weeks run Monday to Sunday; arrears are what is still owed on
+terms before the selected one; exports are CSV and print (no new dependency).
+
+API (`finance/reports.py` does the maths, `finance/report_views.py` parses input and renders):
+
+- `GET reports/cashbook/?period=day|week|month|term|year&date=YYYY-MM-DD` (or `&term=<id>`).
+  Default: this month; `period=term` without `term` uses the current term (else the one running
+  today, else the latest started). Ranges are inclusive: a week is the Monday-Sunday around
+  `date`, a term is its own `start_date..end_date`, a year is 1 Jan..31 Dec. Answers `label`,
+  `start`, `end`, `previous`/`next` (query for the neighbouring period, null at the ends),
+  `money_in` (total, count, `by_method` with every enterable method, zeros included),
+  `money_out` (total, count, `by_category` largest first, `by_method`), `net`,
+  `opening_balances`, `voided` counts, `breakdown` (day: the day; week and month: per day; term:
+  per Monday week, the first and last clipped to the term; year: per month) and, for
+  `period=day` only, `transactions` (every payment and expense, void ones listed and marked).
+- `GET reports/balances/?term=<id>&grade=&school_class=&status=owing|arrears|credit|clear&q=&sort=balance|arrears|name|class`.
+  One row per student with any invoice or payment (left students too, marked
+  `is_active: false`), current class, and: `billed`, `paid`, `term_outstanding` (the selected
+  term's open invoices, paid as the allocation applies money), `arrears` (outstanding on terms
+  that started before it), `later` (outstanding on terms after it, when looking back),
+  `outstanding`, `credit`, `balance`. `summary` adds up the rows returned. `sort=class` follows
+  school order (PP1 first), students with no class last. `q` (at most 100 characters, no
+  control characters but tab/CR/LF) matches every one of its first 5 words against name or
+  admission no.; words split on `SEARCH_BLANKS` (Python and JavaScript whitespace combined),
+  the same rule as the screen's `matchesStudent`, so the CSV always holds the rows shown.
+- Every finance `date`, `date_from` and `date_to` parameter is strictly `YYYY-MM-DD`; week
+  dates such as `2027-W01-1` are a 400.
+- Both take `?format=csv`: `text/csv`, UTF-8 with a BOM (Excel), `Content-Disposition:
+  attachment; filename=...`, built from the same dict as the JSON. Text cells starting with
+  `= + - @`, tab or CR get a leading apostrophe (CSV formula injection); money is never touched,
+  so a negative net stays a number. Errors stay JSON. The browser must send
+  `Accept: text/csv, application/json`: DRF answers `format=csv` with 406 when Accept lists JSON
+  only. `CORS_EXPOSE_HEADERS` includes `content-disposition`, or a cross-origin page cannot read
+  the file name.
+
+Definitions, and where they break:
+
+- Money in = non-void payments by `paid_on`. Opening balances (FeeRecord money migrated in) were
+  not received in any period, so they get their own line and never count as money in. A payment
+  dated in the past moves that past period's figures; reports are always "as recorded now".
+- Every balance figure comes from `finance.ledger.accounts_for` (one allocation, oldest debt
+  first), so a row always equals the student's statement `totals.balance` (tested per row).
+  balance = arrears + term_outstanding + later - credit. Credit only exists once every open
+  invoice is paid, so a row never has both outstanding and credit.
+- "Before the selected term" compares term `start_date`. Two terms starting on the same day
+  would put each other's debt in `later`, not `arrears`; terms never overlap in practice.
+- The balances query count is constant in the number of students (tested).
+- Permissions: bursar and admin GET; admin writes 403, bursar writes 405 (no handler); staff and
+  students 403; signed out 401. Both routes are in the finance sweep and the bursar allowlist,
+  with a mutation test proving the sweep notices loosened report permissions.
+
+Frontend: `/portal/bursar/reports` and `/portal/bursar/reports/balances` (sidebar group
+"Reports", two dashboard tiles); `/portal/admin/finance` and `/portal/admin/finance/balances`
+(admin tab "Finance", overview tile, "Read only" note, no links into bursar pages).
+`CashbookReport` keeps the period in the URL and draws its date, month, term or year picker from
+the server's answer, so the picker always matches the figures. `BalancesReport` loads one term
+once and filters, sorts and sums on screen (`lib/reports.ts`, integer cents, same rules as the
+server), with the filters in the URL; Download CSV sends the same filters, so the file holds
+the rows on screen. Both print on A4 with the portal chrome hidden.
 
 ## Not in v1
 

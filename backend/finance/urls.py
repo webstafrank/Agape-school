@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import views
+from . import report_views, views
 
 router = DefaultRouter()
 router.include_root_view = False
@@ -19,6 +19,8 @@ router.register("me/receipts", views.MyReceiptViewSet, basename="my-receipt")
 urlpatterns = [
     path("setup-status/", views.SetupStatusView.as_view(), name="finance-setup-status"),
     path("students/<int:pk>/statement/", views.StudentStatementView.as_view(), name="finance-student-statement"),
+    path("reports/cashbook/", report_views.CashbookView.as_view(), name="finance-report-cashbook"),
+    path("reports/balances/", report_views.BalancesView.as_view(), name="finance-report-balances"),
     path("me/statement/", views.MyStatementView.as_view(), name="finance-my-statement"),
     *router.urls,
 ]

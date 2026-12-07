@@ -187,6 +187,10 @@ CORS_ALLOWED_ORIGINS = [
 # The frontend is on another origin (Vercel vs Railway), so the browser's preflight must be
 # told the header is allowed, or it blocks every POST before it leaves the browser.
 CORS_ALLOW_HEADERS = (*default_cors_headers, 'idempotency-key')
+# Cross-origin, the browser hides every response header but a few basics from the page. Report
+# CSVs name their file in Content-Disposition; without this every download saved under one
+# generic name (found in the 2026-12-06 browser check of the finance reports).
+CORS_EXPOSE_HEADERS = ('content-disposition',)
 
 
 # Hosts that admins may link images from (gallery photos, news covers).

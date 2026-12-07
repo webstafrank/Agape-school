@@ -38,6 +38,10 @@ def expense_routes():
     return [p for p in finance_routes() if p.startswith(("api/finance/expenses/", "api/finance/expense-categories/"))]
 
 
+def report_routes():
+    return [p for p in finance_routes() if p.startswith("api/finance/reports/")]
+
+
 def call(client, method, path):
     return getattr(client, method)(path, {}, format="json") if method in WRITES else getattr(client, method)(path)
 
@@ -55,6 +59,7 @@ def test_finance_routes_are_discovered():
         "api/finance/expenses/", "api/finance/expenses/<pk>/", "api/finance/expenses/<pk>/void/",
         "api/finance/expenses/summary/",
         "api/finance/expense-categories/", "api/finance/expense-categories/<pk>/",
+        "api/finance/reports/cashbook/", "api/finance/reports/balances/",
         "api/finance/me/statement/", "api/finance/me/receipts/", "api/finance/me/receipts/<pk>/",
     }
     assert set(expense_routes()) == {
@@ -71,6 +76,10 @@ def real_path(school, path):
     segment = path.split("/")[2]
     if path == "api/finance/setup-status/":
         return f"/{path}?term={school.t1.pk}"  # a real term, so a 403 can't be a disguised 400
+    if path == "api/finance/reports/cashbook/":
+        return f"/{path}?period=term&term={school.t1.pk}"
+    if path == "api/finance/reports/balances/":
+        return f"/{path}?term={school.t1.pk}"
     if path == "api/finance/students/<pk>/statement/":
         return f"/api/finance/students/{school.amy.pk}/statement/"
     if path == "api/finance/me/receipts/<pk>/":
@@ -195,6 +204,27 @@ def test_students_never_see_expenses(seeded):
     (the sweep above covers this too; named here so a failure reads plainly)."""
     leaks = refusals(client_for(seeded.amy), expense_routes(), ALL_METHODS, seeded, 403)
     assert not leaks, "\n".join(leaks)
+
+
+def test_reports_are_read_only_for_everyone(seeded):
+    """No role writes to a report: admin 403 (read-only rule), bursar 405 (no write handler)."""
+    assert set(report_routes()) == {"api/finance/reports/cashbook/", "api/finance/reports/balances/"}
+    assert not refusals(client_for(seeded.admin), report_routes(), WRITES, seeded, 403)
+    assert not refusals(client_for(seeded.bursar), report_routes(), WRITES, seeded, 405)
+    for role in ("bursar", "admin"):
+        assert not refusals(client_for(getattr(seeded, role)), report_routes(), ("get",), seeded, 200)
+
+
+@pytest.mark.parametrize("role", ["amy", "teacher"])
+def test_the_sweep_catches_a_loosened_report_permission(seeded, monkeypatch, role):
+    from rest_framework.permissions import IsAuthenticated
+
+    from . import report_views
+
+    client = client_for(getattr(seeded, role))
+    assert not refusals(client, report_routes(), READS, seeded, 403)  # sound as built
+    monkeypatch.setattr(report_views.ReportView, "permission_classes", (IsAuthenticated,))
+    assert refusals(client, report_routes(), READS, seeded, 403), "reports loosened, yet the sweep saw no leak"
 
 
 # Mutation checks: loosen the expense views' permissions the way a careless edit would, and

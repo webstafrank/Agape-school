@@ -55,6 +55,8 @@ export function BursarDashboard() {
         <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
         <ActionTile tone={next === null && progress.status === "ready" ? "featured" : "primary"} {...a.recordPayment} hint={hintFrom(todays, (list) => h.receiptsToday(list.length))} />
         <ActionTile {...a.payments} hint={hintFrom(todays, (list) => h.receivedToday(formatCents(paymentTotals(list).total)))} />
+        <ActionTile {...a.reports} hint={h.reports} />
+        <ActionTile {...a.balances} hint={h.balances} />
         <ActionTile
           tone="accent"
           {...a.announcements}

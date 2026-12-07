@@ -85,6 +85,8 @@ const bursarActions = {
   invoices: { href: "/portal/bursar/invoices", icon: "receipt", label: "Invoices", description: "Find, print, adjust or void a student's invoice." },
   recordPayment: { href: "/portal/bursar/payments/new", icon: "banknote", label: "Record a payment", navLabel: "Record payment", description: "Cash, M-Pesa, bank or cheque: issue a numbered receipt." },
   payments: { href: "/portal/bursar/payments", icon: "wallet", label: "Payments", description: "Every payment and receipt. Cash up for the day, print or void." },
+  reports: { href: "/portal/bursar/reports", icon: "results", label: "Payments & expenses", description: "Money in and out by day, week, month, term or year. Download or print." },
+  balances: { href: "/portal/bursar/reports/balances", icon: "users", label: "Balances & arrears", description: "What every student owes, this term and from earlier terms." },
   announcements: { href: "/portal/bursar/announcements", icon: "megaphone", label: "Announcements", description: "School-wide news from the office." },
   profile: { href: "/portal/bursar/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details and your password." },
 } satisfies Record<string, PortalAction>;
@@ -126,6 +128,7 @@ export const portalLayout = {
         ],
       },
       { heading: "Money in", links: [navLink(bursarActions.recordPayment), navLink(bursarActions.payments)] },
+      { heading: "Reports", links: [navLink(bursarActions.reports), navLink(bursarActions.balances)] },
       { heading: "School news", links: [navLink(bursarActions.announcements)] },
       { heading: "Me", links: [navLink(bursarActions.profile)] },
     ],
@@ -349,6 +352,8 @@ export const bursarPortal = {
   hints: {
     newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
     receivedToday: (amount: string) => `${amount} received today`,
+    reports: "Day, week, month, term or year",
+    balances: "Arrears and credit for every student",
     receiptsToday: (n: number) => (n === 0 ? "No receipts yet today" : `${n} receipt${n === 1 ? "" : "s"} today`),
     staffId: (id: string) => `Staff ID ${id}`,
     addPhone: "Add your phone number",
@@ -372,6 +377,7 @@ const adminActions = {
   announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school-wide notice", description: "Announcements for every student and teacher." },
   terms: { href: "/portal/admin/terms", icon: "calendar", label: "Terms & results", description: "Set the current term and publish results." },
   classes: { href: "/portal/admin/classes", icon: "layers", label: "Classes & teachers", description: "Classes, class teachers, and who teaches what." },
+  finance: { href: "/portal/admin/finance", icon: "results", label: "Finance reports", description: "Payments, expenses, balances and arrears. Read only." },
 } satisfies Record<string, PortalAction>;
 
 export const adminPortal = {
@@ -383,6 +389,7 @@ export const adminPortal = {
     { href: "/portal/admin/gallery", label: "Gallery" },
     { href: "/portal/admin/announcements", label: "Announcements" },
     { href: "/portal/admin/enquiries", label: "Enquiries" },
+    { href: "/portal/admin/finance", label: "Finance" },
     { href: "/portal/admin/profile", label: "My profile" },
   ],
   actions: adminActions,
@@ -395,6 +402,7 @@ export const adminPortal = {
     currentTerm: (label: string, published: boolean) => `${label}: ${published ? "results published" : "results not published"}`,
     noCurrentTerm: "No current term set",
     everyone: "Everyone in the school",
+    finance: "Read only",
   },
   statsTitle: "At a glance",
   djangoAdmin: {
