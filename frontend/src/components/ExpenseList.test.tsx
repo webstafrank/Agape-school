@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
 import { expense, expenseSummary, finance, resetFinanceMock, UNIFORMS } from "@/test/finance";
+import { currentUrl, setUrl } from "@/test/url";
 import { ExpenseList } from "./ExpenseList";
 
-const nav = { params: new URLSearchParams(), replace: vi.fn() };
-vi.mock("next/navigation", () => ({
+const nav = { replace: vi.fn() };
+vi.mock("next/navigation", async () => ({
   usePathname: () => "/portal/bursar/expenses",
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
-  useSearchParams: () => nav.params,
+  useSearchParams: (await import("@/test/url")).useUrlSearchParams,
 }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -32,7 +33,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2027-05-10T08:00:00Z"));
   resetFinanceMock();
-  nav.params = new URLSearchParams();
+  setUrl("/portal/bursar/expenses");
   nav.replace.mockReset();
   wide = true;
   finance.expenses.mockResolvedValue(LIST);
@@ -92,7 +93,7 @@ describe("ExpenseList", () => {
   });
 
   it("reads every filter from the URL and sends the same filters to the list and the summary", async () => {
-    nav.params = new URLSearchParams("from=2027-04-01&to=2027-04-30&category=9&method=mpesa&status=open&receipt=has&payee=power");
+    setUrl("/portal/bursar/expenses?from=2027-04-01&to=2027-04-30&category=9&method=mpesa&status=open&receipt=has&payee=power");
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
     const api = { date_from: "2027-04-01", date_to: "2027-04-30", category: 9, method: "mpesa", voided: false, has_receipt: true, payee: "power" };
@@ -106,7 +107,7 @@ describe("ExpenseList", () => {
   });
 
   it("ignores junk in the URL, including a category that doesn't exist", async () => {
-    nav.params = new URLSearchParams("from=2027-02-30&to=soon&category=777&method=bitcoin&status=constructor&receipt=__proto__");
+    setUrl("/portal/bursar/expenses?from=2027-02-30&to=soon&category=777&method=bitcoin&status=constructor&receipt=__proto__");
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
     expect(finance.expenses).toHaveBeenCalledWith(DEFAULT_API);
@@ -114,44 +115,62 @@ describe("ExpenseList", () => {
     expect(screen.getByLabelText("Category")).toHaveValue("");
   });
 
-  it("writes filter changes to the URL, leaving defaults out", async () => {
+  it("writes filter changes to the URL, leaving defaults out, and reloads the list for them", async () => {
     const user = userEvent.setup({ delay: null });
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
     await user.selectOptions(screen.getByLabelText("Method"), "cash");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?method=cash");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?method=cash");
     await user.selectOptions(screen.getByLabelText("Category"), "2");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?category=2");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?category=2&method=cash");
     await user.selectOptions(screen.getByLabelText("Status"), "voided");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?status=voided");
     await user.selectOptions(screen.getByLabelText("Receipt photo"), "missing");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?receipt=missing");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?category=2&method=cash&status=voided&receipt=missing");
     await user.click(screen.getByRole("button", { name: "Today" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?from=2027-05-10");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?from=2027-05-10&category=2&method=cash&status=voided&receipt=missing");
+    // The list and the totals were asked again for exactly what the URL now says.
+    const latest = { date_from: "2027-05-10", date_to: "2027-05-10", category: 2, method: "cash", voided: true, has_receipt: false };
+    await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith(latest));
+    expect(finance.expenseSummary).toHaveBeenLastCalledWith(latest);
+    expect(screen.getByLabelText("Method")).toHaveValue("cash");
+  });
+
+  it("changes filters after a hard load that already had a query (the router.replace no-op bug)", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrl("/portal/bursar/expenses?method=cash");
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    await user.selectOptions(screen.getByLabelText("Receipt photo"), "missing");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?method=cash&receipt=missing");
+    expect(screen.getByLabelText("Receipt photo")).toHaveValue("missing");
+    await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, method: "cash", has_receipt: false }));
   });
 
   it("searches the payee on the server once typing pauses", async () => {
     const user = userEvent.setup({ delay: null });
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
+    const writes = vi.spyOn(window.history, "replaceState");
     await user.type(screen.getByLabelText("Paid to"), "njeri");
-    expect(nav.replace).not.toHaveBeenCalled();
-    await waitFor(() => expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?payee=njeri"));
-    expect(nav.replace).toHaveBeenCalledTimes(1);
+    expect(currentUrl()).toBe("/portal/bursar/expenses");
+    await waitFor(() => expect(currentUrl()).toBe("/portal/bursar/expenses?payee=njeri"));
+    expect(writes).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, payee: "njeri" }));
+    expect(screen.getByLabelText("Paid to")).toHaveValue("njeri");
   });
 
   it("opens the missing-receipts chase view in one click, keeping the dates", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("from=2027-04-01");
+    setUrl("/portal/bursar/expenses?from=2027-04-01");
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
     await user.click(screen.getByRole("button", { name: "Show only these" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses?from=2027-04-01&status=open&receipt=missing");
+    expect(currentUrl()).toBe("/portal/bursar/expenses?from=2027-04-01&status=open&receipt=missing");
   });
 
   it("in the chase view, says so, offers the way back, and says when nothing is left to chase", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("status=open&receipt=missing");
+    setUrl("/portal/bursar/expenses?status=open&receipt=missing");
     finance.expenses.mockResolvedValue([]);
     finance.expenseSummary.mockResolvedValue(expenseSummary());
     render(<ExpenseList />);
@@ -160,7 +179,7 @@ describe("ExpenseList", () => {
     expect(screen.getByText("Showing only open expenses with no receipt photo.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show only these" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show every expense" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses");
+    expect(currentUrl()).toBe("/portal/bursar/expenses");
   });
 
   it("hides the chase button when every receipt is in", async () => {
@@ -176,13 +195,13 @@ describe("ExpenseList", () => {
     const { unmount } = render(<ExpenseList />);
     expect(await screen.findByText(/No expenses in these dates\. Record one/)).toBeInTheDocument();
     unmount();
-    nav.params = new URLSearchParams("method=cheque");
+    setUrl("/portal/bursar/expenses?method=cheque");
     render(<ExpenseList />);
     expect(await screen.findByText(/No expenses match these filters/)).toBeInTheDocument();
   });
 
   it("refuses a From date after the To date without asking the server", async () => {
-    nav.params = new URLSearchParams("from=2027-05-09&to=2027-05-01");
+    setUrl("/portal/bursar/expenses?from=2027-05-09&to=2027-05-01");
     render(<ExpenseList />);
     expect(await screen.findByText(/From date is after the To date/)).toBeInTheDocument();
     expect(finance.expenses).not.toHaveBeenCalled();
@@ -190,11 +209,11 @@ describe("ExpenseList", () => {
 
   it("clears every filter at once, the payee box included", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("method=cash&payee=juma");
+    setUrl("/portal/bursar/expenses?method=cash&payee=juma");
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/expenses");
+    expect(currentUrl()).toBe("/portal/bursar/expenses");
   });
 
   it("offers Record an expense and the categories page from the list", async () => {

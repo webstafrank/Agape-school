@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { expenseList as copy, methodLabels } from "@/content/finance";
 import { financeApi, type Expense, type ExpenseCategory, type ExpenseFilters, type ExpenseMethod, type ExpenseSummary } from "@/lib/api";
@@ -25,6 +25,7 @@ import { formatDate } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { monthStart, schoolToday, validDay } from "@/lib/payments";
 import { useApi, type ApiState } from "@/lib/useApi";
+import { replaceSearch } from "@/lib/url";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -71,7 +72,6 @@ export function ExpenseList() {
 }
 
 function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
-  const router = useRouter();
   const params = useSearchParams();
   const [today] = useState(() => schoolToday());
   const [cleared, setCleared] = useState(0);
@@ -80,7 +80,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
   const f: ExpenseListFilters = categories.some((c) => c.id === read.category) ? read : { ...read, category: null };
 
   function setFilters(next: Partial<ExpenseListFilters>) {
-    router.replace(`${BASE}${expenseFiltersQuery({ ...f, ...next }, today)}`);
+    replaceSearch(`${BASE}${expenseFiltersQuery({ ...f, ...next }, today)}`);
   }
 
   const d = defaultExpenseFilters(today);
@@ -157,7 +157,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
               type="button"
               onClick={() => {
                 setCleared((n) => n + 1);
-                router.replace(BASE);
+                replaceSearch(BASE);
               }}
               className="min-h-11 px-2 text-sm font-bold text-primary-800 underline"
             >

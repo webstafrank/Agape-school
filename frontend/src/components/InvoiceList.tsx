@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { invoiceList as copy, setupSteps } from "@/content/finance";
 import { financeApi, type Invoice, type Term } from "@/lib/api";
 import { defaultTerm } from "@/lib/finance";
 import { formatCents, formatMoney, sumCents } from "@/lib/money";
 import { useApi } from "@/lib/useApi";
+import { replaceSearch } from "@/lib/url";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -29,7 +30,6 @@ export function InvoiceList() {
 }
 
 function TermInvoices({ terms }: { terms: Term[] }) {
-  const router = useRouter();
   const params = useSearchParams();
   const term = defaultTerm(terms, Number(params.get("term")) || null);
 
@@ -38,7 +38,7 @@ function TermInvoices({ terms }: { terms: Term[] }) {
   return (
     <>
       <div className="mb-4">
-        <TermPicker id="invoices-term" terms={terms} value={term.id} onChange={(id) => router.replace(`/portal/bursar/invoices?term=${id}`)} />
+        <TermPicker id="invoices-term" terms={terms} value={term.id} onChange={(id) => replaceSearch(`/portal/bursar/invoices?term=${id}`)} />
       </div>
       <InvoicesFor key={term.id} term={term} />
     </>
@@ -67,7 +67,6 @@ function matches(inv: Invoice, q: string) {
 
 function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] }) {
   const wide = useMediaQuery("(min-width: 768px)", true);
-  const router = useRouter();
   const params = useSearchParams();
   // Class and status live in the URL (?class=&status=), so a filtered list can be shared,
   // reloaded or reached with Back. Defaults (all classes, all statuses) are left out of it.
@@ -85,7 +84,7 @@ function FilteredInvoices({ term, invoices }: { term: Term; invoices: Invoice[] 
     const s = next.status ?? status;
     if (c !== "") q.set("class", String(c));
     if (s !== "all") q.set("status", s);
-    router.replace(`/portal/bursar/invoices?${q}`);
+    replaceSearch(`/portal/bursar/invoices?${q}`);
   }
   const setClassId = (c: number | "") => setFilters({ class: c });
   const setStatus = (s: StatusFilter) => setFilters({ status: s });

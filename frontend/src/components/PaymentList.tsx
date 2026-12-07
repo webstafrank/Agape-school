@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { methodLabels, paymentList as copy } from "@/content/finance";
 import { financeApi, type Payment, type PaymentFilters, type PaymentMethod } from "@/lib/api";
@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/format";
 import { formatCents, formatMoney } from "@/lib/money";
 import { matchesPayment, monthStart, PAYMENT_METHODS, paymentTotals, schoolToday, validDay } from "@/lib/payments";
 import { useApi } from "@/lib/useApi";
+import { replaceSearch } from "@/lib/url";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -45,7 +46,6 @@ type Filters = ReturnType<typeof readFilters>;
  * per method too, which is the cash-up figure at the end of the day.
  */
 export function PaymentList() {
-  const router = useRouter();
   const params = useSearchParams();
   const [today] = useState(() => schoolToday());
   const f = readFilters(params, today);
@@ -60,7 +60,7 @@ export function PaymentList() {
     if (merged.student !== null) q.set("student", String(merged.student));
     if (merged.q.trim()) q.set("q", merged.q);
     const s = q.toString();
-    router.replace(`/portal/bursar/payments${s ? `?${s}` : ""}`);
+    replaceSearch(`/portal/bursar/payments${s ? `?${s}` : ""}`);
   }
 
   const badRange = f.from > f.to;
@@ -115,7 +115,7 @@ export function PaymentList() {
             {copy.thisMonth}
           </button>
           {!isDefault && (
-            <button type="button" onClick={() => router.replace("/portal/bursar/payments")} className="min-h-11 px-2 text-sm font-bold text-primary-800 underline">
+            <button type="button" onClick={() => replaceSearch("/portal/bursar/payments")} className="min-h-11 px-2 text-sm font-bold text-primary-800 underline">
               {copy.clear}
             </button>
           )}
