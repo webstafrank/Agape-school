@@ -224,9 +224,17 @@ spending through the finance reports, not these pages. No backend change.
 - **`/portal/bursar/expenses/[id]`** (`ExpenseVoucher`, `VoucherView`): PV number, payee, date,
   category (marked if since deactivated), method and reference, amount in figures and words,
   description with its line breaks, the receipt link (new tab, `rel="noopener noreferrer"`; its
-  address prints on paper), three signature blocks, recorded by. Prints on one A4 page (portal
-  chrome and buttons are `print:hidden`; `@page { size: A4; margin: 10mm }` in `globals.css`;
-  a description over 200 characters or 5 lines prints in smaller type). "All expenses" goes back
+  address prints on paper), three signature blocks, recorded by. On paper (portal chrome and
+  buttons `print:hidden`; named page `@page finance-doc { size: A4; margin: 10mm }` in
+  `globals.css`, applied only to finance documents) the description gets the room the other
+  fields leave: `lib/voucherPrint.ts` estimates their printed height from per-character widths
+  measured in the print font and print-layout heights measured in Chrome, then picks the largest
+  type and fewest columns that fit (14, 12, then 11px, never smaller; up to 48 columns; a line is
+  never split across columns; a blank line prints as a half-line gap; text is never cut). Verified
+  one page, see below. Known limit: if every other field is at its maximum length AND typed in
+  the widest character (200 W payee, 300 W void reason, a 450 W receipt path), those fields alone
+  fill an A4 page at 8pt or more and the voucher runs onto a second sheet (unit-tested, not
+  reachable with real text). "All expenses" goes back
   to the list with the filters last used (`rememberListQuery` / `lastListHref`, sessionStorage,
   filter values only, re-read through `readExpenseFilters` so junk gives the plain list). Void reuses `VoidPanel` (reason required, blank or
   invisible-only refused, confirm button naming the PV); the page turns VOID in place. No edit or
@@ -244,18 +252,32 @@ spending through the finance reports, not these pages. No backend change.
   Filters write the URL with `replaceSearch` (`lib/url.ts`, `window.history.replaceState`):
   under Next 16.2.10 `router.replace` to the same path with a new query did nothing after a hard
   load that already had a query, so the filters looked dead. The payment and invoice lists had
-  the same bug and use the same helper.
+  the same bug and use the same helper. The payee box (and the payments search box) use
+  `useUrlText` (`lib/useUrlText.ts`): typing stays local, the URL follows after 300 ms (payments:
+  at once), and when the URL changes from elsewhere (Clear filters, Back) the box takes the new
+  value and drops any write still waiting, so a cleared search never comes back. Each filter
+  change asks the server once for the list and once for the totals; in a browser on the usual
+  origin each new query URL also costs one CORS preflight (OPTIONS) per request until cached.
 - **What was checked against the real backend** (2026-12-07, production build of this branch on a
   spare port, pointed at the scratch API; Chrome run with web security off because that API's
   CORS allows only the usual frontend origin): after a hard load with a query, changing a filter
   changed both the URL and the rows on the expense, payment and invoice lists; Today and Clear
   filters work; a reload keeps the filters; a filtered list matched the API's own answer for the
-  same filters. Vouchers created and voided on the scratch data (open short, voided 3 lines, open
-  and voided with a 500-character 12-line description and a long payee) each printed to exactly
-  one A4 page through Chrome's print-to-PDF, with Chrome's default margins and with the CSS page
-  size; an open and a voided payment receipt still print on one page. At 375, 768 and 1280: no
-  horizontal overflow, no console errors. Everything else (form rules, idempotency handling,
-  categories page) is covered by the unit tests against a mocked `financeApi`, not by a live run.
+  same filters. Clear filters empties the payee box for good (typed, typed then cleared within
+  300 ms, and after a hard load of `?payee=njeri`), and the payments search box likewise. A filter
+  change sent exactly two GETs (list and summary). Print, through Chrome's print-to-PDF at A4 with
+  the CSS page size, at A4 with Chrome's default margins, and on Letter paper with the CSS page
+  size preferred (it still came out A4: the named page applies), each of these printed to exactly
+  one page: open and voided vouchers with 20, 22, 30 and 60 itemised lines, 250 one-character
+  lines and 333 lines alternating with blank ones; the same open and voided with every other field
+  at its server maximum (200-character payee, 60-digit cheque reference, 80-character category,
+  500-character receipt link, KES 9,999,999,999.99, 300-character void reason) for a 500-character
+  12-line description, 22, 60, 250 and 333 lines, seven 70-W lines and one 500-W token; and an
+  open and a voided payment receipt. Smallest type on any of them 8.25pt. A non-finance page
+  printed on Letter stayed Letter. At 375, 768, 1024 and 1280 the lists do not scroll sideways,
+  even with a 60-character unbroken payee and an 80-character category (the table scrolls inside
+  its own box); no console errors. Everything else (form rules, idempotency handling, categories
+  page) is covered by the unit tests against a mocked `financeApi`, not by a live run.
 - **`/portal/bursar/expenses/categories`** (`ExpenseCategoriesManager`): every category with its
   usage count; add, rename, deactivate/reactivate; Delete only while `can_delete`, otherwise
   "Deactivate it instead"; duplicate or too-long names and a delete that lost the race to a first
