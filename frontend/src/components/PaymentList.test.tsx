@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
 import { finance, payment, resetFinanceMock } from "@/test/finance";
-import { currentUrl, setUrl } from "@/test/url";
+import { currentUrl, setUrl, setUrlLag } from "@/test/url";
 import { PaymentList } from "./PaymentList";
 
 const nav = { replace: vi.fn() };
@@ -37,6 +37,7 @@ beforeEach(() => {
   finance.payments.mockResolvedValue(LIST);
 });
 afterEach(() => {
+  setUrlLag(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -87,7 +88,8 @@ describe("PaymentList", () => {
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     await user.type(screen.getByLabelText("Search"), "RCT-2027-00007");
-    expect(currentUrl()).toBe("/portal/bursar/payments?status=voided&q=RCT-2027-00007");
+    await waitFor(() => expect(currentUrl()).toBe("/portal/bursar/payments?status=voided&q=RCT-2027-00007"));
+    expect(screen.getByLabelText("Search")).toHaveValue("RCT-2027-00007");
   });
 
   it("starts from the search in the URL and carries it into a filter change", async () => {
@@ -139,6 +141,31 @@ describe("PaymentList", () => {
     await user.clear(screen.getByLabelText("Search"));
     await user.type(screen.getByLabelText("Search"), "nobody");
     expect(screen.getByText("No payments match these filters.")).toBeInTheDocument();
+  });
+
+  it("Clear filters empties the search box for good, also after a hard load with only a search", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true); // the URL reaches the components a beat late, as in a browser
+    setUrl("/portal/bursar/payments?q=sgk3");
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 4 payments");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(currentUrl()).toBe("/portal/bursar/payments");
+    expect(screen.getByLabelText("Search")).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent(/^4 payments/);
+  });
+
+  it("keeps every typed letter while its own writes reach the URL a beat late", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true);
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    await user.type(screen.getByLabelText("Search"), "RCT-2027-00007");
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(screen.getByLabelText("Search")).toHaveValue("RCT-2027-00007");
+    expect(currentUrl()).toBe("/portal/bursar/payments?q=RCT-2027-00007");
   });
 
   it("uses cards on phones", async () => {

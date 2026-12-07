@@ -10,6 +10,7 @@ import { formatCents, formatMoney } from "@/lib/money";
 import { matchesPayment, monthStart, PAYMENT_METHODS, paymentTotals, schoolToday, validDay } from "@/lib/payments";
 import { useApi } from "@/lib/useApi";
 import { replaceSearch } from "@/lib/url";
+import { useUrlText } from "@/lib/useUrlText";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -164,9 +165,11 @@ function PaymentsFor({ filters, ...rest }: { filters: PaymentFilters } & SearchP
 
 function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, onClearStudent }: { payments: Payment[] } & SearchProps) {
   const wide = useMediaQuery("(min-width: 768px)", true);
-  // Typed text stays local so typing never lags; every change is also written to the URL
-  // (?q=), so the search survives a reload, Back from a receipt and a change of date or method.
-  const [query, setQuery] = useState(urlQuery);
+  // Typed text stays local so typing never lags and filters at once; it goes to the URL (?q=)
+  // straight after (no wait: nothing is fetched), so the search survives a reload, Back from a
+  // receipt and a change of date or method. It follows the URL when something else changes it
+  // (Clear filters).
+  const [query, setQuery] = useUrlText(urlQuery, onQuery, 0);
   const shown = payments.filter((p) => matchesPayment(p, query));
   const totals = paymentTotals(shown);
   const voided = paymentTotals(shown.map((p) => ({ ...p, voided: !p.voided })));
@@ -207,10 +210,7 @@ function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, on
           type="search"
           value={query}
           maxLength={100}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            onQuery(e.target.value);
-          }}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder={copy.searchPlaceholder}
           className={field}
         />

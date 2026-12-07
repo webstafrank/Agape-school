@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
 import { expense, expenseSummary, finance, resetFinanceMock, UNIFORMS } from "@/test/finance";
-import { currentUrl, setUrl } from "@/test/url";
+import { currentUrl, setUrl, setUrlLag } from "@/test/url";
 import { ExpenseList } from "./ExpenseList";
 
 const nav = { replace: vi.fn() };
@@ -40,6 +40,7 @@ beforeEach(() => {
   finance.expenseSummary.mockResolvedValue(SUMMARY);
 });
 afterEach(() => {
+  setUrlLag(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -243,13 +244,66 @@ describe("ExpenseList", () => {
     expect(finance.expenses).not.toHaveBeenCalled();
   });
 
-  it("clears every filter at once, the payee box included", async () => {
+  /** Lets the payee box's 300 ms wait run out (and then some), with real timers. */
+  const pastDebounce = () => act(() => new Promise((r) => setTimeout(r, 450)));
+
+  it("clears every filter at once, the payee box included, for good (hard load with a payee)", async () => {
     const user = userEvent.setup({ delay: null });
-    setUrl("/portal/bursar/expenses?method=cash&payee=juma");
+    setUrlLag(true); // the URL reaches the components a beat late, as in a browser
+    setUrl("/portal/bursar/expenses?method=cash&payee=njeri");
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");
+    expect(screen.getByLabelText("Paid to")).toHaveValue("njeri");
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await pastDebounce();
     expect(currentUrl()).toBe("/portal/bursar/expenses");
+    expect(screen.getByLabelText("Paid to")).toHaveValue("");
+    expect(finance.expenses).toHaveBeenLastCalledWith(DEFAULT_API);
+    expect(finance.expenseSummary).toHaveBeenLastCalledWith(DEFAULT_API);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+  });
+
+  it("clears a payee that was just typed, and drops a search still waiting to be sent", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true);
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    await user.type(screen.getByLabelText("Paid to"), "njeri");
+    await pastDebounce();
+    expect(currentUrl()).toBe("/portal/bursar/expenses?payee=njeri");
+    await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, payee: "njeri" }));
+    // More typing, then Clear before its 300 ms are up: the pending "njerix" must never be sent.
+    await user.type(screen.getByLabelText("Paid to"), "x");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await pastDebounce();
+    expect(currentUrl()).toBe("/portal/bursar/expenses");
+    expect(screen.getByLabelText("Paid to")).toHaveValue("");
+    expect(finance.expenses).toHaveBeenLastCalledWith(DEFAULT_API);
+    expect(finance.expenses).not.toHaveBeenCalledWith(expect.objectContaining({ payee: "njerix" }));
+  });
+
+  it("keeps typing that happens while its own earlier search is still reaching the URL", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true);
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    await user.type(screen.getByLabelText("Paid to"), "nj");
+    await pastDebounce();
+    await user.type(screen.getByLabelText("Paid to"), "eri");
+    expect(screen.getByLabelText("Paid to")).toHaveValue("njeri");
+    await pastDebounce();
+    expect(currentUrl()).toBe("/portal/bursar/expenses?payee=njeri");
+    expect(screen.getByLabelText("Paid to")).toHaveValue("njeri");
+  });
+
+  it("follows the URL when it changes from elsewhere (Back, a link)", async () => {
+    setUrl("/portal/bursar/expenses?payee=juma");
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    act(() => window.history.replaceState(null, "", "/portal/bursar/expenses?payee=otieno"));
+    expect(screen.getByLabelText("Paid to")).toHaveValue("otieno");
+    await pastDebounce();
+    expect(currentUrl()).toBe("/portal/bursar/expenses?payee=otieno");
   });
 
   it("offers Record an expense and the categories page from the list", async () => {

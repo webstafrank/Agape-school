@@ -28,6 +28,7 @@ import { formatMoney } from "@/lib/money";
 import { monthStart, schoolToday, validDay } from "@/lib/payments";
 import { useApi, type ApiState } from "@/lib/useApi";
 import { replaceSearch } from "@/lib/url";
+import { useUrlText } from "@/lib/useUrlText";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -76,7 +77,6 @@ export function ExpenseList() {
 function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
   const params = useSearchParams();
   const [today] = useState(() => schoolToday());
-  const [cleared, setCleared] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const read = readExpenseFilters(params, today);
   // A category id that is not (or no longer) a category is junk too: back to all categories.
@@ -114,10 +114,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
           {!isDefault && (
             <button
               type="button"
-              onClick={() => {
-                setCleared((n) => n + 1);
-                replaceSearch(BASE);
-              }}
+              onClick={() => replaceSearch(BASE)}
               className="min-h-11 px-2 text-sm font-bold text-primary-800 underline"
             >
               {copy.clear}
@@ -175,8 +172,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
               ))}
             </select>
           </div>
-          {/* key: Clear filters empties the box too; otherwise the typed text stays put while the URL catches up. */}
-          <PayeeSearch key={cleared} value={f.payee} onSearch={(payee) => setFilters({ payee })} />
+          <PayeeSearch value={f.payee} onSearch={(payee) => setFilters({ payee })} />
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setFilters({ from: today, to: today })} className={chip}>
@@ -205,14 +201,12 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
   );
 }
 
-/** The payee box: typing stays local (no lag); 300 ms after the last key it goes to the URL. */
+/**
+ * The payee box: typing stays local (no lag); 300 ms after the last key it goes to the URL.
+ * It follows the URL when something else changes it (Clear filters empties it for good).
+ */
 function PayeeSearch({ value, onSearch }: { value: string; onSearch: (payee: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => {
-    if (text === value) return;
-    const t = setTimeout(() => onSearch(text), 300);
-    return () => clearTimeout(t);
-  }, [text, value, onSearch]);
+  const [text, setText] = useUrlText(value, onSearch);
   return (
     <div>
       <label htmlFor="expenses-payee" className={label}>{copy.payee}</label>
