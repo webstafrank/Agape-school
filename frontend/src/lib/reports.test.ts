@@ -91,6 +91,9 @@ describe("balances", () => {
     expect(balancesSearch(readBalances(q(s)))).toBe(`?${s}`);
     expect(readBalances(q("term=x&grade=grade-99&class=-1&status=late&sort=constructor"))).toEqual(view);
     expect(readBalances(q(`q=${"x".repeat(150)}`)).q).toHaveLength(100);
+    // Control characters the server refuses are dropped, so Download CSV can't fail on them.
+    expect(readBalances(q("q=a%1Bb%00c%7Fd")).q).toBe("abcd");
+    expect(readBalances(q("q=a%09b")).q).toBe("a\tb");
   });
 
   it("sends the screen's filters to the CSV download", () => {
@@ -111,6 +114,9 @@ describe("balances", () => {
     expect(matchesStudent(ben, "adm-2")).toBe(true);
     expect(matchesStudent(ben, "ben kamau")).toBe(false);
     expect(matchesStudent(ben, "   ")).toBe(true);
+    // Same word split as the server's SEARCH_BLANKS (finance/reports.py).
+    expect(matchesStudent(ben, "otieno\ufeffben")).toBe(true);
+    expect(matchesStudent(ben, "otieno\u0085ben")).toBe(true);
   });
 
   it("sorts like the server: balance, arrears, name, school order of classes with no class last", () => {

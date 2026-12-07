@@ -18,6 +18,7 @@ call these and render JSON or CSV. Owner decisions (2026-12-06):
 Decimal throughout; totals are summed in the database.
 """
 import calendar
+import re
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
@@ -265,6 +266,7 @@ STATUS_TESTS = {
     "credit": lambda r: r["credit"] > ZERO,
     "clear": lambda r: r["balance"] <= ZERO,
 }
+SEARCH_BLANKS = re.compile(r"[\s\ufeff]+")
 GRADE_ORDER = {g: i for i, (g, _) in enumerate(Grade.choices)}  # PP1, PP2, Grade 1 ... Grade 9
 
 
@@ -284,8 +286,10 @@ def balances(term: Term, *, grade=None, school_class=None, status="", q="", sort
     if grade:
         students = students.filter(student_profile__school_class__grade=grade)
     # Same rule as the screen (frontend lib/reports.ts matchesStudent): the first 5 words, the
-    # view having refused anything over 100 characters, so the CSV holds the rows shown.
-    for word in (q or "").split()[:5]:
+    # view having refused anything over 100 characters, so the CSV holds the rows shown. Words
+    # split on SEARCH_BLANKS, the union of Python's and JavaScript's whitespace (str.split alone
+    # misses U+FEFF, JS \s misses U+0085), so the two sides never disagree (critic round 2).
+    for word in [w for w in SEARCH_BLANKS.split(q or "") if w][:5]:
         students = students.filter(Q(username__icontains=word) | Q(first_name__icontains=word)
                                    | Q(last_name__icontains=word))
     students = list(students)

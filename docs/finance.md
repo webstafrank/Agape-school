@@ -398,7 +398,12 @@ API (`finance/reports.py` does the maths, `finance/report_views.py` parses input
   term's open invoices, paid as the allocation applies money), `arrears` (outstanding on terms
   that started before it), `later` (outstanding on terms after it, when looking back),
   `outstanding`, `credit`, `balance`. `summary` adds up the rows returned. `sort=class` follows
-  school order (PP1 first), students with no class last.
+  school order (PP1 first), students with no class last. `q` (at most 100 characters, no
+  control characters but tab/CR/LF) matches every one of its first 5 words against name or
+  admission no.; words split on `SEARCH_BLANKS` (Python and JavaScript whitespace combined),
+  the same rule as the screen's `matchesStudent`, so the CSV always holds the rows shown.
+- Every finance `date`, `date_from` and `date_to` parameter is strictly `YYYY-MM-DD`; week
+  dates such as `2027-W01-1` are a 400.
 - Both take `?format=csv`: `text/csv`, UTF-8 with a BOM (Excel), `Content-Disposition:
   attachment; filename=...`, built from the same dict as the JSON. Text cells starting with
   `= + - @`, tab or CR get a leading apostrophe (CSV formula injection); money is never touched,

@@ -108,7 +108,7 @@ export function readBalances(params: URLSearchParams): BalancesView {
     grade: has(GRADES, grade) ? grade : null,
     cls: ID.test(cls) ? Number(cls) : null,
     status: has(BALANCE_STATUSES, status) ? status : null,
-    q: (params.get("q") ?? "").slice(0, 100),
+    q: dropControls(params.get("q") ?? "").slice(0, 100),
     sort: has(BALANCE_SORTS, sort) ? sort : "balance",
   };
 }
@@ -144,10 +144,23 @@ const STATUS_TESTS: Record<BalanceStatus, (r: BalanceRow) => boolean> = {
   clear: (r) => toCents(r.balance) <= 0,
 };
 
+/** Drops the control characters the server refuses in ?q= (it allows tab, CR and LF), so a
+ *  hand-made URL can't leave a search that makes every CSV download fail. */
+export function dropControls(s: string): string {
+  return [...s].filter((ch) => {
+    const c = ch.charCodeAt(0);
+    return !((c < 32 && ch !== "\t" && ch !== "\n" && ch !== "\r") || c === 127);
+  }).join("");
+}
+
+/** Search words split on the union of JavaScript's and Python's whitespace (\s misses U+0085,
+ *  Python's str.split misses U+FEFF); backend finance/reports.py SEARCH_BLANKS is the twin. */
+const SEARCH_BLANKS = /[\s\u0085]+/;
+
 /** Every word must appear in the name or admission number (as the server's ?q= does). */
 export function matchesStudent(row: BalanceRow, q: string): boolean {
   const hay = `${row.student.name} ${row.student.admission_no}`.toLowerCase();
-  return q.toLowerCase().trim().split(/\s+/).slice(0, 5).every((w) => !w || hay.includes(w));
+  return q.toLowerCase().split(SEARCH_BLANKS).filter(Boolean).slice(0, 5).every((w) => hay.includes(w));
 }
 
 export function filterBalances(rows: BalanceRow[], v: BalancesView): BalanceRow[] {

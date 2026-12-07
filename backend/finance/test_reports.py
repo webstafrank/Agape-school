@@ -256,6 +256,8 @@ def test_defaults_are_this_month_and_the_current_term(school, monkeypatch):
     ({"period": "fortnight"}, "period"),
     ({"date": "2027-13-01"}, "date"),
     ({"date": "14/02/2027"}, "date"),
+    ({"date": "2027-W01-1"}, "date"),
+    ({"date": "20270201xx"}, "date"),
     ({"date": "1999-12-31"}, "date"),
     ({"date": "2101-01-01"}, "date"),
     ({"period": "term", "term": "99999"}, "term"),
@@ -452,6 +454,9 @@ def test_balances_filters_and_sorts(accounts):
     assert names(status="clear") == ["Dan", "Cal"]
     assert names(q="eve") == ["Eve"]
     assert names(q="S-AMY") == ["Amy"]
+    # Words split on U+FEFF and U+0085 as on the screen (lib/reports.ts SEARCH_BLANKS).
+    assert names(q="eve\ufeffs-eve") == ["Eve"]
+    assert names(q="eve\x85s-eve") == ["Eve"]
     assert names(sort="name") == ["Amy", "Ben", "Cal", "Dan", "Eve"]
     assert names(sort="arrears") == ["Ben", "Eve", "Amy", "Dan", "Cal"]
     assert names(sort="class") == ["Amy", "Eve", "Ben", "Dan", "Cal"]  # grade-4 Blue, grade-4 Red, grade-7

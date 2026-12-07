@@ -3,6 +3,7 @@
 Views only parse input and call the models; the rules (locking, numbering, append-only
 invoices, Decimal totals) live in finance/models.py so every route gets them for free.
 """
+import re
 from datetime import date
 
 from django.contrib.auth import get_user_model
@@ -277,6 +278,7 @@ class SetupStatusView(FinanceView, APIView):
 # ---------------------------------------------------------------------------
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 
 
 def date_param(request, name):
@@ -284,7 +286,9 @@ def date_param(request, name):
     if raw in (None, ""):
         return None
     try:
-        return date.fromisoformat(raw) if len(raw) == 10 else _bad_date(name)
+        # Strictly YYYY-MM-DD: fromisoformat alone also takes week dates such as "2027-W01-1"
+        # (critic round 2 on the reports).
+        return date.fromisoformat(raw) if ISO_DATE.fullmatch(raw) else _bad_date(name)
     except ValueError:
         return _bad_date(name)
 
