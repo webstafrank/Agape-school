@@ -51,7 +51,51 @@ describe("ExpenseVoucher", () => {
     const desc = await screen.findByTestId("voucher-description");
     // The text node holds the real newlines; whitespace-pre-line shows them as breaks.
     expect(desc.textContent).toBe("Repairs to the Grade 4 door\nNew hinges (2)\nLabour");
-    expect(desc).toHaveClass("whitespace-pre-line");
+    expect(desc).toHaveClass("whitespace-pre-line", "print:hidden");
+    // On paper: one block per line (never split across columns), hidden from screen readers (a copy).
+    const paper = screen.getByTestId("voucher-description-print");
+    expect(paper).toHaveAttribute("aria-hidden", "true");
+    expect(paper).toHaveClass("hidden", "print:block", "print:text-sm");
+    expect([...paper.children].map((c) => c.textContent)).toEqual(["Repairs to the Grade 4 door", "New hinges (2)", "Labour"]);
+    for (const line of paper.children) expect(line).toHaveClass("block", "break-inside-avoid");
+  });
+
+  const columnsOf = (el: HTMLElement) => Number(el.className.match(/print:columns-(\d+)/)?.[1] ?? 1);
+
+  it("prints a long itemised list in columns, every line kept, a blank line as a half-line gap", async () => {
+    const description = Array.from({ length: 60 }, (_, i) => (i === 30 ? "" : `Item ${i + 1}`)).join("\n");
+    finance.expense.mockResolvedValue({ ...CHEQUE, description });
+    render(<ExpenseVoucher id={42} />);
+    const paper = await screen.findByTestId("voucher-description-print");
+    expect(columnsOf(paper)).toBeGreaterThanOrEqual(2);
+    expect(paper.children).toHaveLength(60);
+    expect(paper.children[30]).toHaveTextContent("");
+    expect(paper.children[30]).toHaveClass("h-[0.5lh]");
+    expect(paper.children[59].textContent).toBe("Item 60");
+  });
+
+  it("prints 250 one-character lines in many narrow columns of type no smaller than 11px", async () => {
+    finance.expense.mockResolvedValue({ ...CHEQUE, description: Array(250).fill("a").join("\n") });
+    render(<ExpenseVoucher id={42} />);
+    const paper = await screen.findByTestId("voucher-description-print");
+    expect(columnsOf(paper)).toBeGreaterThanOrEqual(6);
+    expect(paper).toHaveClass("print:text-[11px]");
+    expect(paper.children).toHaveLength(250);
+  });
+
+  it("gives the description less room, so more columns, when the other fields are long and it is void", async () => {
+    const description = Array.from({ length: 30 }, (_, i) => `Item ${i + 1}: bag of maize`).join("\n");
+    finance.expense.mockResolvedValue({ ...CHEQUE, description });
+    const { unmount } = render(<ExpenseVoucher id={42} />);
+    const roomy = columnsOf(await screen.findByTestId("voucher-description-print"));
+    unmount();
+    finance.expense.mockResolvedValue({
+      ...VOIDED, description, payee: "Mama Njeri Groceries and General Supplies Limited ".repeat(4).slice(0, 200),
+      void_reason: "Entered twice by mistake; the correct voucher was recorded straight after. ".repeat(4).slice(0, 300),
+      receipt_url: `https://res.cloudinary.com/agape/image/upload/${"r".repeat(440)}.jpg`,
+    });
+    render(<ExpenseVoucher id={42} />);
+    expect(columnsOf(await screen.findByTestId("voucher-description-print"))).toBeGreaterThan(roomy);
   });
 
   it("opens the receipt photo in a new tab, safely, and prints its address", async () => {

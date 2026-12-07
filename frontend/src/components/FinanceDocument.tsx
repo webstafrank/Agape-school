@@ -44,7 +44,7 @@ export function FinanceDocument({
   children: ReactNode;
 }) {
   return (
-    <article aria-labelledby={`${idPrefix}-number`} className="space-y-6">
+    <article aria-labelledby={`${idPrefix}-number`} className="space-y-6 print:mb-0 print:[page:finance-doc]">
       {actions && <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">{actions}</div>}
 
       <div className="relative overflow-hidden rounded-2xl border border-surface-border bg-surface p-5 sm:p-8 print:rounded-none print:border-0 print:p-0">
@@ -80,8 +80,9 @@ export function FinanceDocument({
 
           {voided && (
             <section role="note" aria-labelledby={`${idPrefix}-voided`} className="mt-5 rounded-xl border-2 border-accent-300 bg-accent-50 p-4 text-accent-900 print:mt-3 print:p-2 print:text-sm">
-              <h3 id={`${idPrefix}-voided`} className="text-lg font-bold print:text-base">{copy.voidedTitle}</h3>
-              <p className="mt-1">{copy.voidedBy(voided.voided_at ? documentWhen(voided.voided_at) : "", voided.voided_by_name ?? "")}</p>
+              {/* On paper the title and the when/who share one line (room for the voucher's description). */}
+              <h3 id={`${idPrefix}-voided`} className="text-lg font-bold print:mr-2 print:inline print:text-sm">{copy.voidedTitle}</h3>
+              <p className="mt-1 print:mt-0 print:inline">{copy.voidedBy(voided.voided_at ? documentWhen(voided.voided_at) : "", voided.voided_by_name ?? "")}</p>
               {voided.void_reason && <p className="mt-1 font-semibold break-words">{copy.voidedReason(voided.void_reason)}</p>}
               <p className="mt-1 text-sm print:mt-0 print:text-xs">{copy.voidedNote}</p>
             </section>
