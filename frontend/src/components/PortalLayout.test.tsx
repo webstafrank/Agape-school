@@ -71,12 +71,18 @@ describe("PortalLayout sidebar", () => {
     const menu = screen.getByRole("navigation", { name: "Bursar portal menu" });
     expect(linkNames(menu)).toEqual([
       "Home", "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record payment", "Payments",
+      "Record expense", "Expenses", "Categories",
       "Payments & expenses", "Balances & arrears",
       "Announcements", "My profile",
     ]);
     const moneyIn = within(menu).getByRole("list", { name: "Money in" });
     expect(within(moneyIn).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       "/portal/bursar/payments/new", "/portal/bursar/payments",
+    ]);
+    // Money out, straight after Money in: record, the list, and the categories page.
+    const moneyOut = within(menu).getByRole("list", { name: "Money out" });
+    expect(within(moneyOut).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/portal/bursar/expenses/new", "/portal/bursar/expenses", "/portal/bursar/expenses/categories",
     ]);
     const reports = within(menu).getByRole("list", { name: "Reports" });
     expect(within(reports).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([

@@ -3,8 +3,8 @@
 import { setupSteps } from "@/content/finance";
 import { bursarPortal as copy, portalHome as home, studentPortal } from "@/content/portal";
 import { financeApi, getAnnouncements, type StaffDetails } from "@/lib/api";
-import { formatCents } from "@/lib/money";
-import { paymentTotals, schoolToday } from "@/lib/payments";
+import { formatCents, formatMoney } from "@/lib/money";
+import { monthStart, paymentTotals, schoolToday } from "@/lib/payments";
 import { hintFrom, newThisWeek } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
 import { nextStep, pricedOfNeeded, useSetupProgress } from "@/lib/useSetupProgress";
@@ -23,16 +23,24 @@ const loadTodaysPayments = () => {
   const today = schoolToday();
   return financeApi.payments({ date_from: today, date_to: today, voided: false });
 };
+/** This month's spending and receipts to chase: one count-only request, totals summed by the server. */
+const loadMonthsSpending = () => {
+  const today = schoolToday();
+  return financeApi.expenseSummary({ date_from: monthStart(today), date_to: today });
+};
+const loadActiveCategories = () => financeApi.expenseCategories();
 
 /**
  * Bursar home: who you are, where this term's fee setup stands (and the next step),
- * what you can do, and school-wide news. Payments, expenses and reports join the
- * action grid as each one ships.
+ * what you can do (money in, then money out), and school-wide news. Reports join the
+ * action grid when they ship.
  */
 export function BursarDashboard() {
   const user = usePortalUser();
   const announcements = useApi(loadAnnouncements);
   const todays = useApi(loadTodaysPayments);
+  const spending = useApi(loadMonthsSpending);
+  const categories = useApi(loadActiveCategories);
   const profile = useSchoolProfile();
   const progress = useSetupProgress();
   const next = progress.status === "ready" ? nextStep(progress.data) : null;
@@ -55,6 +63,9 @@ export function BursarDashboard() {
         <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
         <ActionTile tone={next === null && progress.status === "ready" ? "featured" : "primary"} {...a.recordPayment} hint={hintFrom(todays, (list) => h.receiptsToday(list.length))} />
         <ActionTile {...a.payments} hint={hintFrom(todays, (list) => h.receivedToday(formatCents(paymentTotals(list).total)))} />
+        <ActionTile {...a.recordExpense} hint={hintFrom(spending, (sum) => h.spentThisMonth(formatMoney(sum.open_total)))} />
+        <ActionTile {...a.expenses} hint={hintFrom(spending, (sum) => h.receiptsToChase(sum.missing_receipt_count))} />
+        <ActionTile {...a.expenseCategories} hint={hintFrom(categories, (list) => h.activeCategories(list.length))} />
         <ActionTile {...a.reports} hint={h.reports} />
         <ActionTile {...a.balances} hint={h.balances} />
         <ActionTile

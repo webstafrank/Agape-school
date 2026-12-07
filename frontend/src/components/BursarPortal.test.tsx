@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchoolProfile, User } from "@/lib/api";
 import { expectNoA11yViolations } from "@/test/axe";
-import { finance, payment, resetFinanceMock, setupStatus } from "@/test/finance";
+import { expenseSummary, finance, payment, resetFinanceMock, setupStatus } from "@/test/finance";
 import { BursarDashboard } from "./BursarDashboard";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal/bursar", useRouter: () => ({ replace: vi.fn() }) }));
@@ -53,6 +53,7 @@ describe("BursarDashboard", () => {
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(tiles).toEqual([
       "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record a payment", "Payments",
+      "Record an expense", "Expenses", "Expense categories",
       "Payments & expenses", "Balances & arrears",
       "Announcements", "My profile & password",
     ]);
@@ -64,6 +65,9 @@ describe("BursarDashboard", () => {
       Invoices: "/portal/bursar/invoices",
       "Record a payment": "/portal/bursar/payments/new",
       Payments: "/portal/bursar/payments",
+      "Record an expense": "/portal/bursar/expenses/new",
+      Expenses: "/portal/bursar/expenses",
+      "Expense categories": "/portal/bursar/expenses/categories",
       "Payments & expenses": "/portal/bursar/reports",
       "Balances & arrears": "/portal/bursar/reports/balances",
       Announcements: "/portal/bursar/announcements",
@@ -144,6 +148,32 @@ describe("BursarDashboard", () => {
     const [filters] = finance.payments.mock.calls[0];
     expect(filters.voided).toBe(false);
     expect(filters.date_from).toBe(filters.date_to);
+  });
+
+  it("shows this month's spending, receipts to chase and active categories on the money-out tiles", async () => {
+    finance.expenseSummary.mockResolvedValue(
+      expenseSummary({ count: 5, open_count: 4, open_total: "0.30", voided_count: 1, missing_receipt_count: 2, missing_receipt_total: "0.10" }),
+    );
+    render(<BursarDashboard />);
+    const record = screen.getByRole("link", { name: "Record an expense" }).closest("li")!;
+    // Summed by the server as Decimal; shown exactly, never via a float.
+    expect(await within(record).findByText("KES 0.30 spent this month")).toBeInTheDocument();
+    const list = screen.getByRole("link", { name: "Expenses" }).closest("li")!;
+    expect(within(list).getByText("2 receipts to chase this month")).toBeInTheDocument();
+    const cats = screen.getByRole("link", { name: "Expense categories" }).closest("li")!;
+    expect(await within(cats).findByText("3 active categories")).toBeInTheDocument();
+    // One summary request for this month (1st to today), and the active categories only.
+    expect(finance.expenseSummary).toHaveBeenCalledTimes(1);
+    const [filters] = finance.expenseSummary.mock.calls[0];
+    expect(filters.date_from).toBe(`${filters.date_to.slice(0, 8)}01`);
+    expect(finance.expenses).not.toHaveBeenCalled();
+    expect(finance.expenseCategories).toHaveBeenCalledWith();
+  });
+
+  it("says when nothing needs chasing", async () => {
+    render(<BursarDashboard />);
+    const list = screen.getByRole("link", { name: "Expenses" }).closest("li")!;
+    expect(await within(list).findByText("No receipts to chase this month")).toBeInTheDocument();
   });
 
   it("counts this term's open invoices on the Invoices tile", async () => {

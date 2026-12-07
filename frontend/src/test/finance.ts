@@ -1,7 +1,7 @@
 /** Test fixtures for the bursar finance screens. */
 import { vi, type Mock } from "vitest";
 import type {
-  BalanceRow, FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Payment, Receipt, Statement, Term,
+  BalanceRow, Expense, ExpenseCategory, ExpenseSummary, FeeItem, FeeStructure, FinanceSetupStatus, FinanceStudent, Grade, Invoice, InvoiceLine, Payment, Receipt, Statement, Term,
 } from "@/lib/api";
 
 export const FINANCE_METHODS = [
@@ -11,6 +11,8 @@ export const FINANCE_METHODS = [
   "invoices", "invoice", "generateInvoices", "addInvoiceLine", "voidInvoice",
   "payments", "payment", "recordPayment", "voidPayment", "statement", "myStatement", "myReceipts", "myReceipt",
   "cashbook", "balances", "cashbookCsv", "balancesCsv",
+  "expenses", "expenseSummary", "expense", "recordExpense", "voidExpense",
+  "expenseCategories", "createExpenseCategory", "updateExpenseCategory", "deleteExpenseCategory",
 ] as const;
 
 export type FinanceMock = Record<(typeof FINANCE_METHODS)[number], Mock>;
@@ -32,7 +34,38 @@ export function resetFinanceMock() {
   finance.invoices.mockResolvedValue([]);
   finance.students.mockResolvedValue([]);
   finance.payments.mockResolvedValue([]);
+  finance.expenses.mockResolvedValue([]);
+  finance.expenseSummary.mockResolvedValue(expenseSummary());
+  finance.expenseCategories.mockImplementation(async (includeInactive?: boolean) =>
+    includeInactive ? CATEGORIES : CATEGORIES.filter((c) => c.is_active),
+  );
 }
+
+export const category = (o: Partial<ExpenseCategory> & Pick<ExpenseCategory, "id" | "name">): ExpenseCategory => ({
+  is_active: true, created_at: "2027-01-04T07:00:00Z", expense_count: 0, can_delete: true, ...o,
+});
+
+export const FOOD = category({ id: 2, name: "Food", expense_count: 3, can_delete: false });
+export const MAINTENANCE = category({ id: 3, name: "Maintenance" });
+export const SALARIES = category({ id: 1, name: "Salaries", expense_count: 12, can_delete: false });
+/** Retired: hidden from new expenses, still on old ones and in the list filter. */
+export const UNIFORMS = category({ id: 9, name: "Uniforms", is_active: false, expense_count: 1, can_delete: false });
+export const CATEGORIES = [FOOD, MAINTENANCE, SALARIES, UNIFORMS];
+
+/** A recorded expense: KES 12,500 cash to a grocer for food, no receipt photo. */
+export const expense = (o: Partial<Expense> = {}): Expense => ({
+  id: 42, voucher_number: "PV-2027-00042",
+  category: { id: FOOD.id, name: FOOD.name, is_active: true },
+  amount: "12500.00", paid_on: "2027-05-10", payee: "Mama Njeri Groceries", method: "cash", method_label: "Cash",
+  reference: "", description: "2 bags of maize\n1 tin of cooking oil", receipt_url: "", has_receipt: false,
+  recorded_by_name: "Bursara Example", created_at: "2027-05-10T06:15:00Z",
+  voided: false, voided_at: null, voided_by_name: null, void_reason: "",
+  ...o,
+});
+
+export const expenseSummary = (o: Partial<ExpenseSummary> = {}): ExpenseSummary => ({
+  count: 0, open_count: 0, open_total: "0.00", voided_count: 0, missing_receipt_count: 0, missing_receipt_total: "0.00", ...o,
+});
 
 export const TERM_1: Term = {
   id: 1, year: 2027, name: "term-1", label: "Term 1 2027", start_date: "2027-01-04", end_date: "2027-04-01",
