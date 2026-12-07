@@ -424,7 +424,7 @@ invoice exists yet); the money is on their statement as credit.
   other details) stops and offers "Check today's payments" or an explicit "record it" with a new
   key. Field errors from the server land under their field; the first problem gets focus.
 - Receipt (`ReceiptView`, shared): letterhead, number, date, student, method + reference, amount
-  in figures and in words (`amountInWords`: "Kenya Shillings ... and ... Cents Only", integer
+  in figures and in words (`amountInWords`: "Kenya Shillings ... and Cents ... Only", so "Five Hundred and Fifty Cents" can never be misread as 550, integer
   maths), what it paid (current allocation) and the account balance now. A void receipt shows a
   VOID stamp and the reason (bursar only); the office note is on screen for the bursar, never on
   paper and never sent to students. Prints on one A4 page (portal chrome is `print:hidden`).
