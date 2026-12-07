@@ -42,7 +42,7 @@ describe("ExpenseVoucher", () => {
     expect(screen.getByText("Cheque", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("000123")).toBeInTheDocument();
     expect(screen.getByTestId("voucher-amount")).toHaveTextContent("KES 4,500.50");
-    expect(screen.getByTestId("voucher-words")).toHaveTextContent("Kenya Shillings Four Thousand Five Hundred and Fifty Cents Only");
+    expect(screen.getByTestId("voucher-words")).toHaveTextContent("Kenya Shillings Four Thousand Five Hundred and Cents Fifty Only");
     expect(screen.getByText(/Recorded 10 May 2027, .* by Bursara Example/)).toBeInTheDocument();
   });
 

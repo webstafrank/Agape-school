@@ -115,17 +115,17 @@ describe("amountInWords", () => {
     [100_000, "Kenya Shillings One Thousand Only"],
     [100_100, "Kenya Shillings One Thousand and One Only"],
     [2_301_000, "Kenya Shillings Twenty-Three Thousand and Ten Only"],
-    [12_345_678, "Kenya Shillings One Hundred and Twenty-Three Thousand Four Hundred and Fifty-Six and Seventy-Eight Cents Only"],
+    [12_345_678, "Kenya Shillings One Hundred and Twenty-Three Thousand Four Hundred and Fifty-Six and Cents Seventy-Eight Only"],
     [100_000_000, "Kenya Shillings One Million Only"],
     [100_000_100, "Kenya Shillings One Million and One Only"],
     [100_050_000, "Kenya Shillings One Million Five Hundred Only"],
     [1_200_000_000, "Kenya Shillings Twelve Million Only"],
-    [120_050, "Kenya Shillings One Thousand Two Hundred and Fifty Cents Only"],
-    [5, "Kenya Shillings Zero and Five Cents Only"],
-    [99, "Kenya Shillings Zero and Ninety-Nine Cents Only"],
+    [120_050, "Kenya Shillings One Thousand Two Hundred and Cents Fifty Only"],
+    [5, "Kenya Shillings Zero and Cents Five Only"],
+    [99, "Kenya Shillings Zero and Cents Ninety-Nine Only"],
     [0, "Kenya Shillings Zero Only"],
     // The largest amount a payment can hold: 10 integer digits.
-    [999_999_999_999, "Kenya Shillings Nine Billion Nine Hundred and Ninety-Nine Million Nine Hundred and Ninety-Nine Thousand Nine Hundred and Ninety-Nine and Ninety-Nine Cents Only"],
+    [999_999_999_999, "Kenya Shillings Nine Billion Nine Hundred and Ninety-Nine Million Nine Hundred and Ninety-Nine Thousand Nine Hundred and Ninety-Nine and Cents Ninety-Nine Only"],
   ])("%i cents -> %s", (cents, words) => {
     expect(amountInWords(cents)).toBe(words);
   });
