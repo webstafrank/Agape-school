@@ -2,8 +2,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { feeItems as copy } from "@/content/finance";
-import { ApiError, financeApi, type FeeItem } from "@/lib/api";
-import { actionError } from "@/lib/errors";
+import { financeApi, type FeeItem } from "@/lib/api";
+import { actionError, fieldMessages } from "@/lib/errors";
 import { sortItems } from "@/lib/finance";
 import { fieldClass, labelClass, panelClass, primaryButton } from "@/lib/styles";
 import { EmptyState } from "./EmptyState";
@@ -12,17 +12,6 @@ const smallButton =
   "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold transition-colors motion-reduce:transition-none disabled:opacity-60";
 const neutral = `${smallButton} border-primary-300 text-primary-800 hover:bg-primary-50`;
 const danger = `${smallButton} border-accent-300 text-accent-800 hover:bg-accent-50`;
-
-/** Field-keyed messages from a 400, e.g. { name: "A fee item called ... already exists." }. */
-function fieldErrors(err: unknown): Record<string, string> {
-  if (!(err instanceof ApiError) || err.status !== 400 || !err.data || typeof err.data !== "object") return {};
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(err.data as Record<string, unknown>)) {
-    const msg = [v].flat().filter((m): m is string => typeof m === "string").join(" ");
-    if (msg) out[k] = msg;
-  }
-  return out;
-}
 
 /**
  * Fee items: add (name + who pays), rename, deactivate / reactivate, and delete
@@ -68,7 +57,7 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
       setNotice(copy.added(item.name));
       onChanged?.();
     } catch (err) {
-      const fields = fieldErrors(err);
+      const fields = fieldMessages(err);
       setAddErrors(Object.keys(fields).length ? fields : { form: actionError(err, copy.failed) });
       nameInput.current?.focus();
     } finally {

@@ -1,15 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
 import { finance, payment, resetFinanceMock } from "@/test/finance";
+import { currentUrl, setUrl, setUrlLag } from "@/test/url";
 import { PaymentList } from "./PaymentList";
 
-const nav = { params: new URLSearchParams(), replace: vi.fn() };
-vi.mock("next/navigation", () => ({
+const nav = { replace: vi.fn() };
+vi.mock("next/navigation", async () => ({
   usePathname: () => "/portal/bursar/payments",
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
-  useSearchParams: () => nav.params,
+  useSearchParams: (await import("@/test/url")).useUrlSearchParams,
 }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -30,12 +31,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2027-05-10T08:00:00Z"));
   resetFinanceMock();
-  nav.params = new URLSearchParams();
+  setUrl("/portal/bursar/payments");
   nav.replace.mockReset();
   wide = true;
   finance.payments.mockResolvedValue(LIST);
 });
 afterEach(() => {
+  setUrlLag(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -55,7 +57,7 @@ describe("PaymentList", () => {
   });
 
   it("reads filters from the URL and sends them to the server", async () => {
-    nav.params = new URLSearchParams("from=2027-04-01&to=2027-04-30&method=mpesa&status=voided&student=31");
+    setUrl("/portal/bursar/payments?from=2027-04-01&to=2027-04-30&method=mpesa&status=voided&student=31");
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     expect(finance.payments).toHaveBeenCalledWith({ date_from: "2027-04-01", date_to: "2027-04-30", method: "mpesa", voided: true, student: 31 });
@@ -64,7 +66,7 @@ describe("PaymentList", () => {
   });
 
   it("ignores junk in the URL", async () => {
-    nav.params = new URLSearchParams("from=2027-02-30&to=soon&method=bitcoin&status=constructor&student=1e3");
+    setUrl("/portal/bursar/payments?from=2027-02-30&to=soon&method=bitcoin&status=constructor&student=1e3");
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     expect(finance.payments).toHaveBeenCalledWith({ date_from: "2027-05-01", date_to: "2027-05-10", method: undefined, voided: undefined, student: undefined });
@@ -75,23 +77,24 @@ describe("PaymentList", () => {
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     await user.selectOptions(screen.getByLabelText("Method"), "cash");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?method=cash");
+    expect(currentUrl()).toBe("/portal/bursar/payments?method=cash");
     await user.click(screen.getByRole("button", { name: "Today" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?from=2027-05-10");
+    expect(currentUrl()).toBe("/portal/bursar/payments?from=2027-05-10&method=cash");
   });
 
   it("keeps the search in the URL, so it survives reload, Back and other filter changes", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("status=voided");
+    setUrl("/portal/bursar/payments?status=voided");
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     await user.type(screen.getByLabelText("Search"), "RCT-2027-00007");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?status=voided&q=RCT-2027-00007");
+    await waitFor(() => expect(currentUrl()).toBe("/portal/bursar/payments?status=voided&q=RCT-2027-00007"));
+    expect(screen.getByLabelText("Search")).toHaveValue("RCT-2027-00007");
   });
 
   it("starts from the search in the URL and carries it into a filter change", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("q=sgk3");
+    setUrl("/portal/bursar/payments?q=sgk3");
     render(<PaymentList />);
     await screen.findByTestId("payments-total");
     expect(screen.getByLabelText("Search")).toHaveValue("sgk3");
@@ -99,11 +102,11 @@ describe("PaymentList", () => {
     // The search is done here, not by the server.
     expect(finance.payments.mock.calls[0][0]).not.toHaveProperty("q");
     await user.selectOptions(screen.getByLabelText("Method"), "mpesa");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments?method=mpesa&q=sgk3");
+    expect(currentUrl()).toBe("/portal/bursar/payments?method=mpesa&q=sgk3");
   });
 
   it("says how much was voided, not 'KES 0.00 received', when only void payments are listed", async () => {
-    nav.params = new URLSearchParams("status=voided");
+    setUrl("/portal/bursar/payments?status=voided");
     finance.payments.mockResolvedValue([LIST[3]]);
     render(<PaymentList />);
     expect(await screen.findByTestId("payments-total")).toHaveTextContent("KES 9,999.00 voided (not counted as received)");
@@ -111,15 +114,15 @@ describe("PaymentList", () => {
 
   it("says whose payments a ?student= link narrowed the list to, with a way back to everyone", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.params = new URLSearchParams("student=31");
+    setUrl("/portal/bursar/payments?student=31");
     render(<PaymentList />);
     expect(await screen.findByText("Only Amy Kamau's payments")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show every student" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/payments");
+    expect(currentUrl()).toBe("/portal/bursar/payments");
   });
 
   it("explains a backwards date range instead of asking the server", async () => {
-    nav.params = new URLSearchParams("from=2027-05-09&to=2027-05-01");
+    setUrl("/portal/bursar/payments?from=2027-05-09&to=2027-05-01");
     render(<PaymentList />);
     expect(await screen.findByText(/From date is after the To date/)).toBeInTheDocument();
     expect(finance.payments).not.toHaveBeenCalled();
@@ -138,6 +141,31 @@ describe("PaymentList", () => {
     await user.clear(screen.getByLabelText("Search"));
     await user.type(screen.getByLabelText("Search"), "nobody");
     expect(screen.getByText("No payments match these filters.")).toBeInTheDocument();
+  });
+
+  it("Clear filters empties the search box for good, also after a hard load with only a search", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true); // the URL reaches the components a beat late, as in a browser
+    setUrl("/portal/bursar/payments?q=sgk3");
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 4 payments");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(currentUrl()).toBe("/portal/bursar/payments");
+    expect(screen.getByLabelText("Search")).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent(/^4 payments/);
+  });
+
+  it("keeps every typed letter while its own writes reach the URL a beat late", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrlLag(true);
+    render(<PaymentList />);
+    await screen.findByTestId("payments-total");
+    await user.type(screen.getByLabelText("Search"), "RCT-2027-00007");
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(screen.getByLabelText("Search")).toHaveValue("RCT-2027-00007");
+    expect(currentUrl()).toBe("/portal/bursar/payments?q=RCT-2027-00007");
   });
 
   it("uses cards on phones", async () => {

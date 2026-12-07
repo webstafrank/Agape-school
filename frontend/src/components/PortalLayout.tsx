@@ -136,7 +136,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">{children}</div>
+        <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10 print:max-w-none print:p-0">{children}</div>
       </div>
     </div>
   );

@@ -25,6 +25,9 @@ export const PORTAL_ICON_PATHS = {
   sparkles: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
   banknote: "M3 6h18v12H3zM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M6 9h.01M18 15h.01",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  cart: "M3 4h2l2.4 10.5a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2M9 20h.01M17 20h.01",
+  outbox: "M3 13h5l1.5 3h5L16 13h5M5 5h4M15 5h4l2 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5l2-8M12 11V3M9 6l3-3 3 3",
+  folder: "M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",
 } as const;
 
 export type PortalIconName = keyof typeof PORTAL_ICON_PATHS;

@@ -70,6 +70,19 @@ const normalisedLength = (method: PaymentMethod, s: string) =>
   (SPLITTABLE.has(method) ? compact(s) : s.normalize("NFKC").replace(/\s+/g, " ").trim()).length;
 
 /**
+ * The reference rule shared by payments and expenses (the server applies the same
+ * normalise_reference to both): required for M-Pesa, bank and cheque; an M-Pesa code is 10
+ * letters and digits once blanks are gone; at most 60 characters as the server stores it.
+ */
+export function referenceProblem(method: PaymentMethod, reference: string): "required" | "mpesaFormat" | "tooLong" | null {
+  const ref = reference.trim();
+  if (referenceRequired(method) && !ref) return "required";
+  if (method === "mpesa" && !/^[A-Z0-9]{10}$/.test(compact(ref))) return "mpesaFormat";
+  if (normalisedLength(method, ref) > REFERENCE_MAX_LENGTH) return "tooLong";
+  return null;
+}
+
+/**
  * Checks the form. Returns the problems in screen order, and the exact API body when there
  * are none. `today` is the school's date (schoolToday()), so "future" is judged in Nairobi.
  */
@@ -84,10 +97,8 @@ export function checkPayment(
   else if (amount.empty) problems.push({ field: "amount", kind: "required" });
 
   const reference = v.reference.trim();
-  if (referenceRequired(v.method) && !reference) problems.push({ field: "reference", kind: "required" });
-  else if (v.method === "mpesa" && !/^[A-Z0-9]{10}$/.test(compact(reference)))
-    problems.push({ field: "reference", kind: "mpesaFormat" });
-  else if (normalisedLength(v.method, reference) > REFERENCE_MAX_LENGTH) problems.push({ field: "reference", kind: "tooLong" });
+  const refProblem = referenceProblem(v.method, reference);
+  if (refProblem) problems.push({ field: "reference", kind: refProblem });
 
   const split = v.split && SPLITTABLE.has(v.method);
   let total: ReturnType<typeof parseMoney> | undefined;
@@ -125,24 +136,43 @@ export type ServerProblem =
 
 const messages = (v: unknown) => [v].flat().filter((m): m is string => typeof m === "string").join(" ");
 
-/** Sorts a failed recordPayment into what the form should do next. */
-export function classifyPaymentError(err: unknown): ServerProblem {
+/** What a failed idempotent create (a receipt or a voucher) means for the form that sent it. */
+export type RecordProblem<F extends string> =
+  | { kind: "fields"; fields: Partial<Record<F, string>>; form: string }
+  | { kind: "keyUsed"; message: string }
+  /** `number` is the voided document's number (receipt or voucher), "" if the server sent none. */
+  | { kind: "keyVoided"; number: string }
+  | { kind: "unknown" }
+  | { kind: "other" };
+
+/**
+ * Sorts a failed idempotent create into what the form should do next. `fields` are the form's
+ * own field names (a server message for any other key goes to the form-level line);
+ * `numberKey` is where a 409 carries the voided document's number.
+ */
+export function classifyRecordError<F extends string>(err: unknown, fields: readonly F[], numberKey: string): RecordProblem<F> {
   if (err instanceof TypeError) return { kind: "unknown" };
   if (!(err instanceof ApiError)) return { kind: "other" };
   if (err.status >= 500) return { kind: "unknown" };
   const data = err.data && typeof err.data === "object" ? (err.data as Record<string, unknown>) : {};
-  if (err.status === 409) return { kind: "keyVoided", receiptNumber: typeof data.receipt_number === "string" ? data.receipt_number : "" };
+  if (err.status === 409) return { kind: "keyVoided", number: typeof data[numberKey] === "string" ? (data[numberKey] as string) : "" };
   if (err.status !== 400) return { kind: "other" };
   if ("idempotency_key" in data) return { kind: "keyUsed", message: messages(data.idempotency_key) };
-  const fields: Partial<Record<PaymentField, string>> = {};
+  const found: Partial<Record<F, string>> = {};
   const rest: string[] = [];
   for (const [k, v] of Object.entries(data)) {
     const msg = messages(v);
     if (!msg) continue;
-    if ((FIELD_ORDER as string[]).includes(k)) fields[k as PaymentField] = msg;
+    if ((fields as readonly string[]).includes(k)) found[k as F] = msg;
     else rest.push(msg);
   }
-  return { kind: "fields", fields, form: rest.join(" ") };
+  return { kind: "fields", fields: found, form: rest.join(" ") };
+}
+
+/** Sorts a failed recordPayment into what the form should do next. */
+export function classifyPaymentError(err: unknown): ServerProblem {
+  const p = classifyRecordError(err, FIELD_ORDER, "receipt_number");
+  return p.kind === "keyVoided" ? { kind: "keyVoided", receiptNumber: p.number } : p;
 }
 
 /**

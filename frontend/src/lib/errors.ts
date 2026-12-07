@@ -17,6 +17,20 @@ export function describeError(err: unknown): { kind: ErrorKind; message: string;
 }
 
 /**
+ * Field-keyed messages from a 400, e.g. { name: "A fee item called ... already exists." }.
+ * Empty for anything that is not a 400 with a JSON body.
+ */
+export function fieldMessages(err: unknown): Record<string, string> {
+  if (!(err instanceof ApiError) || err.status !== 400 || !err.data || typeof err.data !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(err.data as Record<string, unknown>)) {
+    const msg = [v].flat().filter((m): m is string => typeof m === "string").join(" ");
+    if (msg) out[k] = msg;
+  }
+  return out;
+}
+
+/**
  * Message for a failed action (save, post, approve…): the server's own
  * explanation when it gave one (validation / permission), otherwise what
  * went wrong in plain words, otherwise `fallback`.

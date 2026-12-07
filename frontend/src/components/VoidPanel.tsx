@@ -46,7 +46,9 @@ export function VoidPanel<T>({
     e.preventDefault();
     if (inFlight.current) return;
     const why = reason.trim();
-    if (!why) {
+    // Blank includes a reason of only invisible characters (zero-width space, soft hyphen...),
+    // which the server also refuses as blank.
+    if (!why.replace(/[­​-‏⁠﻿]/g, "").trim()) {
       setError(copy.reasonRequired);
       reasonRef.current?.focus();
       return;

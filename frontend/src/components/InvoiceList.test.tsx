@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "@/test/axe";
 import { finance, invoice, resetFinanceMock, TERM_1, TERM_2 } from "@/test/finance";
+import { currentUrl, setUrl } from "@/test/url";
 import { InvoiceList } from "./InvoiceList";
 
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
-vi.mock("next/navigation", () => ({
+const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", async () => ({
   usePathname: () => "/portal/bursar/invoices",
   useRouter: () => ({ replace: nav.replace }),
-  useSearchParams: () => new URLSearchParams(nav.search),
+  useSearchParams: (await import("@/test/url")).useUrlSearchParams,
 }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -28,7 +29,7 @@ const INVOICES = [
 
 beforeEach(() => {
   resetFinanceMock();
-  nav.search = "";
+  setUrl("/portal/bursar/invoices");
   nav.replace.mockReset();
   finance.invoices.mockResolvedValue(INVOICES);
 });
@@ -55,23 +56,23 @@ describe("InvoiceList", () => {
     render(<InvoiceList />);
     await screen.findByRole("table");
     await user.selectOptions(screen.getByLabelText("Status"), "voided");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2&status=voided");
+    expect(currentUrl()).toBe("/portal/bursar/invoices?term=2&status=voided");
     await user.selectOptions(screen.getByLabelText("Class"), "6");
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2&class=6");
+    expect(currentUrl()).toBe("/portal/bursar/invoices?term=2&class=6&status=voided");
   });
 
   it("reads class and status filters from the URL, and clears them", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.search = "term=2&status=voided";
+    setUrl("/portal/bursar/invoices?term=2&status=voided");
     const { unmount } = render(<InvoiceList />);
     await screen.findByRole("table");
     expect(screen.getByLabelText("Status")).toHaveValue("voided");
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("INV-2027-00010")]);
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(nav.replace).toHaveBeenLastCalledWith("/portal/bursar/invoices?term=2");
+    expect(currentUrl()).toBe("/portal/bursar/invoices?term=2");
     unmount();
 
-    nav.search = "term=2&class=6";
+    setUrl("/portal/bursar/invoices?term=2&class=6");
     render(<InvoiceList />);
     await screen.findByRole("table");
     expect(screen.getByLabelText("Class")).toHaveValue("6");
@@ -86,7 +87,7 @@ describe("InvoiceList", () => {
     ["class=-6", "negative id"],
     ["class=6.0", "decimal id"],
   ])("treats junk filter ?%s (%s) as no filter, so dropdown and list agree", async (junk) => {
-    nav.search = `term=2&${junk}`;
+    setUrl(`/portal/bursar/invoices?term=2&${junk}`);
     render(<InvoiceList />);
     await screen.findByRole("table");
     expect(screen.getByLabelText("Class")).toHaveValue("");
@@ -108,13 +109,13 @@ describe("InvoiceList", () => {
 
   it("follows ?term= and changes term through the URL", async () => {
     const user = userEvent.setup({ delay: null });
-    nav.search = "term=1";
+    setUrl("/portal/bursar/invoices?term=1");
     render(<InvoiceList />);
     await screen.findByRole("table");
     expect(finance.invoices).toHaveBeenCalledWith({ term: TERM_1.id });
     expect(screen.getByLabelText("Term")).toHaveValue("1");
     await user.selectOptions(screen.getByLabelText("Term"), "2");
-    expect(nav.replace).toHaveBeenCalledWith("/portal/bursar/invoices?term=2");
+    expect(currentUrl()).toBe("/portal/bursar/invoices?term=2");
   });
 
   it("points a first-time bursar to Generate when a term has no invoices", async () => {

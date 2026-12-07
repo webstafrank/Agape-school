@@ -40,3 +40,15 @@
 :focus-visible {
   @apply outline-3 outline-offset-2 outline-primary-900 ring-2 ring-surface;
 }
+
+/*
+ * Printed finance documents (receipts, payment vouchers) are laid out for one A4 sheet. A named
+ * page, so only they get it: FinanceDocument puts `page: finance-doc` on its article (named pages:
+ * Chrome/Edge 85+, verified here in Chrome), and every other printed page of the site keeps the browser's
+ * own paper size and margins. A browser that ignores named pages prints with its defaults; the
+ * documents still fit one A4 page then (checked with Chrome's default 0.4in margins).
+ */
+@page finance-doc {
+  size: A4;
+  margin: 10mm;
+}
