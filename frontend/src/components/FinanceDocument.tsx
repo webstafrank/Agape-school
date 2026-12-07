@@ -60,9 +60,9 @@ export function FinanceDocument({
         {/* Positioned after the stamp, so the content paints over it: the stamp shows through the
             blank parts of the document but never sits on top of text (the void reason included). */}
         <div className="relative">
-          <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-primary-800 pb-4">
+          <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-primary-800 pb-4 print:pb-2">
             <div>
-              <p className="font-display text-2xl font-bold text-primary-900">{site.name}</p>
+              <p className="font-display text-2xl font-bold text-primary-900 print:text-xl">{site.name}</p>
               <p className="text-sm text-ink-muted italic">{site.motto}</p>
             </div>
             <div className="sm:text-right print:text-right">
@@ -71,7 +71,7 @@ export function FinanceDocument({
               <h2
                 id={`${idPrefix}-number`}
                 aria-label={voided ? `${number} (${copy.voidStamp})` : undefined}
-                className="font-display text-2xl font-bold text-primary-900 tabular-nums"
+                className="font-display text-2xl font-bold text-primary-900 tabular-nums print:text-xl"
               >
                 {number}
               </h2>
@@ -79,11 +79,11 @@ export function FinanceDocument({
           </header>
 
           {voided && (
-            <section role="note" aria-labelledby={`${idPrefix}-voided`} className="mt-5 rounded-xl border-2 border-accent-300 bg-accent-50 p-4 text-accent-900">
-              <h3 id={`${idPrefix}-voided`} className="text-lg font-bold">{copy.voidedTitle}</h3>
+            <section role="note" aria-labelledby={`${idPrefix}-voided`} className="mt-5 rounded-xl border-2 border-accent-300 bg-accent-50 p-4 text-accent-900 print:mt-3 print:p-2 print:text-sm">
+              <h3 id={`${idPrefix}-voided`} className="text-lg font-bold print:text-base">{copy.voidedTitle}</h3>
               <p className="mt-1">{copy.voidedBy(voided.voided_at ? documentWhen(voided.voided_at) : "", voided.voided_by_name ?? "")}</p>
               {voided.void_reason && <p className="mt-1 font-semibold break-words">{copy.voidedReason(voided.void_reason)}</p>}
-              <p className="mt-1 text-sm">{copy.voidedNote}</p>
+              <p className="mt-1 text-sm print:mt-0 print:text-xs">{copy.voidedNote}</p>
             </section>
           )}
 

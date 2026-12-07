@@ -22,14 +22,14 @@ export function AmountPanel({
   children?: ReactNode;
 }) {
   return (
-    <div className="mt-6 rounded-xl bg-primary-50 p-4 ring-1 ring-primary-200 print:bg-surface">
+    <div className="mt-6 rounded-xl bg-primary-50 p-4 ring-1 ring-primary-200 print:mt-3 print:bg-surface print:px-3 print:py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-bold text-primary-900">{label}</p>
-        <p className={`text-3xl font-bold tabular-nums ${voided ? "text-ink-muted line-through" : "text-primary-900"}`} data-testid={`${testId}-amount`}>
+        <p className={`text-3xl font-bold tabular-nums print:text-2xl ${voided ? "text-ink-muted line-through" : "text-primary-900"}`} data-testid={`${testId}-amount`}>
           {formatCents(cents)}
         </p>
       </div>
-      <p className="mt-2 text-sm text-ink-muted">{inWordsLabel}</p>
+      <p className="mt-2 text-sm text-ink-muted print:mt-1">{inWordsLabel}</p>
       <p className="font-semibold text-primary-900" data-testid={`${testId}-words`}>{amountInWords(cents)}</p>
       {children}
     </div>

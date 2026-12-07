@@ -37,6 +37,16 @@
  * light or dark. Unlayered on purpose so it beats utility classes (e.g. card
  * shadows) while an element is focused.
  */
+/*
+ * Printed finance documents (receipts, payment vouchers) are laid out for one A4 sheet.
+ * Browsers that honour CSS page size use this; the print: spacing in the components keeps
+ * them on one page with the browser's default margins too.
+ */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+
 :focus-visible {
   @apply outline-3 outline-offset-2 outline-primary-900 ring-2 ring-surface;
 }
