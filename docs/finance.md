@@ -225,7 +225,10 @@ spending through the finance reports, not these pages. No backend change.
   category (marked if since deactivated), method and reference, amount in figures and words,
   description with its line breaks, the receipt link (new tab, `rel="noopener noreferrer"`; its
   address prints on paper), three signature blocks, recorded by. Prints on one A4 page (portal
-  chrome and buttons are `print:hidden`). Void reuses `VoidPanel` (reason required, blank or
+  chrome and buttons are `print:hidden`; `@page { size: A4; margin: 10mm }` in `globals.css`;
+  a description over 200 characters or 5 lines prints in smaller type). "All expenses" goes back
+  to the list with the filters last used (`rememberListQuery` / `lastListHref`, sessionStorage,
+  filter values only, re-read through `readExpenseFilters` so junk gives the plain list). Void reuses `VoidPanel` (reason required, blank or
   invisible-only refused, confirm button naming the PV); the page turns VOID in place. No edit or
   delete control exists. The receipt and the voucher share `FinanceDocument` (letterhead, number,
   VOID stamp and notice) and `AmountPanel` (figures and words).
@@ -236,7 +239,23 @@ spending through the finance reports, not these pages. No backend change.
   come from `expenses/summary` with the same filter object as the list: open total and count,
   voided count, missing receipts count and total, and "Show only these" (status open + receipt
   missing, dates kept). Voided rows are struck through and never counted. Table from 768px,
-  cards on phones; the first description line shows with "+N more lines".
+  cards on phones; the first description line shows with "+N more lines". On phones the filters
+  fold behind a "Filters (N on)" button (`activeFilterCount`); from 640px they are always shown.
+  Filters write the URL with `replaceSearch` (`lib/url.ts`, `window.history.replaceState`):
+  under Next 16.2.10 `router.replace` to the same path with a new query did nothing after a hard
+  load that already had a query, so the filters looked dead. The payment and invoice lists had
+  the same bug and use the same helper.
+- **What was checked against the real backend** (2026-12-07, production build of this branch on a
+  spare port, pointed at the scratch API; Chrome run with web security off because that API's
+  CORS allows only the usual frontend origin): after a hard load with a query, changing a filter
+  changed both the URL and the rows on the expense, payment and invoice lists; Today and Clear
+  filters work; a reload keeps the filters; a filtered list matched the API's own answer for the
+  same filters. Vouchers created and voided on the scratch data (open short, voided 3 lines, open
+  and voided with a 500-character 12-line description and a long payee) each printed to exactly
+  one A4 page through Chrome's print-to-PDF, with Chrome's default margins and with the CSS page
+  size; an open and a voided payment receipt still print on one page. At 375, 768 and 1280: no
+  horizontal overflow, no console errors. Everything else (form rules, idempotency handling,
+  categories page) is covered by the unit tests against a mocked `financeApi`, not by a live run.
 - **`/portal/bursar/expenses/categories`** (`ExpenseCategoriesManager`): every category with its
   usage count; add, rename, deactivate/reactivate; Delete only while `can_delete`, otherwise
   "Deactivate it instead"; duplicate or too-long names and a delete that lost the race to a first
@@ -405,7 +424,7 @@ invoice exists yet); the money is on their statement as credit.
   other details) stops and offers "Check today's payments" or an explicit "record it" with a new
   key. Field errors from the server land under their field; the first problem gets focus.
 - Receipt (`ReceiptView`, shared): letterhead, number, date, student, method + reference, amount
-  in figures and in words (`amountInWords`: "Kenya Shillings ... and Cents ... Only", integer
+  in figures and in words (`amountInWords`: "Kenya Shillings ... and ... Cents Only", integer
   maths), what it paid (current allocation) and the account balance now. A void receipt shows a
   VOID stamp and the reason (bursar only); the office note is on screen for the bursar, never on
   paper and never sent to students. Prints on one A4 page (portal chrome is `print:hidden`).
