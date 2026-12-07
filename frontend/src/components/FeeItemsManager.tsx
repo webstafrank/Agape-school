@@ -5,7 +5,7 @@ import { feeItems as copy } from "@/content/finance";
 import { financeApi, type FeeItem } from "@/lib/api";
 import { actionError, fieldMessages } from "@/lib/errors";
 import { sortItems } from "@/lib/finance";
-import { fieldClass, labelClass, panelClass, primaryButton } from "@/lib/styles";
+import { fieldClass, hintClass, labelClass, panelClass, primaryButton } from "@/lib/styles";
 import { EmptyState } from "./EmptyState";
 
 const smallButton =
@@ -138,6 +138,7 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
         <form onSubmit={onAdd} noValidate className="mt-4 space-y-5">
           <div>
             <label htmlFor="item-name" className={labelClass}>{copy.name}</label>
+            <p id="item-name-hint" className={hintClass}>{copy.nameHint}</p>
             <input
               ref={nameInput}
               id="item-name"
@@ -146,7 +147,7 @@ export function FeeItemsManager({ initial, onChanged }: { initial: FeeItem[]; on
               onChange={(e) => setName(e.target.value)}
               placeholder={copy.namePlaceholder}
               aria-invalid={addErrors.name ? true : undefined}
-              aria-describedby={addErrors.name ? "item-name-error" : undefined}
+              aria-describedby={addErrors.name ? "item-name-hint item-name-error" : "item-name-hint"}
               className={`${fieldClass} min-h-11`}
             />
             {addErrors.name && (

@@ -62,11 +62,11 @@ describe("FeeItemsManager", () => {
     finance.createFeeItem.mockRejectedValue(new ApiError(400, { name: ['A fee item called "Tuition" already exists.'] }));
     render(<FeeItemsManager initial={ITEMS} />);
     await user.click(screen.getByRole("button", { name: "Add item" }));
-    expect(screen.getByLabelText("Name")).toHaveAccessibleDescription("Give the item a name.");
+    expect(screen.getByLabelText("Name")).toHaveAccessibleDescription("Printed on invoices, so use the name parents know. Give the item a name.");
     expect(finance.createFeeItem).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText("Name"), "tuition");
     await user.click(screen.getByRole("button", { name: "Add item" }));
-    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveAccessibleDescription('A fee item called "Tuition" already exists.'));
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveAccessibleDescription('Printed on invoices, so use the name parents know. A fee item called "Tuition" already exists.'));
   });
 
   it("renames, deactivates and reactivates", async () => {

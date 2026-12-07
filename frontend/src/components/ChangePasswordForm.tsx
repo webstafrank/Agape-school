@@ -4,7 +4,8 @@ import { useId, useState, type FormEvent } from "react";
 import { profilePage } from "@/content/portal";
 import { ApiError, changePassword } from "@/lib/api";
 import { actionError } from "@/lib/errors";
-import { fieldClass, labelClass } from "@/lib/styles";
+import { hintClass, labelClass } from "@/lib/styles";
+import { PasswordInput } from "./PasswordInput";
 
 const copy = profilePage.password;
 
@@ -27,7 +28,6 @@ function serverErrors(err: unknown): Errors | null {
 export function ChangePasswordForm({ username }: { username: string }) {
   const id = useId();
   const [values, setValues] = useState<Record<Field, string>>({ current: "", next: "", confirm: "" });
-  const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<{ kind: "idle" | "saving" | "done" | "error"; message?: string }>({ kind: "idle" });
 
@@ -62,7 +62,7 @@ export function ChangePasswordForm({ username }: { username: string }) {
     }
   }
 
-  const field = (name: Field, label: string, autoComplete: string) => {
+  const field = (name: Field, label: string, hint: string, autoComplete: string) => {
     const error = errors[name];
     const inputId = `${id}-${name}`;
     return (
@@ -70,16 +70,17 @@ export function ChangePasswordForm({ username }: { username: string }) {
         <label htmlFor={inputId} className={labelClass}>
           {label}
         </label>
-        <input
+        <p id={`${inputId}-hint`} className={hintClass}>
+          {hint}
+        </p>
+        <PasswordInput
           id={inputId}
           name={name}
-          type={show ? "text" : "password"}
           autoComplete={autoComplete}
           value={values[name]}
           onChange={(e) => set(name, e.target.value)}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${inputId}-error` : undefined}
-          className={fieldClass}
+          aria-describedby={error ? `${inputId}-hint ${inputId}-error` : `${inputId}-hint`}
         />
         {error && (
           <p id={`${inputId}-error`} className="mt-1 text-sm font-semibold text-accent-800">
@@ -100,13 +101,9 @@ export function ChangePasswordForm({ username }: { username: string }) {
       {/* Lets password managers file the new password under the right account. */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
 
-      {field("current", copy.current, "current-password")}
-      {field("next", copy.next, "new-password")}
-      {field("confirm", copy.confirm, "new-password")}
-      <label className="flex items-center gap-2 text-sm font-semibold text-primary-900">
-        <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="h-6 w-6" />
-        {copy.show}
-      </label>
+      {field("current", copy.current, copy.currentHint, "current-password")}
+      {field("next", copy.next, copy.nextHint, "new-password")}
+      {field("confirm", copy.confirm, copy.confirmHint, "new-password")}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <button
           type="submit"

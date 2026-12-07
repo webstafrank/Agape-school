@@ -12,6 +12,7 @@ import {
   type StaffClass,
 } from "@/lib/api";
 import { toParagraphs } from "@/lib/format";
+import { hintClass } from "@/lib/styles";
 import { actionError } from "@/lib/errors";
 import { useApi } from "@/lib/useApi";
 import { AsyncView } from "./AsyncView";
@@ -178,8 +179,10 @@ function ComposeForm({
       )}
       <div>
         <label htmlFor="ann-class" className="block text-sm font-bold text-primary-900">{copy.classLabel}</label>
+        <p id="ann-class-hint" className={hintClass}>{schoolWide ? copy.classHintSchoolWide : copy.classHint}</p>
         <select
           id="ann-class"
+          aria-describedby="ann-class-hint"
           name="school_class"
           defaultValue={editing ? (editing.school_class ?? "") : schoolWide ? "" : classes[0].id}
           className={fieldClass}
@@ -194,11 +197,13 @@ function ComposeForm({
       </div>
       <div>
         <label htmlFor="ann-title" className="block text-sm font-bold text-primary-900">{copy.titleLabel}</label>
-        <input id="ann-title" name="title" required maxLength={160} defaultValue={editing?.title} className={fieldClass} />
+        <p id="ann-title-hint" className={hintClass}>{copy.titleHint}</p>
+        <input id="ann-title" aria-describedby="ann-title-hint" name="title" required maxLength={160} defaultValue={editing?.title} className={fieldClass} />
       </div>
       <div>
         <label htmlFor="ann-body" className="block text-sm font-bold text-primary-900">{copy.bodyLabel}</label>
-        <textarea id="ann-body" name="body" required rows={6} maxLength={5000} defaultValue={editing?.body} className={fieldClass} />
+        <p id="ann-body-hint" className={hintClass}>{copy.bodyHint}</p>
+        <textarea id="ann-body" aria-describedby="ann-body-hint" name="body" required rows={6} maxLength={5000} defaultValue={editing?.body} className={fieldClass} />
       </div>
       <div className="flex flex-wrap gap-3">
         <button

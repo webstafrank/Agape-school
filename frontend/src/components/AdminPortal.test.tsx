@@ -123,6 +123,25 @@ describe("Admin users", () => {
     expect(screen.queryByText("k7Rm4-Qx9pT")).not.toBeInTheDocument();
   });
 
+  it("captions every field of the add form, so admins know what to type", async () => {
+    const u = userEvent.setup();
+    render(<AdminUsers />);
+    await u.click(await screen.findByRole("button", { name: "Add user" }));
+    expect(screen.getByLabelText("Role")).toHaveAccessibleDescription("Decides what they can see and do in the portal.");
+    expect(screen.getByLabelText("Admission no. / Staff ID")).toHaveAccessibleDescription("This is what they type to sign in.");
+    expect(screen.getByLabelText("First name")).toHaveAccessibleDescription("Their given name, spelled as on school records.");
+    expect(screen.getByLabelText("Last name")).toHaveAccessibleDescription("Their surname, spelled as on school records.");
+    expect(screen.getByLabelText("Email (optional)")).toHaveAccessibleDescription(/name@example\.com/);
+    expect(screen.getByLabelText("Class")).toHaveAccessibleDescription("You can place them in a class later.");
+    expect(screen.getByLabelText("Date of birth")).toHaveAccessibleDescription(/Never shown on the public website/);
+    expect(screen.getByLabelText("Parent / guardian name")).toHaveAccessibleDescription(/First name and surname/);
+    expect(screen.getByLabelText("Parent / guardian phone")).toHaveAccessibleDescription(/Digits only/);
+    await u.selectOptions(screen.getByLabelText("Role"), "staff");
+    expect(screen.getByLabelText("Staff number (TSC)")).toHaveAccessibleDescription(/TSC appointment letter/);
+    await u.selectOptions(screen.getByLabelText("Role"), "bursar");
+    expect(screen.getByLabelText("Staff number")).toHaveAccessibleDescription(/school's own staff number/);
+  });
+
   it("only offers a class for students", async () => {
     const u = userEvent.setup();
     render(<AdminUsers />);
@@ -164,6 +183,9 @@ describe("Admin users", () => {
     const u = userEvent.setup();
     render(<AdminUsers />);
     await u.click(await screen.findByRole("button", { name: "Edit: Testa Example" }));
+    expect(screen.getByLabelText("First name")).toHaveAccessibleDescription("Their given name, spelled as on school records.");
+    expect(screen.getByLabelText("Class")).toHaveAccessibleDescription(/changes the class timetable and announcements/);
+    expect(screen.getByLabelText("Parent / guardian name")).toHaveAccessibleDescription(/First name and surname/);
     await u.selectOptions(screen.getByLabelText("Class"), "");
     await u.click(screen.getByLabelText("Can sign in"));
     await u.click(screen.getByRole("button", { name: "Save" }));
@@ -280,6 +302,10 @@ describe("Admin classes", () => {
     await u.type(await screen.findByLabelText("Class name"), "Grade 4 Blue");
     await u.selectOptions(screen.getByLabelText("Grade"), "grade-4");
     await u.selectOptions(screen.getByLabelText("Class teacher"), "7");
+    expect(screen.getByLabelText("Class name")).toHaveAccessibleDescription("Grade and stream, as it appears on the timetable.");
+    expect(screen.getByLabelText("Grade")).toHaveAccessibleDescription("The grade every student in this class is in.");
+    expect(screen.getByLabelText("Year")).toHaveAccessibleDescription("The school year this class runs.");
+    expect(screen.getByLabelText("Class teacher")).toHaveAccessibleDescription("Optional. You can choose one later.");
     await u.click(screen.getByRole("button", { name: "Add class" }));
     expect(admin.createClass).toHaveBeenCalledWith(expect.objectContaining({ name: "Grade 4 Blue", grade: "grade-4", class_teacher: 7 }));
   });
@@ -324,6 +350,10 @@ describe("Admin terms", () => {
     render(<AdminTerms />);
     await u.type(await screen.findByLabelText("Starts"), "2027-01-05");
     await u.type(screen.getByLabelText("Ends"), "2027-04-02");
+    expect(screen.getByLabelText("Year")).toHaveAccessibleDescription("The school year the term belongs to.");
+    expect(screen.getByLabelText("Term")).toHaveAccessibleDescription("Which of the year's three terms this is.");
+    expect(screen.getByLabelText("Starts")).toHaveAccessibleDescription("The first day of lessons.");
+    expect(screen.getByLabelText("Ends")).toHaveAccessibleDescription("The last day of lessons.");
     await u.click(screen.getByLabelText("Make this the current term"));
     await u.click(screen.getByRole("button", { name: "Add term" }));
     expect(admin.createTerm).toHaveBeenCalledWith(expect.objectContaining({ name: "term-1", start_date: "2027-01-05",
@@ -382,6 +412,9 @@ describe("Admin announcements", () => {
     render(<AnnouncementManager schoolWide manageAll />);
     expect(await screen.findByRole("button", { name: "Edit: Staff notice" })).toBeInTheDocument();
     expect(screen.getByLabelText("Class")).toHaveValue("");
+    expect(screen.getByLabelText("Class")).toHaveAccessibleDescription("Pick a class, or Whole school to reach every student.");
+    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription(/A short headline/);
+    expect(screen.getByLabelText("Message")).toHaveAccessibleDescription(/what is happening, when/);
     await u.type(screen.getByLabelText("Title"), "Closing day");
     await u.type(screen.getByLabelText("Message"), "Friday 12:30.");
     await u.click(screen.getByRole("button", { name: "Post announcement" }));

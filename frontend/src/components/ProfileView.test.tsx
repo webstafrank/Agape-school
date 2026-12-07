@@ -59,7 +59,8 @@ describe("ProfileView", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Only the school office can change these details");
     // The only form on the page is the password change: no editable text fields for details.
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Change password"]);
+    // Each password box has its own Show button; nothing else on the page is a control.
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Show password", "Show password", "Show password", "Change password"]);
     expect(screen.queryByText("Staff number (TSC)")).not.toBeInTheDocument();
   });
 
@@ -116,6 +117,23 @@ describe("ChangePasswordForm (inside ProfileView)", () => {
     return { u, fill };
   }
 
+  it("captions each password box and shows or hides each one on its own", async () => {
+    const { u } = await setup();
+    expect(screen.getByLabelText("Current password")).toHaveAccessibleDescription("The password you use to sign in now.");
+    expect(screen.getByLabelText("New password")).toHaveAccessibleDescription("At least 8 characters, not all numbers, not a common password, and not like your name.");
+    expect(screen.getByLabelText("Type the new password again")).toHaveAccessibleDescription(/catch typing mistakes/);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    const toggles = screen.getAllByRole("button", { name: "Show password" });
+    expect(toggles.map((b) => b.getAttribute("aria-controls"))).toEqual(
+      ["Current password", "New password", "Type the new password again"].map((l) => screen.getByLabelText(l).id),
+    );
+    await u.click(toggles[1]);
+    expect(screen.getByLabelText("New password")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("Current password")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("Type the new password again")).toHaveAttribute("type", "password");
+  });
+
   it("is a POST form so passwords never land in the URL", async () => {
     await setup();
     expect(screen.getByRole("button", { name: "Change password" }).closest("form")).toHaveAttribute("method", "post");
@@ -141,7 +159,9 @@ describe("ChangePasswordForm (inside ProfileView)", () => {
     expect(api.changePassword).not.toHaveBeenCalled();
     const input = screen.getByLabelText(field);
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(document.getElementById(input.getAttribute("aria-describedby")!)).toHaveTextContent(message);
+    // The error itself is rendered and is the last part of the description, after the caption.
+    expect(document.getElementById(`${input.id}-error`)).toHaveTextContent(message);
+    expect(input.getAttribute("aria-describedby")).toBe(`${input.id}-hint ${input.id}-error`);
   });
 
   it("puts the server's reasons on the right fields", async () => {
@@ -162,7 +182,8 @@ describe("ChangePasswordForm (inside ProfileView)", () => {
     api.changePassword.mockRejectedValueOnce(new ApiError(429, { detail: "Request was throttled. Expected available in 30 seconds." }));
     const { fill } = await setup();
     await fill("old-pass-1", "Blue-Heron-Valley-42");
-    expect(await screen.findByRole("status")).toHaveTextContent(/throttled/);
+    // The form's own status line (each password box also has an empty one for Show/Hide).
+    expect(await screen.findByText(/throttled/)).toHaveAttribute("role", "status");
   });
 });
 
@@ -217,6 +238,7 @@ describe("Contact details (staff and admins edit their own)", () => {
     expect(email).toHaveValue("tutor@example.invalid");
     expect(phone).toHaveValue("");
     expect(email).toHaveAttribute("autocomplete", "email");
+    expect(email).toHaveAccessibleDescription("Where the school can email you, written like name@example.com.");
     expect(phone).toHaveAttribute("type", "tel");
     await vi.waitFor(() => expect(email).toHaveFocus());
   });

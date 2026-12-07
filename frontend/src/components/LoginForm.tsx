@@ -5,6 +5,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { login as copy } from "@/content/portal";
 import { ApiError, getMe, isLoggedIn, login, logout } from "@/lib/api";
 import { afterLoginPath } from "@/lib/portal";
+import { hintClass } from "@/lib/styles";
+import { PasswordInput } from "./PasswordInput";
 
 const fieldClass =
   "mt-1 block w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500 aria-[invalid=true]:border-accent-700";
@@ -79,6 +81,7 @@ export function LoginForm() {
         <label htmlFor="login-username" className="block text-sm font-bold text-primary-900">
           {copy.usernameLabel}
         </label>
+        <p id="login-username-hint" className={hintClass}>{copy.usernameHint}</p>
         <input
           id="login-username"
           name="username"
@@ -90,21 +93,20 @@ export function LoginForm() {
           aria-invalid={error === copy.errors.invalid || undefined}
           className={fieldClass}
         />
-        <p id="login-username-hint" className="mt-1 text-sm text-ink-muted">{copy.usernameHint}</p>
       </div>
 
       <div>
         <label htmlFor="login-password" className="block text-sm font-bold text-primary-900">
           {copy.passwordLabel}
         </label>
-        <input
+        <p id="login-password-hint" className={hintClass}>{copy.passwordHint}</p>
+        <PasswordInput
           id="login-password"
           name="password"
-          type="password"
           required
           autoComplete="current-password"
+          aria-describedby="login-password-hint"
           aria-invalid={error === copy.errors.invalid || undefined}
-          className={fieldClass}
         />
       </div>
 

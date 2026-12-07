@@ -26,6 +26,16 @@ export const admissions = {
     successHeading: "Thank you — we've received your enquiry.",
     successText: "Our admissions team will contact you within two working days.",
     privacy: "We use these details only to respond to your enquiry.",
+    /** Label and caption for each field. Captions say what to type; keep examples generic (never a real-looking name). */
+    fields: {
+      parent_name: { label: "Parent / guardian name", hint: "Your first name and surname." },
+      phone: { label: "Phone number", hint: "The number we should call or text back.", placeholder: "+254 712 345 678" },
+      email: { label: "Email", hint: "Optional. Add it if you'd like a written reply." },
+      child_first_name: { label: "Child's first name", hint: "First name only. We don't need the surname yet." },
+      grade: { label: "Grade applying for", hint: "The grade your child would join.", placeholder: "Select a grade" },
+      start_term: { label: "Preferred start", hint: "Optional. The term or month you'd like your child to start.", placeholder: "e.g. January 2027" },
+      message: { label: "Message", hint: "Optional. Questions about fees, transport, or anything we should know." },
+    },
   },
 };
 

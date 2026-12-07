@@ -86,7 +86,26 @@ describe("LoginForm", () => {
   it("explains why when sent back after a session expires", () => {
     nav.search = "reason=expired";
     render(<LoginForm />);
-    expect(screen.getByRole("status")).toHaveTextContent("Your session has ended");
+    // Not the password box's own (empty) status line: the session notice is a status of its own.
+    expect(screen.getByText(/Your session has ended/)).toHaveAttribute("role", "status");
+  });
+
+  it("captions both fields and lets people check the password they typed", async () => {
+    api.login.mockResolvedValueOnce("student");
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    expect(screen.getByLabelText("Admission no. / Staff ID")).toHaveAccessibleDescription("Students: your admission number. Staff: your staff ID.");
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAccessibleDescription(/Capital and small letters count/);
+    await user.type(password, "Secret-42");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(password).toHaveValue("Secret-42");
+    await user.type(screen.getByLabelText("Admission no. / Staff ID"), "ADM001");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    // Sent as typed, and hidden again the moment the form is sent.
+    expect(api.login).toHaveBeenCalledWith("ADM001", "Secret-42");
+    expect(password).toHaveAttribute("type", "password");
   });
 
   it("tells people who forgot their password to contact the office", () => {

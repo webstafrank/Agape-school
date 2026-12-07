@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { gradeOptions } from "@/content/admissions";
+import { admissions, gradeOptions } from "@/content/admissions";
 import { ApiError } from "@/lib/api";
 import { EnquiryForm } from "./EnquiryForm";
 
@@ -53,7 +53,8 @@ describe("EnquiryForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("check the highlighted fields");
     const phone = screen.getByLabelText(/Phone number/);
     expect(phone).toHaveAttribute("aria-invalid", "true");
-    expect(phone).toHaveAccessibleDescription("Enter a valid phone number.");
+    // The caption is read first, then the error.
+    expect(phone).toHaveAccessibleDescription("The number we should call or text back. Enter a valid phone number.");
   });
 
   it("explains rate limiting", async () => {
@@ -63,6 +64,16 @@ describe("EnquiryForm", () => {
     await fillRequired(user);
     await user.click(screen.getByRole("button", { name: "Send enquiry" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/try again later/);
+  });
+
+  it("captions every field with what to type", () => {
+    render(<EnquiryForm />);
+    for (const [name, { hint }] of Object.entries(admissions.form.fields)) {
+      expect(document.getElementById(`enquiry-${name}`)).toHaveAccessibleDescription(hint);
+    }
+    expect(screen.getByLabelText(/Phone number/)).toHaveAttribute("placeholder", "+254 712 345 678");
+    // We only ever ask for a child's first name.
+    expect(screen.getByLabelText(/Child's first name/)).toHaveAccessibleDescription("First name only. We don't need the surname yet.");
   });
 
   it("does not submit when required fields are empty", async () => {

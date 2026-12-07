@@ -190,7 +190,7 @@ export function ContactForm(props: { email: string; phone: string; onSaved: () =
   const form = (
     // method="post": a submit before hydration must never put details in the URL.
     <form onSubmit={onSubmit} method="post" noValidate aria-label={copy.title} className="space-y-5">
-      {field("email", copy.email, { type: "email", autoComplete: "email", inputMode: "email" })}
+      {field("email", copy.email, { type: "email", autoComplete: "email", inputMode: "email" }, copy.emailHint)}
       {field("phone", copy.phone, { type: "tel", autoComplete: "tel", inputMode: "tel" }, copy.phoneHint)}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <button

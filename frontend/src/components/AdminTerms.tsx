@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { adminPortal } from "@/content/portal";
 import { adminApi, type Term } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { fieldClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
+import { fieldCellClass, fieldClass, hintClass, labelClass, panelClass, primaryButton, secondaryButton } from "@/lib/styles";
 import { actionError } from "@/lib/errors";
 import { useApi } from "@/lib/useApi";
 import { AsyncView } from "./AsyncView";
@@ -56,25 +56,29 @@ export function AdminTerms() {
         <h2 id="add-term-heading" className="text-2xl font-bold">{copy.addTitle}</h2>
         <form onSubmit={onCreate} className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div>
+            <div className={fieldCellClass}>
               <label htmlFor="term-year" className={labelClass}>{copy.year}</label>
-              <input id="term-year" name="year" type="number" required min={2000} max={2100} defaultValue={new Date().getFullYear()} className={fieldClass} />
+              <p id="term-year-hint" className={hintClass}>{copy.yearHint}</p>
+              <input id="term-year" aria-describedby="term-year-hint" name="year" type="number" required min={2000} max={2100} defaultValue={new Date().getFullYear()} className={fieldClass} />
             </div>
-            <div>
+            <div className={fieldCellClass}>
               <label htmlFor="term-name" className={labelClass}>{copy.name}</label>
-              <select id="term-name" name="name" className={fieldClass}>
+              <p id="term-name-hint" className={hintClass}>{copy.nameHint}</p>
+              <select id="term-name" aria-describedby="term-name-hint" name="name" className={fieldClass}>
                 {Object.entries(copy.termNames).map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
               </select>
             </div>
-            <div>
+            <div className={fieldCellClass}>
               <label htmlFor="term-start" className={labelClass}>{copy.start}</label>
-              <input id="term-start" name="start_date" type="date" required className={fieldClass} />
+              <p id="term-start-hint" className={hintClass}>{copy.startHint}</p>
+              <input id="term-start" aria-describedby="term-start-hint" name="start_date" type="date" required className={fieldClass} />
             </div>
-            <div>
+            <div className={fieldCellClass}>
               <label htmlFor="term-end" className={labelClass}>{copy.end}</label>
-              <input id="term-end" name="end_date" type="date" required className={fieldClass} />
+              <p id="term-end-hint" className={hintClass}>{copy.endHint}</p>
+              <input id="term-end" aria-describedby="term-end-hint" name="end_date" type="date" required className={fieldClass} />
             </div>
           </div>
           <label className="flex items-center gap-2 font-semibold text-primary-900">
