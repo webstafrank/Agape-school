@@ -74,6 +74,15 @@ describe("ExpenseList", () => {
     expect(within(row("PV-2027-00044")).getByText("SGK3H7Q2LX")).toBeInTheDocument();
   });
 
+  it("keeps the table (and its hidden Receipt: labels) inside its own scroll box; long names wrap", async () => {
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    // position:absolute sr-only spans are clipped only by a positioned scroll box (the page scrolled sideways without it).
+    expect(screen.getByRole("table").parentElement).toHaveClass("relative", "overflow-x-auto");
+    expect(within(row("PV-2027-00044")).getByText("Kenya Power")).toHaveClass("wrap-anywhere");
+    expect(within(row("PV-2027-00044")).getByText("Maintenance").closest("td")).toHaveClass("wrap-anywhere");
+  });
+
   it("shows the first line of a multi-line description and how many more lines it has", async () => {
     render(<ExpenseList />);
     await screen.findByTestId("expenses-total");

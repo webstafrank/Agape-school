@@ -235,7 +235,7 @@ function SearchablePayments({ payments, query: urlQuery, onQuery, voidedOnly, on
       {shown.length === 0 ? (
         <EmptyState role="status">{copy.noMatch}</EmptyState>
       ) : wide ? (
-        <div className="max-w-full overflow-x-auto rounded-2xl border border-surface-border bg-surface">
+        <div className="relative max-w-full overflow-x-auto rounded-2xl border border-surface-border bg-surface">
           <table className="w-full text-left text-sm">
             <thead className="bg-surface-muted">
               <tr>

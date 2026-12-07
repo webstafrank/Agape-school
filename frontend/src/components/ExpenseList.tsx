@@ -320,7 +320,9 @@ function ExpenseRows({ expenses, chase, narrowed }: { expenses: Expense[] } & Fo
 
   if (wide)
     return (
-      <div className="max-w-full overflow-x-auto rounded-2xl border border-surface-border bg-surface">
+      // relative: the sr-only "Receipt:" labels are position:absolute; without a positioned
+      // ancestor they escape this scroll box and make the whole page scroll sideways.
+      <div className="relative max-w-full overflow-x-auto rounded-2xl border border-surface-border bg-surface">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-muted">
             <tr>
@@ -342,10 +344,10 @@ function ExpenseRows({ expenses, chase, narrowed }: { expenses: Expense[] } & Fo
                   <span className="block text-xs whitespace-nowrap text-ink-muted">{day(e.paid_on)}</span>
                 </td>
                 <td className="max-w-64 px-3 py-2 align-top">
-                  <span className="block font-semibold break-words text-primary-900">{e.payee}</span>
+                  <span className="block font-semibold wrap-anywhere text-primary-900">{e.payee}</span>
                   {summaryLine(e)}
                 </td>
-                <td className="px-3 py-2 align-top">{category(e)}</td>
+                <td className="max-w-48 px-3 py-2 align-top wrap-anywhere">{category(e)}</td>
                 <td className="px-3 py-2 align-top">
                   <span className="block">{method(e)}</span>
                   {e.reference && <span className="block font-mono text-xs break-all text-ink-muted">{e.reference}</span>}
