@@ -797,6 +797,7 @@ export const expenseForm = {
   receiptUrl: "Receipt photo link (optional)",
   receiptUrlHint:
     "Upload a photo of the supplier's receipt to the school's Cloudinary or a Google Photos shared album, then paste its https link here. Only those photo sites are accepted. You can file the paper receipt with the printed voucher instead.",
+  receiptUrlPlaceholder: "https://",
   receiptUrlFormat: "Paste the full link, starting with https://, with no spaces.",
   receiptUrlTooLong: "That link is too long (at most 500 characters).",
   submit: (amount: string) => (amount ? `Record ${amount}` : "Record expense"),
