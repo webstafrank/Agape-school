@@ -177,6 +177,50 @@ export function toApiFilters(f: ExpenseListFilters): ExpenseFilters {
   return out;
 }
 
+/** How many filters differ from the default (the date range counts once), for the phone "Filters" button. */
+export function activeFilterCount(f: ExpenseListFilters, today: string): number {
+  const d = defaultExpenseFilters(today);
+  return [
+    f.from !== d.from || f.to !== d.to,
+    f.category !== null,
+    f.method !== "",
+    f.status !== "all",
+    f.receipt !== "all",
+    f.payee.trim() !== "",
+  ].filter(Boolean).length;
+}
+
+export const EXPENSES_PATH = "/portal/bursar/expenses";
+const LAST_QUERY_KEY = "agape.expenses.lastQuery";
+
+/**
+ * Remembers the list's filters for this tab, so "All expenses" on a voucher goes back to the
+ * list the bursar came from. Only filter values are kept (the query the URL already shows),
+ * never anything typed into a form; sessionStorage ends with the tab.
+ */
+export function rememberListQuery(query: string): void {
+  try {
+    window.sessionStorage.setItem(LAST_QUERY_KEY, query);
+  } catch {
+    // Storage off (private mode, quota): the link simply goes to the default list.
+  }
+}
+
+/**
+ * The list URL with the remembered filters, re-read through readExpenseFilters so anything
+ * stale or tampered with falls back to the defaults like a typed URL would.
+ */
+export function lastListHref(today: string): string {
+  let raw = "";
+  try {
+    raw = window.sessionStorage.getItem(LAST_QUERY_KEY) ?? "";
+  } catch {
+    raw = "";
+  }
+  const f = readExpenseFilters(new URLSearchParams(raw.replace(/^\?/, "")), today);
+  return `${EXPENSES_PATH}${expenseFiltersQuery(f, today)}`;
+}
+
 /** True when the list shows exactly the receipts the bursar still has to chase. */
 export const isChaseView = (f: ExpenseListFilters) => f.status === "open" && f.receipt === "missing";
 

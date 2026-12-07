@@ -833,6 +833,7 @@ export const expenseList = {
   payee: "Paid to",
   payeePlaceholder: "Part of the payee's name",
   clear: "Clear filters",
+  filtersButton: (n: number) => (n === 0 ? "Filters" : `Filters (${n} on)`),
   badRange: "The From date is after the To date, so nothing can match.",
   summaryTitle: "Totals for these filters",
   spent: "Spent",

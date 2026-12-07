@@ -163,6 +163,21 @@ describe("ExpenseVoucher", () => {
     );
   });
 
+  it("goes back to the list with the filters the bursar came from", async () => {
+    window.sessionStorage.setItem("agape.expenses.lastQuery", "?method=cash&receipt=missing");
+    render(<ExpenseVoucher id={42} />);
+    const back = await screen.findByRole("link", { name: "All expenses" });
+    expect(back).toHaveAttribute("href", "/portal/bursar/expenses?method=cash&receipt=missing");
+    window.sessionStorage.clear();
+  });
+
+  it("falls back to the plain list when nothing (or junk) was remembered", async () => {
+    window.sessionStorage.setItem("agape.expenses.lastQuery", "method=bitcoin&evil=1");
+    render(<ExpenseVoucher id={42} />);
+    expect(await screen.findByRole("link", { name: "All expenses" })).toHaveAttribute("href", "/portal/bursar/expenses");
+    window.sessionStorage.clear();
+  });
+
   it("says so when the voucher doesn't exist", async () => {
     finance.expense.mockRejectedValue(new ApiError(404, { detail: "Not found." }));
     render(<ExpenseVoucher id={999} />);

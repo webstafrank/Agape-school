@@ -3,7 +3,10 @@ import {
   checkExpense,
   descriptionPreview,
   expenseFiltersQuery,
+  activeFilterCount,
   isChaseView,
+  lastListHref,
+  rememberListQuery,
   readExpenseFilters,
   receiptUrlLooksValid,
   sortCategories,
@@ -141,6 +144,30 @@ describe("expense list filters", () => {
       date_from: "2027-05-01", date_to: TODAY, category: 3, method: "cash", voided: true, has_receipt: true, payee: "juma",
     });
     expect(toApiFilters(read("status=open&receipt=missing"))).toMatchObject({ voided: false, has_receipt: false });
+  });
+});
+
+describe("activeFilterCount", () => {
+  const read = (qs: string) => readExpenseFilters(new URLSearchParams(qs), TODAY);
+  it("counts each non-default filter, the date range once", () => {
+    expect(activeFilterCount(read(""), TODAY)).toBe(0);
+    expect(activeFilterCount(read("from=2027-04-01&to=2027-04-30"), TODAY)).toBe(1);
+    expect(activeFilterCount(read("from=2027-04-01&category=2&method=cash&status=open&receipt=missing&payee=x"), TODAY)).toBe(6);
+    expect(activeFilterCount(read("payee=%20%20"), TODAY)).toBe(0);
+  });
+});
+
+describe("rememberListQuery / lastListHref", () => {
+  it("round-trips the list's filters through sessionStorage", () => {
+    rememberListQuery("?category=2&receipt=missing");
+    expect(lastListHref(TODAY)).toBe("/portal/bursar/expenses?category=2&receipt=missing");
+  });
+  it("falls back to the plain list for nothing stored or junk", () => {
+    window.sessionStorage.clear();
+    expect(lastListHref(TODAY)).toBe("/portal/bursar/expenses");
+    rememberListQuery("status=constructor&javascript:alert(1)");
+    expect(lastListHref(TODAY)).toBe("/portal/bursar/expenses");
+    window.sessionStorage.clear();
   });
 });
 

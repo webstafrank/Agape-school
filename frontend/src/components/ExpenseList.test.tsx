@@ -146,6 +146,42 @@ describe("ExpenseList", () => {
     await waitFor(() => expect(finance.expenses).toHaveBeenLastCalledWith({ ...DEFAULT_API, method: "cash", has_receipt: false }));
   });
 
+  it("remembers the current filters for the voucher's back link (filter values only)", async () => {
+    const user = userEvent.setup({ delay: null });
+    window.sessionStorage.clear();
+    setUrl("/portal/bursar/expenses?method=cash");
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    expect(window.sessionStorage.getItem("agape.expenses.lastQuery")).toBe("?method=cash");
+    await user.selectOptions(screen.getByLabelText("Receipt photo"), "missing");
+    await waitFor(() => expect(window.sessionStorage.getItem("agape.expenses.lastQuery")).toBe("?method=cash&receipt=missing"));
+    window.sessionStorage.clear();
+  });
+
+  it("folds the filters behind a Filters button on phones that counts the active ones", async () => {
+    const user = userEvent.setup({ delay: null });
+    setUrl("/portal/bursar/expenses?from=2027-04-01&method=cash&payee=juma");
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    const toggle = screen.getByRole("button", { name: "Filters (3 on)" });
+    const panel = document.getElementById("expense-filters")!;
+    expect(toggle).toHaveAttribute("aria-controls", "expense-filters");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveClass("sm:hidden"); // from sm up the filters are always open
+    expect(panel).toHaveClass("hidden", "sm:block");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(panel).not.toHaveClass("hidden");
+    // Clear filters stays outside the fold, so it is one tap away on a phone.
+    expect(panel).not.toContainElement(screen.getByRole("button", { name: "Clear filters" }));
+  });
+
+  it("names the Filters button plainly when nothing is filtered", async () => {
+    render(<ExpenseList />);
+    await screen.findByTestId("expenses-total");
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("searches the payee on the server once typing pauses", async () => {
     const user = userEvent.setup({ delay: null });
     render(<ExpenseList />);

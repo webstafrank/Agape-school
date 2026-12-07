@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { voucher as copy } from "@/content/finance";
 import { ApiError, financeApi, type Expense } from "@/lib/api";
+import { EXPENSES_PATH, lastListHref } from "@/lib/expenses";
+import { schoolToday } from "@/lib/payments";
 import { useApi } from "@/lib/useApi";
 import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
@@ -42,7 +44,12 @@ export function ExpenseVoucher({ id }: { id: number }) {
   );
 }
 
+const noSubscribe = () => () => {};
+/** The list with the filters the bursar last used in this tab (read after hydration; the plain list before). */
+const useBackHref = () => useSyncExternalStore(noSubscribe, () => lastListHref(schoolToday()), () => EXPENSES_PATH);
+
 function VoucherWithActions({ initial }: { initial: Expense }) {
+  const backHref = useBackHref();
   const [expense, setExpense] = useState(initial);
   const [notice, setNotice] = useState("");
 
@@ -52,7 +59,7 @@ function VoucherWithActions({ initial }: { initial: Expense }) {
         expense={expense}
         actions={
           <>
-            <Link href="/portal/bursar/expenses" className={linkClass}>
+            <Link href={backHref} className={linkClass}>
               <PortalIcon name="arrow" className="h-5 w-5 rotate-180" />
               {copy.back}
             </Link>

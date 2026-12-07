@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { expenseList as copy, methodLabels } from "@/content/finance";
 import { financeApi, type Expense, type ExpenseCategory, type ExpenseFilters, type ExpenseMethod, type ExpenseSummary } from "@/lib/api";
 import {
+  activeFilterCount,
   defaultExpenseFilters,
   descriptionPreview,
   EXPENSE_METHODS,
@@ -14,6 +15,7 @@ import {
   isChaseView,
   PAYEE_SEARCH_MAX,
   readExpenseFilters,
+  rememberListQuery,
   RECEIPT_FILTERS,
   sortCategories,
   toApiFilters,
@@ -75,6 +77,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
   const params = useSearchParams();
   const [today] = useState(() => schoolToday());
   const [cleared, setCleared] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const read = readExpenseFilters(params, today);
   // A category id that is not (or no longer) a category is junk too: back to all categories.
   const f: ExpenseListFilters = categories.some((c) => c.id === read.category) ? read : { ...read, category: null };
@@ -85,13 +88,43 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
 
   const d = defaultExpenseFilters(today);
   const badRange = f.from > f.to;
-  const isDefault = expenseFiltersQuery(f, today) === "";
+  const query = expenseFiltersQuery(f, today);
+  const isDefault = query === "";
+  useEffect(() => rememberListQuery(query), [query]);
+  const active = activeFilterCount(f, today);
   const narrowed = f.category !== null || f.method !== "" || f.status !== "all" || f.receipt !== "all" || f.payee.trim() !== "";
   const api = toApiFilters(f);
 
   return (
     <>
       <section aria-label={copy.filtersTitle} className="mb-4 space-y-3">
+        {/* On phones the seven filters fold away behind one button (they would push the first
+            expense a screen and a half down); from sm up they are always open. */}
+        <div className={`flex flex-wrap items-center gap-2 ${isDefault ? "sm:hidden" : ""}`}>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="expense-filters"
+            onClick={() => setFiltersOpen((o) => !o)}
+            className={`${chip} inline-flex items-center gap-2 sm:hidden`}
+          >
+            <PortalIcon name="checklist" className="h-4 w-4" />
+            {copy.filtersButton(active)}
+          </button>
+          {!isDefault && (
+            <button
+              type="button"
+              onClick={() => {
+                setCleared((n) => n + 1);
+                replaceSearch(BASE);
+              }}
+              className="min-h-11 px-2 text-sm font-bold text-primary-800 underline"
+            >
+              {copy.clear}
+            </button>
+          )}
+        </div>
+        <div id="expense-filters" className={`${filtersOpen ? "block" : "hidden"} space-y-3 sm:block`}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <div>
             <label htmlFor="expenses-from" className={label}>{copy.from}</label>
@@ -152,18 +185,7 @@ function FilteredExpenses({ categories }: { categories: ExpenseCategory[] }) {
           <button type="button" onClick={() => setFilters({ from: monthStart(today), to: today })} className={chip}>
             {copy.thisMonth}
           </button>
-          {!isDefault && (
-            <button
-              type="button"
-              onClick={() => {
-                setCleared((n) => n + 1);
-                replaceSearch(BASE);
-              }}
-              className="min-h-11 px-2 text-sm font-bold text-primary-800 underline"
-            >
-              {copy.clear}
-            </button>
-          )}
+        </div>
         </div>
       </section>
 
