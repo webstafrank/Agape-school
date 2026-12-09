@@ -5,8 +5,8 @@
 import type { PortalIconName } from "@/lib/portalIcons";
 import type { Role } from "@/lib/api";
 
-/** Roles whose portal uses the sidebar layout (admins have their own tabs). */
-export type PortalRole = Exclude<Role, "admin">;
+/** Roles with a portal; every one uses the same sidebar layout. */
+export type PortalRole = Role;
 
 export const login = {
   title: "Portal sign in",
@@ -58,8 +58,6 @@ export const portals: Record<Role, { title: string; lead: string }> = {
 
 export const portalShell = {
   checking: "Checking your sign-in…",
-  signedInAs: "Signed in as",
-  myProfile: "My profile",
   logout: "Log out",
   unavailable: "We couldn't reach the school server. Please check your connection and try again.",
   retry: "Try again",
@@ -104,6 +102,17 @@ const bursarActions = {
   profile: { href: "/portal/bursar/profile", icon: "user", label: "My profile & password", navLabel: "My profile", description: "Your contact details and your password." },
 } satisfies Record<string, PortalAction>;
 
+/** Admin portal pages (home tiles and sidebar). */
+const adminActions = {
+  users: { href: "/portal/admin/users", icon: "users", label: "Add or manage users", description: "Create accounts, place students in classes, reset passwords." },
+  gallery: { href: "/portal/admin/gallery", icon: "image", label: "Review photos & videos", description: "Approve media before it appears on the public site." },
+  enquiries: { href: "/portal/admin/enquiries", icon: "inbox", label: "Admissions enquiries", description: "Follow up with families who asked about a place." },
+  announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school-wide notice", description: "Announcements for every student and teacher." },
+  terms: { href: "/portal/admin/terms", icon: "calendar", label: "Terms & results", description: "Set the current term and publish results." },
+  classes: { href: "/portal/admin/classes", icon: "layers", label: "Classes & teachers", description: "Classes, class teachers, and who teaches what." },
+  finance: { href: "/portal/admin/finance", icon: "results", label: "Finance reports", description: "Payments, expenses, balances and arrears. Read only." },
+} satisfies Record<string, PortalAction>;
+
 const navLink = (a: PortalAction): SidebarLink => ({ href: a.href, icon: a.icon, label: a.navLabel ?? a.label });
 
 /** Sidebar (desktop) / Menu (mobile) around every student and staff page. */
@@ -111,9 +120,14 @@ export const portalLayout = {
   menu: "Menu",
   closeMenu: "Close menu",
   areaLabel: "Your portal",
-  navLabel: { student: "Student portal menu", staff: "Staff portal menu", bursar: "Bursar portal menu" } as Record<PortalRole, string>,
-  roleLine: { student: "Student", staff: "Teacher", bursar: "Bursar" } as Record<PortalRole, string>,
-  idLabel: { student: "Admission no.", staff: "Staff ID", bursar: "Staff ID" } as Record<PortalRole, string>,
+  navLabel: {
+    student: "Student portal menu",
+    staff: "Staff portal menu",
+    bursar: "Bursar portal menu",
+    admin: "Admin portal menu",
+  } as Record<PortalRole, string>,
+  roleLine: { student: "Student", staff: "Teacher", bursar: "Bursar", admin: "Administrator" } as Record<PortalRole, string>,
+  idLabel: { student: "Admission no.", staff: "Staff ID", bursar: "Staff ID", admin: "Staff ID" } as Record<PortalRole, string>,
   noClassShort: "Not placed in a class yet",
   classTeacherOf: (name: string) => `Class teacher, ${name}`,
   groups: {
@@ -148,6 +162,27 @@ export const portalLayout = {
       { heading: "Reports", links: [navLink(bursarActions.reports), navLink(bursarActions.balances)] },
       { heading: "School news", links: [navLink(bursarActions.announcements)] },
       { heading: "Me", links: [navLink(bursarActions.profile)] },
+    ],
+    admin: [
+      { heading: "Start here", links: [{ href: "/portal/admin", label: "Overview", icon: "home" }] },
+      {
+        heading: "People & classes",
+        links: [
+          { ...navLink(adminActions.users), label: "Users" },
+          { ...navLink(adminActions.classes), label: "Classes" },
+          { ...navLink(adminActions.terms), label: "Terms & results" },
+        ],
+      },
+      {
+        heading: "Website & news",
+        links: [
+          { ...navLink(adminActions.gallery), label: "Gallery" },
+          { ...navLink(adminActions.announcements), label: "Announcements" },
+          { ...navLink(adminActions.enquiries), label: "Enquiries" },
+        ],
+      },
+      { heading: "Finance", links: [navLink(adminActions.finance)] },
+      { heading: "Me", links: [{ href: "/portal/admin/profile", label: "My profile", icon: "user" }] },
     ],
   } as Record<PortalRole, SidebarGroup[]>,
 };
@@ -393,29 +428,8 @@ export const bursarPortal = {
   },
 };
 
-/** Admin portal pages. */
-const adminActions = {
-  users: { href: "/portal/admin/users", icon: "users", label: "Add or manage users", description: "Create accounts, place students in classes, reset passwords." },
-  gallery: { href: "/portal/admin/gallery", icon: "image", label: "Review photos & videos", description: "Approve media before it appears on the public site." },
-  enquiries: { href: "/portal/admin/enquiries", icon: "inbox", label: "Admissions enquiries", description: "Follow up with families who asked about a place." },
-  announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school-wide notice", description: "Announcements for every student and teacher." },
-  terms: { href: "/portal/admin/terms", icon: "calendar", label: "Terms & results", description: "Set the current term and publish results." },
-  classes: { href: "/portal/admin/classes", icon: "layers", label: "Classes & teachers", description: "Classes, class teachers, and who teaches what." },
-  finance: { href: "/portal/admin/finance", icon: "results", label: "Finance reports", description: "Payments, expenses, balances and arrears. Read only." },
-} satisfies Record<string, PortalAction>;
 
 export const adminPortal = {
-  nav: [
-    { href: "/portal/admin", label: "Overview" },
-    { href: "/portal/admin/users", label: "Users" },
-    { href: "/portal/admin/classes", label: "Classes" },
-    { href: "/portal/admin/terms", label: "Terms" },
-    { href: "/portal/admin/gallery", label: "Gallery" },
-    { href: "/portal/admin/announcements", label: "Announcements" },
-    { href: "/portal/admin/enquiries", label: "Enquiries" },
-    { href: "/portal/admin/finance", label: "Finance" },
-    { href: "/portal/admin/profile", label: "My profile" },
-  ],
   actions: adminActions,
   actionHints: {
     pendingMedia: (n: number) => (n === 0 ? "Nothing waiting" : `${n} waiting for approval`),
@@ -427,6 +441,10 @@ export const adminPortal = {
     noCurrentTerm: "No current term set",
     everyone: "Everyone in the school",
     finance: "Read only",
+  },
+  summary: {
+    office: "School administration",
+    phone: "Phone",
   },
   statsTitle: "At a glance",
   djangoAdmin: {

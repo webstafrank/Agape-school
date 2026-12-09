@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchoolProfile, User } from "@/lib/api";
-import { PortalLayout } from "./PortalLayout";
+import { activeLink, PortalLayout } from "./PortalLayout";
 import { useSchoolProfile } from "./PortalProfile";
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/student/results" }));
@@ -204,5 +204,47 @@ describe("PortalLayout mobile menu", () => {
   it("shows who is signed in on the compact bar", () => {
     renderLayout();
     expect(screen.getByText("Testa")).toBeInTheDocument();
+  });
+});
+
+describe("PortalLayout admin sidebar", () => {
+  const admin: User = { id: 9, username: "ADMIN-1", first_name: "Adma", last_name: "Example", email: "", role: "admin" };
+
+  it("shows admin links, grouped like the other portals, and marks Finance on a finance sub-page", () => {
+    nav.pathname = "/portal/admin/finance/balances";
+    api.getSchoolProfile.mockResolvedValue({ id: 9, username: "ADMIN-1", name: "Adma Example", role: "admin",
+      details: { phone: "" } } as unknown as SchoolProfile);
+    renderLayout(admin);
+    const menu = screen.getByRole("navigation", { name: "Admin portal menu" });
+    expect(linkNames(menu)).toEqual([
+      "Overview", "Users", "Classes", "Terms & results", "Gallery", "Announcements", "Enquiries",
+      "Finance reports", "My profile",
+    ]);
+    const current = within(menu).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
+    expect(current.map((l) => l.textContent)).toEqual(["Finance reports"]);
+  });
+});
+
+// Carried over from the removed admin tab strip (PortalNav.test), now enforced on the shared sidebar.
+describe("activeLink", () => {
+  const hrefs = ["/portal/admin", "/portal/admin/users", "/portal/admin/finance", "/portal/admin/finance/balances"];
+
+  it("marks the page itself", () => {
+    expect(activeLink(hrefs, "/portal/admin/users")).toBe("/portal/admin/users");
+  });
+
+  it("marks the deepest link a sub-page belongs to, never the overview as well", () => {
+    expect(activeLink(hrefs, "/portal/admin/finance/balances/2026")).toBe("/portal/admin/finance/balances");
+    expect(activeLink(hrefs, "/portal/admin/finance/expenses")).toBe("/portal/admin/finance");
+  });
+
+  it("keeps the overview for the overview only", () => {
+    expect(activeLink(hrefs, "/portal/admin")).toBe("/portal/admin");
+    expect(activeLink(hrefs, "/portal/admin/unknown")).toBeNull();
+  });
+
+  it("does not treat a shared prefix without a slash as a sub-page", () => {
+    expect(activeLink(hrefs, "/portal/admin/usersettings")).toBeNull();
+    expect(activeLink(hrefs, "/portal/administrator")).toBeNull();
   });
 });

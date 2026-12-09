@@ -65,12 +65,13 @@ export function SiteHeader() {
   return (
     <header data-overlay={overlay ? "" : undefined} className="sticky top-0 z-40 text-ink-inverse print:hidden">
       {/* Two background layers crossfade (opacity only), so the switch is smooth:
-          a scrim over the hero that keeps the links readable on any video frame
-          (60% at the links' mid-height; with the hero's lightest tint, 35%, that is
+          a scrim over the hero that keeps the links readable on any video frame. It is 8rem
+          tall and fades to nothing past the bar, so it leaves no edge on the hero
+          (80% at the top, 60% at the links' mid-height; with the hero's lightest tint, 35%, that is
           74% primary-950 behind every link: 7:1+ for the link text on a white frame), and the solid bar. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 -z-10 bg-gradient-to-b from-primary-950/80 to-primary-950/40 transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-100" : "opacity-0"}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 bg-gradient-to-b from-primary-950/80 to-transparent transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-100" : "opacity-0"}`}
       />
       <div
         aria-hidden="true"

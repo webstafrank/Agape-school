@@ -22,6 +22,19 @@ const methods = [
   { label: "Visit us", value: site.contact.address, href: directionsUrl, external: true },
 ];
 
+/** An email wraps after its "@" (a natural break) before it would break mid-word. */
+function BreakAfterAt({ text }: { text: string }) {
+  const at = text.indexOf("@");
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at + 1)}
+      <wbr />
+      {text.slice(at + 1)}
+    </>
+  );
+}
+
 export default function ContactPage() {
   return (
     <>
@@ -42,7 +55,9 @@ export default function ContactPage() {
                 >
                   <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
                   <span className={`${eyebrowClass} text-accent-700`}>{m.label}</span>
-                  <span className="mt-2 text-xl font-bold text-primary-900 [overflow-wrap:anywhere] group-hover:underline">{m.value}</span>
+                  <span className="mt-2 text-xl font-bold text-primary-900 [overflow-wrap:anywhere] group-hover:underline">
+                    <BreakAfterAt text={m.value} />
+                  </span>
                 </a>
               </Reveal>
             </li>

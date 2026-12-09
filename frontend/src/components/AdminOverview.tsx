@@ -1,15 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { adminPortal, portals } from "@/content/portal";
+import { adminPortal } from "@/content/portal";
 import { API_BASE_URL, adminApi } from "@/lib/api";
 import { hintFrom } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
 import { ActionGrid } from "./ActionGrid";
 import { ActionTile } from "./ActionTile";
 import { AsyncView } from "./AsyncView";
-import { PortalNav } from "./PortalNav";
-import { usePortalUser } from "./PortalShell";
+import { PortalWelcome } from "./PortalWelcome";
 
 const copy = adminPortal.overview;
 const a = adminPortal.actions;
@@ -39,19 +38,11 @@ function Stat({ label, value, href, attention }: { label: string; value: number;
 }
 
 export function AdminOverview() {
-  const user = usePortalUser();
   const state = useApi(load);
   return (
     <>
-      <header className="bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 text-ink-inverse">
-        <div className="mx-auto max-w-content px-4 py-12 sm:px-6 sm:py-14">
-          <p className="text-sm font-bold uppercase tracking-widest text-accent-300">{portals.admin.title}</p>
-          <h1 className="mt-2 text-4xl font-bold text-ink-inverse sm:text-5xl">Welcome, {user.first_name || user.username}</h1>
-          <p className="mt-4 text-lg text-primary-100">{portals.admin.lead}</p>
-        </div>
-      </header>
-      <PortalNav links={adminPortal.nav} label="Admin portal" />
-      <div className="mx-auto w-full max-w-content space-y-10 px-4 py-10 sm:px-6">
+      <PortalWelcome />
+      <div className="mt-10 space-y-10">
         <ActionGrid>
           <ActionTile
             tone="featured"

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
-import { bursarPortal, portalHome as home, portalLayout, profilePage, type PortalRole } from "@/content/portal";
+import { adminPortal, bursarPortal, portalHome as home, portalLayout, profilePage, type PortalRole } from "@/content/portal";
 import type { SchoolProfile, StaffDetails } from "@/lib/api";
 import { AsyncView } from "./AsyncView";
 import { InitialsBadge } from "./InitialsBadge";
@@ -63,10 +63,24 @@ function BursarLines({ p }: { p: SchoolProfile }) {
   );
 }
 
+function AdminLines({ p }: { p: SchoolProfile }) {
+  const details = p.details as StaffDetails | undefined;
+  return (
+    <>
+      <p className="font-display text-lg font-bold text-primary-900">{adminPortal.summary.office}</p>
+      {/* The API sends admins their phone only (no staff number). */}
+      <dl className="mt-2 space-y-1 text-sm">
+        <Row label={adminPortal.summary.phone} value={details?.phone ?? ""} />
+      </dl>
+    </>
+  );
+}
+
 const LINES: Record<PortalRole, (props: { p: SchoolProfile }) => ReactNode> = {
   student: StudentLines,
   staff: StaffLines,
   bursar: BursarLines,
+  admin: AdminLines,
 };
 
 /**
@@ -78,7 +92,6 @@ export function ProfileSummary() {
   const user = usePortalUser();
   const profile = useSchoolProfile();
   const id = useId();
-  // Rendered only inside the sidebar portals, never for admins.
   const role = user.role as PortalRole;
   const Lines = LINES[role];
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;

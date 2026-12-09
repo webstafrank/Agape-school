@@ -18,7 +18,7 @@ export default function AboutPage() {
       {about.draft && <DraftNotice />}
 
       <Section labelledBy={about.story.id}>
-        <div className="grid gap-10 lg:grid-cols-12">
+        <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-10">
           <SectionHeading id={about.story.id} title={about.story.heading} className="lg:col-span-4" />
           <Reveal className="lg:col-span-8" delay={0.1}>
             {about.story.paragraphs.map((p) => (
@@ -33,7 +33,7 @@ export default function AboutPage() {
           {[about.mission, about.vision].map((block, i) => (
             <Reveal key={block.heading} delay={i * 0.1} className="h-full">
               <div className={`${cardClass} relative h-full overflow-hidden sm:p-10`}>
-                <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-accent-400" />
+                <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
                 <h2 id={block.id} className="text-2xl font-bold sm:text-3xl">{block.heading}</h2>
                 <p className="mt-4 text-lg leading-relaxed text-ink-muted">{block.text}</p>
               </div>
@@ -48,14 +48,9 @@ export default function AboutPage() {
           {about.values.items.map((value, i) => (
             <li key={value.name}>
               <Reveal delay={i * 0.06} className="h-full">
-                <div className={`${cardClass} h-full`}>
-                  <span
-                    aria-hidden="true"
-                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-100 font-display text-lg font-bold text-accent-800"
-                  >
-                    {value.name.charAt(0)}
-                  </span>
-                  <h3 className="mt-5 text-xl font-bold">{value.name}</h3>
+                <div className={`${cardClass} relative h-full overflow-hidden`}>
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
+                  <h3 className="text-xl font-bold">{value.name}</h3>
                   <p className="mt-2 leading-relaxed text-ink-muted">{value.text}</p>
                 </div>
               </Reveal>

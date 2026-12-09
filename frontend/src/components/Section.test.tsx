@@ -68,7 +68,7 @@ describe("SectionHeading", () => {
   });
 
   it("shows an optional action beside the heading", () => {
-    render(<SectionHeading title="Latest news" action={<a href="/news">See all</a>} />);
-    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/news");
+    render(<SectionHeading title="Latest news" action={<button type="button">See all</button>} />);
+    expect(screen.getByRole("button", { name: "See all" })).toBeInTheDocument();
   });
 });

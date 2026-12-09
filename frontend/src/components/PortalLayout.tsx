@@ -15,17 +15,35 @@ import { PortalProfileProvider, useSchoolProfile } from "./PortalProfile";
  */
 function RoleLine({ role }: { role: PortalRole }) {
   const profile = useSchoolProfile();
-  if (role === "bursar" || profile.status !== "ready") return <>{copy.roleLine[role]}</>;
+  if (role === "bursar" || role === "admin" || profile.status !== "ready") return <>{copy.roleLine[role]}</>;
   const p = profile.data;
   if (role === "student") return <>{p.school_class ? p.school_class.name : copy.noClassShort}</>;
   const lead = p.class_teacher_of?.[0];
   return <>{lead ? copy.classTeacherOf(lead.name) : copy.roleLine.staff}</>;
 }
 
+/**
+ * The sidebar link for `pathname`: an exact match, else the deepest link the page sits under
+ * (/portal/bursar/invoices/12 → Invoices; /portal/bursar/invoices/generate is its own link and
+ * wins over Invoices). A portal's home link only matches itself. Null when nothing fits.
+ */
+export function activeLink(hrefs: readonly string[], pathname: string): string | null {
+  const homes = new Set(hrefs.filter((h) => h.split("/").length <= 3)); // "/portal/<role>"
+  let best: string | null = null;
+  for (const href of hrefs) {
+    const under = pathname === href || (!homes.has(href) && pathname.startsWith(`${href}/`));
+    if (under && (best === null || href.length > best.length)) best = href;
+  }
+  return best;
+}
+
 function Frame({ user, onLogout, children }: { user: User; onLogout: () => void; children: ReactNode }) {
-  // PortalShell never renders this layout for admins (they keep their own tabs).
   const role = user.role as PortalRole;
   const pathname = usePathname() ?? "";
+  const current = activeLink(
+    copy.groups[role].flatMap((g) => g.links.map((l) => l.href)),
+    pathname,
+  );
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
   const ids = useId();
   const panelId = `${ids}-menu`;
@@ -97,7 +115,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
                 </p>
                 <ul aria-labelledby={`${ids}-group-${i}`} className="mt-2 space-y-1">
                   {group.links.map((link) => {
-                    const active = pathname === link.href;
+                    const active = current === link.href;
                     return (
                       <li key={link.href}>
                         <Link
@@ -143,9 +161,9 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
 }
 
 /**
- * Student, staff and bursar portal layout: a sidebar with the user's profile card,
- * grouped navigation and Log out (>= lg), or a compact bar with a Menu button
- * that opens the same panel (< lg). Admin pages keep their own tabs.
+ * Layout for every portal (student, staff, bursar, admin): a sidebar with the user's profile
+ * card, grouped navigation and Log out (>= lg), or a compact bar with a Menu button that opens
+ * the same panel (< lg).
  */
 export function PortalLayout({ user, onLogout, children }: { user: User; onLogout: () => void; children: ReactNode }) {
   return (
