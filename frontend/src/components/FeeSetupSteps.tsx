@@ -47,7 +47,8 @@ export function FeeSetupSteps({ state, current }: { state: ApiState<SetupProgres
                 : null}
         </p>
       </div>
-      <ol className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {/* One column on phones: two 170px columns wrapped each step's status over four lines. */}
+      <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {ORDER.map((step, i) => {
           const s = copy.steps[step];
           const st = progress ? status(step, progress) : null;

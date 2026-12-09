@@ -42,7 +42,9 @@ export const arrowLinkClass = "inline-flex items-center gap-1.5 font-bold text-p
 
 /* Portal forms and buttons. */
 export const fieldClass =
-  "mt-1 block w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500 aria-[invalid=true]:border-accent-700";
+  // min-w-0: a grid item's min width defaults to its content, and Chrome's date input is wider
+  // than a 375px two-column cell, so without it the field spills past its card.
+  "mt-1 block w-full min-w-0 rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500 aria-[invalid=true]:border-accent-700";
 export const labelClass = "block text-sm font-bold text-primary-900";
 /** Caption between a label and its input: what to type, in plain words. */
 export const hintClass = "mt-1 text-sm text-ink-muted";
@@ -51,8 +53,10 @@ export const hintClass = "mt-1 text-sm text-ink-muted";
  * tracks from the grid (subgrid), so labels, captions, controls and errors each line up across the
  * row however their text wraps, and an error under one input never pushes its neighbour down.
  * Outside a grid it is just a stacked block.
+ * A textarea must not stretch to its row: Chrome then sizes it to one line (22px, ignoring rows),
+ * which squashed the admissions enquiry Message box. Starting it at the top keeps its rows height.
  */
-export const fieldCellClass = "grid grid-rows-subgrid row-span-4 content-start gap-y-0";
+export const fieldCellClass = "grid grid-rows-subgrid row-span-4 content-start gap-y-0 [&>textarea]:self-start";
 export const primaryButton =
   "rounded-full bg-primary-800 px-6 py-2.5 font-bold text-ink-inverse transition-colors hover:bg-primary-700 disabled:cursor-wait disabled:opacity-60";
 export const secondaryButton =

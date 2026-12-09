@@ -164,7 +164,7 @@ export const portalLayout = {
       { heading: "Me", links: [navLink(bursarActions.profile)] },
     ],
     admin: [
-      { heading: "Start here", links: [{ href: "/portal/admin", label: "Overview", icon: "home" }] },
+      { heading: "Start here", links: [{ href: "/portal/admin", label: "Home", icon: "home" }] },
       {
         heading: "People & classes",
         links: [

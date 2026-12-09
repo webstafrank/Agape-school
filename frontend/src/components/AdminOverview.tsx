@@ -43,9 +43,11 @@ export function AdminOverview() {
     <>
       <PortalWelcome />
       <div className="mt-10 space-y-10">
-        <ActionGrid>
+        {/* 7 tiles in 3 columns left Finance alone on its row; 2-wide featured + 2/4 columns fills every row. */}
+        <ActionGrid columns={4}>
           <ActionTile
             tone="featured"
+            className="sm:col-span-2"
             {...a.users}
             hint={hintFrom(state, (o) => (o.unplaced_students > 0 ? h.unplaced(o.unplaced_students) : h.people(o.students, o.staff)))}
           />

@@ -217,7 +217,7 @@ describe("PortalLayout admin sidebar", () => {
     renderLayout(admin);
     const menu = screen.getByRole("navigation", { name: "Admin portal menu" });
     expect(linkNames(menu)).toEqual([
-      "Overview", "Users", "Classes", "Terms & results", "Gallery", "Announcements", "Enquiries",
+      "Home", "Users", "Classes", "Terms & results", "Gallery", "Announcements", "Enquiries",
       "Finance reports", "My profile",
     ]);
     const current = within(menu).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
