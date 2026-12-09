@@ -67,7 +67,7 @@ export function AdminOverview() {
         <AsyncView state={state} reload={state.reload}>
           {(o) => (
             <>
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
                 <li><Stat label={copy.pendingMedia} value={o.pending_media} href="/portal/admin/gallery" attention={o.pending_media > 0} /></li>
                 <li><Stat label={copy.newEnquiries} value={o.new_enquiries} href="/portal/admin/enquiries" attention={o.new_enquiries > 0} /></li>
                 <li><Stat label={copy.unplaced} value={o.unplaced_students} href="/portal/admin/users?role=student" attention={o.unplaced_students > 0} /></li>

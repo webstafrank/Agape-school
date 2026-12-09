@@ -52,11 +52,10 @@ export const hintClass = "mt-1 text-sm text-ink-muted";
  * A field cell (label, caption, control, error) inside a multi-column grid. It borrows four row
  * tracks from the grid (subgrid), so labels, captions, controls and errors each line up across the
  * row however their text wraps, and an error under one input never pushes its neighbour down.
- * Outside a grid it is just a stacked block.
- * A textarea must not stretch to its row: Chrome then sizes it to one line (22px, ignoring rows),
- * which squashed the admissions enquiry Message box. Starting it at the top keeps its rows height.
+ * Use it only inside a grid: on its own, Chrome sized a textarea in it to one line (22px, ignoring
+ * rows), which squashed the admissions Message box. A full-width field spans the grid instead.
  */
-export const fieldCellClass = "grid grid-rows-subgrid row-span-4 content-start gap-y-0 [&>textarea]:self-start";
+export const fieldCellClass = "grid grid-rows-subgrid row-span-4 content-start gap-y-0";
 export const primaryButton =
   "rounded-full bg-primary-800 px-6 py-2.5 font-bold text-ink-inverse transition-colors hover:bg-primary-700 disabled:cursor-wait disabled:opacity-60";
 export const secondaryButton =

@@ -117,7 +117,7 @@ const navLink = (a: PortalAction): SidebarLink => ({ href: a.href, icon: a.icon,
 
 /** Sidebar (desktop) / Menu (mobile) around every student and staff page. */
 export const portalLayout = {
-  menu: "Menu",
+  menu: "Portal menu",
   closeMenu: "Close menu",
   areaLabel: "Your portal",
   navLabel: {

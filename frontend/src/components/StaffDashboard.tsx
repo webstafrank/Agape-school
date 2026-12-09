@@ -110,7 +110,7 @@ export function StaffDashboard() {
 
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
+        <div className="mt-4 grid gap-6 md:grid-cols-2 md:items-start">
           <DashboardCard id="card-today" title={copy.today.cardTitle}>
             <AsyncView state={timetable} reload={timetable.reload}>
               {(entries) => {

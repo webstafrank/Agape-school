@@ -152,7 +152,7 @@ describe("PortalLayout mobile menu", () => {
   it("opens and closes the menu from the button", async () => {
     renderLayout();
     const user = userEvent.setup();
-    const button = screen.getByRole("button", { name: "Menu" });
+    const button = screen.getByRole("button", { name: "Portal menu" });
     const panel = panelOf(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(panel.className).toMatch(/(^|\s)hidden(\s|$)/);
@@ -169,7 +169,7 @@ describe("PortalLayout mobile menu", () => {
   it("closes on Escape and returns focus to the Menu button", async () => {
     renderLayout();
     const user = userEvent.setup();
-    const button = screen.getByRole("button", { name: "Menu" });
+    const button = screen.getByRole("button", { name: "Portal menu" });
     await user.click(button);
     within(panelOf(button)).getByRole("link", { name: "Fees" }).focus();
     await user.keyboard("{Escape}");
@@ -180,7 +180,7 @@ describe("PortalLayout mobile menu", () => {
   it("closes when a link is clicked", async () => {
     renderLayout();
     const user = userEvent.setup();
-    const button = screen.getByRole("button", { name: "Menu" });
+    const button = screen.getByRole("button", { name: "Portal menu" });
     await user.click(button);
     await user.click(within(panelOf(button)).getByRole("link", { name: "My results" }));
     expect(button).toHaveAttribute("aria-expanded", "false");
@@ -188,7 +188,7 @@ describe("PortalLayout mobile menu", () => {
 
   it("closes when the route changes", async () => {
     const { rerender } = renderLayout();
-    const button = screen.getByRole("button", { name: "Menu" });
+    const button = screen.getByRole("button", { name: "Portal menu" });
     await userEvent.setup().click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     nav.pathname = "/portal/student/fees";
@@ -197,7 +197,7 @@ describe("PortalLayout mobile menu", () => {
         <h1>Page body</h1>
       </PortalLayout>,
     );
-    expect(screen.getByRole("button", { name: "Menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Portal menu" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("link", { name: "Fees" })).toHaveAttribute("aria-current", "page");
   });
 

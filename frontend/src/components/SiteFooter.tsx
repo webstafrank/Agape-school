@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { mainNav, portalLink, site } from "@/content/site";
+import { mainNav, site } from "@/content/site";
 import { containerClass } from "@/lib/styles";
+import { PortalEntryLink } from "./PortalEntryLink";
 
 const headingClass = "text-sm font-bold uppercase tracking-widest text-accent-300";
 const linkClass = "rounded-sm transition-colors hover:text-ink-inverse hover:underline";
@@ -15,12 +16,7 @@ export function SiteFooter() {
           <p className="font-display text-xl font-bold text-ink-inverse">{site.name}</p>
           <p className="mt-2 font-display text-lg font-bold text-accent-300">{site.motto}</p>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-primary-200">{site.sections.join(" · ")}</p>
-          <Link
-            href={portalLink.href}
-            className="mt-6 inline-flex min-h-11 items-center rounded-full border-2 border-primary-700 px-5 text-sm font-bold text-ink-inverse transition-colors hover:border-accent-400 hover:text-accent-300"
-          >
-            {portalLink.label}
-          </Link>
+          <PortalEntryLink className="mt-6 inline-flex min-h-11 items-center rounded-full border-2 border-primary-400 px-5 text-sm font-bold text-ink-inverse transition-colors hover:border-accent-400 hover:text-accent-300" />
         </div>
 
         <nav aria-label="Footer" className="lg:col-span-3">

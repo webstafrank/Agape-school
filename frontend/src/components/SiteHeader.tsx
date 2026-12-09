@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { siteMenu } from "@/content/navigation";
-import { portalLink, site } from "@/content/site";
+import { site } from "@/content/site";
 import { containerClass } from "@/lib/styles";
 import { MobileNavGroup } from "./MobileNavGroup";
 import { NavDropdown } from "./NavDropdown";
+import { PortalEntryLink } from "./PortalEntryLink";
 
 /** Past this many pixels of scroll, the header over the home hero turns solid. */
 export const SOLID_AFTER_PX = 8;
@@ -113,12 +114,7 @@ export function SiteHeader() {
               ),
             )}
             <li className="ml-2">
-              <Link
-                href={portalLink.href}
-                className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300"
-              >
-                {portalLink.label}
-              </Link>
+              <PortalEntryLink className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300" />
             </li>
           </ul>
         </nav>
@@ -180,13 +176,10 @@ export function SiteHeader() {
               ),
             )}
             <li className="pt-2">
-              <Link
-                href={portalLink.href}
+              <PortalEntryLink
                 className="block rounded-full bg-accent-400 px-4 py-2 text-center text-base font-bold text-primary-950 hover:bg-accent-300"
                 onClick={() => setOpen(false)}
-              >
-                {portalLink.label}
-              </Link>
+              />
             </li>
           </ul>
         </nav>

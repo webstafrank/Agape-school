@@ -81,7 +81,7 @@ export function StudentDashboard() {
 
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
+        <div className="mt-4 grid gap-6 md:grid-cols-2 md:items-start">
           <DashboardCard id="card-today" title={copy.timetable.cardTitle} href="/portal/student/timetable" linkLabel={copy.timetable.viewAll}>
             <AsyncView state={timetable} reload={timetable.reload}>
               {(entries) => {
