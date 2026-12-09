@@ -20,6 +20,19 @@ export const FADE_MS = 1000;
 /** A next clip that hasn't started this long after it was asked to is skipped (slow or broken link). */
 export const STALL_MS = 8000;
 
+/**
+ * Tint between the video and the hero text. Worst case is a pure white frame; the numbers are
+ * primary-950 at that alpha over white (WCAG 2 contrast, computed):
+ *   75%: white 8.1:1, lead (primary-100) 6.3:1, eyebrow (accent-300) 5.1:1. AA for all text.
+ *   35%: only where no text sits (right of the text column on lg+).
+ * Below lg the text spans the width, so the tint is a flat 75%. From lg the text column ends
+ * before 70% of the width (max-w-2xl at 1024px is 69%), so the tint holds 75%+ to 70% and then
+ * eases to 35%, letting the video show on the right. A bottom fade keeps the scroll cue and
+ * Pause button readable.
+ */
+export const HERO_TINT_CLASS =
+  "bg-primary-950/75 lg:bg-transparent lg:bg-gradient-to-r lg:from-primary-950/85 lg:via-primary-950/75 lg:via-70% lg:to-primary-950/35";
+
 const SLOTS: Slot[] = [0, 1];
 
 function subscribeVisibility(onChange: () => void) {
@@ -29,9 +42,8 @@ function subscribeVisibility(onChange: () => void) {
 const tabVisible = () => document.visibilityState !== "hidden";
 
 /**
- * Muted background video for the home hero, under an 80% tint of the hero's own
- * gradient so the text keeps WCAG AA contrast on any frame (worst case, a white
- * frame under the lightest corner: lead text 4.7:1, white text 6.1:1).
+ * Muted background video for the home hero, under a tint (HERO_TINT_CLASS) that
+ * keeps the text at WCAG AA contrast on any frame, even a pure white one.
  *
  * Renders nothing until the page has loaded, and nothing at all for reduced
  * motion, data saver, an empty list, or a browser that blocks autoplay.
@@ -157,7 +169,7 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
             />
           );
         })}
-        <div className="absolute inset-0 z-20 bg-gradient-to-br from-primary-950/80 via-primary-900/80 to-primary-700/80" />
+        <div className={`absolute inset-0 z-20 ${HERO_TINT_CLASS}`} />
       </div>
 
       {state.started && (

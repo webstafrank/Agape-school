@@ -5,6 +5,7 @@ import Link from "next/link";
 import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
 import type { HeroVideo } from "@/lib/api";
+import { containerClass, ctaAccent, ctaOnDark } from "@/lib/styles";
 import { HeroBackgroundVideo } from "./HeroBackgroundVideo";
 import { MotionProvider } from "./MotionProvider";
 
@@ -27,7 +28,14 @@ function variantsFor(reduce: boolean): { container: Variants; item: Variants } {
   };
 }
 
-/** `videos`: approved hero clips; they play behind the text after the page loads. */
+/**
+ * The home page's first screen. It fills the viewport (`min-h-svh`: the small viewport height,
+ * so it doesn't jump when a phone's address bar hides) and starts under the sticky site header
+ * (`-mt-16`, the header's height), which is transparent over it until the visitor scrolls.
+ * Content taller than the screen (a short landscape phone) still grows the hero.
+ *
+ * `videos`: approved hero clips; they play behind the text after the page loads.
+ */
 export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
   const reduce = useReducedMotion() ?? false;
   const { container, item: child } = variantsFor(reduce);
@@ -36,7 +44,8 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
     <MotionProvider>
       <section
         aria-labelledby="hero-heading"
-        className="relative isolate overflow-hidden bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 text-ink-inverse"
+        data-hero
+        className="relative isolate -mt-16 flex min-h-svh flex-col overflow-hidden bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 text-ink-inverse"
       >
         {/* Decorative warm glows; drift slowly unless reduced motion is requested.
             A CSS animation on transform (not framer-motion): these are large blurred
@@ -50,47 +59,78 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-32 -left-20 -z-10 h-72 w-72 animate-drift-b rounded-full bg-primary-400/30 blur-3xl will-change-transform motion-reduce:animate-none sm:h-96 sm:w-96"
         />
+        {/* Grounds the bottom edge (scroll cue, Pause button) and eases into the next section. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-primary-950/70 to-transparent"
+        />
 
-        <m.div
-          className="mx-auto flex max-w-content flex-col items-start px-4 py-20 sm:px-6 sm:py-28 lg:py-36"
-          variants={container}
-          initial="hidden"
-          animate="show"
-        >
-          <m.p
-            variants={child}
-            className="text-sm font-bold uppercase tracking-widest text-accent-300"
-          >
-            {homeHero.eyebrow}
-          </m.p>
-
-          <m.h1
-            id="hero-heading"
-            variants={child}
-            className="mt-4 max-w-3xl text-5xl font-bold leading-tight text-ink-inverse sm:text-6xl lg:text-7xl"
-          >
-            {site.motto}
-          </m.h1>
-
-          <m.p variants={child} className="mt-6 max-w-2xl text-lg text-primary-100 sm:text-xl">
-            {homeHero.lead}
-          </m.p>
-
-          <m.div variants={child} className="mt-10 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Link
-              href={homeHero.primaryCta.href}
-              className="rounded-full bg-accent-400 px-7 py-3 text-center text-base font-bold text-primary-950 shadow-lg transition-colors hover:bg-accent-300"
+        {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button. */}
+        <div className={`${containerClass} flex flex-1 items-center pb-28 pt-28 sm:pb-32 sm:pt-32`}>
+          <m.div className="flex max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
+            <m.p
+              variants={child}
+              className="inline-flex items-center gap-3 text-sm font-bold uppercase tracking-widest text-accent-300"
             >
-              {homeHero.primaryCta.label}
-            </Link>
-            <Link
-              href={homeHero.secondaryCta.href}
-              className="rounded-full border-2 border-primary-200/60 px-7 py-3 text-center text-base font-bold text-ink-inverse transition-colors hover:border-ink-inverse hover:bg-primary-800"
+              <span aria-hidden="true" className="h-1.5 w-8 rounded-full bg-accent-400" />
+              {homeHero.eyebrow}
+            </m.p>
+
+            <m.h1
+              id="hero-heading"
+              variants={child}
+              className="mt-5 text-5xl font-bold leading-[1.05] tracking-tight text-ink-inverse sm:text-6xl lg:text-7xl"
             >
-              {homeHero.secondaryCta.label}
-            </Link>
+              {site.motto}
+            </m.h1>
+
+            <m.p variants={child} className="mt-6 max-w-2xl text-lg leading-relaxed text-primary-100 sm:text-xl">
+              {homeHero.lead}
+            </m.p>
+
+            <m.div variants={child} className="mt-10 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              <Link href={homeHero.primaryCta.href} className={ctaAccent}>
+                {homeHero.primaryCta.label}
+              </Link>
+              <Link href={homeHero.secondaryCta.href} className={ctaOnDark}>
+                {homeHero.secondaryCta.label}
+              </Link>
+            </m.div>
+
+            <m.ul
+              variants={child}
+              aria-label="Our sections"
+              className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold text-primary-100"
+            >
+              {site.sections.map((name) => (
+                <li key={name} className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent-400" />
+                  {name}
+                </li>
+              ))}
+            </m.ul>
           </m.div>
-        </m.div>
+        </div>
+
+        {/* Scroll cue: an in-page link to the first section. The bob is CSS on transform and
+            stops for reduced motion. Icon-only on phones, so it never meets the Pause button. */}
+        <a
+          href={`#${homeHero.scrollCue.target}`}
+          aria-label={homeHero.scrollCue.label}
+          className="group absolute bottom-5 left-1/2 inline-flex min-h-11 -translate-x-1/2 flex-col items-center gap-1 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest text-primary-100 transition-colors hover:text-ink-inverse sm:bottom-7"
+        >
+          <span aria-hidden="true" className="hidden sm:inline">
+            {homeHero.scrollCue.label}
+          </span>
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 animate-scroll-cue items-center justify-center rounded-full border-2 border-primary-200/50 transition-colors group-hover:border-ink-inverse motion-reduce:animate-none"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </span>
+        </a>
 
         {/* After the content so its Pause button comes last in tab order; the
             video itself sits behind the glows (-z-20). */}

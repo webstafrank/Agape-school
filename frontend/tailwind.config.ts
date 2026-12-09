@@ -16,10 +16,13 @@ const config: Config = {
       keyframes: {
         "drift-a": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(-30px, 20px)" } },
         "drift-b": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(25px, -15px)" } },
+        // Hero "scroll down" cue: a gentle bob, transform only.
+        "scroll-cue": { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(6px)" } },
       },
       animation: {
         "drift-a": "drift-a 14s ease-in-out infinite",
         "drift-b": "drift-b 18s ease-in-out infinite",
+        "scroll-cue": "scroll-cue 2.2s ease-in-out infinite",
       },
       colors: {
         // Deep, trustworthy blue — headers, primary buttons, links.

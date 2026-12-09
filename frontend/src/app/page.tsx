@@ -41,7 +41,7 @@ export default async function Home() {
       <Hero videos={heroVideos} />
       <LifeAtAgape slides={slides} />
       <SectionsIntro />
-      <AdmissionsCta />
+      <AdmissionsCta joinPrevious />
     </>
   );
 }

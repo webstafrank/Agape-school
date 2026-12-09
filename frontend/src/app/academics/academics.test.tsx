@@ -38,7 +38,7 @@ describe("Academic section pages", () => {
   it.each(academicSections.map((s) => [s.slug, s] as const))("renders %s from the content layer", async (slug, s) => {
     render(await SectionPage(params(slug)));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(s.name);
-    const areas = screen.getByRole("heading", { name: "Learning areas" }).parentElement!;
+    const areas = screen.getByRole("region", { name: "Learning areas" });
     for (const area of s.learningAreas) {
       expect(within(areas).getByText(area)).toBeInTheDocument();
     }

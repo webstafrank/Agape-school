@@ -1,21 +1,19 @@
+import { homeHero } from "@/content/home";
 import { lifeAtAgape, type Slide } from "@/content/slides";
+import { headingGapClass } from "@/lib/styles";
 import { MediaSlider } from "./MediaSlider";
 import { Reveal } from "./Reveal";
+import { Section } from "./Section";
+import { SectionHeading } from "./SectionHeading";
 
+/** First section under the hero; the hero's scroll cue jumps here. */
 export function LifeAtAgape({ slides = lifeAtAgape.slides }: { slides?: Slide[] }) {
   return (
-    <section aria-labelledby="life-heading" className="bg-surface-muted py-16 sm:py-24">
-      <div className="mx-auto max-w-content px-4 sm:px-6">
-        <Reveal className="max-w-2xl">
-          <h2 id="life-heading" className="text-3xl font-bold sm:text-4xl">
-            {lifeAtAgape.heading}
-          </h2>
-          <p className="mt-4 text-lg text-ink-muted">{lifeAtAgape.lead}</p>
-        </Reveal>
-        <Reveal className="mt-10" delay={0.1}>
-          <MediaSlider slides={slides} label={lifeAtAgape.heading} />
-        </Reveal>
-      </div>
-    </section>
+    <Section id={homeHero.scrollCue.target} labelledBy="life-heading" tone="muted">
+      <SectionHeading id="life-heading" title={lifeAtAgape.heading} lead={lifeAtAgape.lead} />
+      <Reveal className={headingGapClass} delay={0.1}>
+        <MediaSlider slides={slides} label={lifeAtAgape.heading} />
+      </Reveal>
+    </Section>
   );
 }

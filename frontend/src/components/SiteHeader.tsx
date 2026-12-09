@@ -2,11 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { siteMenu } from "@/content/navigation";
 import { portalLink, site } from "@/content/site";
+import { containerClass } from "@/lib/styles";
 import { MobileNavGroup } from "./MobileNavGroup";
 import { NavDropdown } from "./NavDropdown";
+
+/** Past this many pixels of scroll, the header over the home hero turns solid. */
+export const SOLID_AFTER_PX = 8;
+
+function subscribeScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+const scrolledPast = () => window.scrollY > SOLID_AFTER_PX;
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -18,6 +28,10 @@ export function SiteHeader() {
   /** href of the desktop item whose topic menu is showing; only one at a time. */
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // Server render and first paint: not scrolled, so the home header starts transparent.
+  const scrolled = useSyncExternalStore(subscribeScroll, scrolledPast, () => false);
+  // Over the home hero (which starts under the header), until the visitor scrolls or opens the menu.
+  const overlay = pathname === "/" && !scrolled && !open;
 
   // Arriving on a new page closes whatever menu led there.
   const [shownPath, setShownPath] = useState(pathname);
@@ -49,8 +63,20 @@ export function SiteHeader() {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-primary-900 text-ink-inverse shadow-md print:hidden">
-      <div className="mx-auto flex max-w-content items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <header data-overlay={overlay ? "" : undefined} className="sticky top-0 z-40 text-ink-inverse print:hidden">
+      {/* Two background layers crossfade (opacity only), so the switch is smooth:
+          a scrim over the hero that keeps the links readable on any video frame
+          (60% at the links' mid-height; with the hero's lightest tint, 35%, that is
+          74% primary-950 behind every link: 7:1+ for the link text on a white frame), and the solid bar. */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 -z-10 bg-gradient-to-b from-primary-950/80 to-primary-950/40 transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-100" : "opacity-0"}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
+      />
+      <div className={`${containerClass} flex h-16 items-center justify-between gap-4`}>
         <Link
           href="/"
           className="font-display text-lg font-bold leading-tight text-ink-inverse sm:text-xl xl:whitespace-nowrap"
@@ -130,7 +156,7 @@ export function SiteHeader() {
           // Room for every expanded group on a short phone screen: the menu scrolls, the page doesn't.
           className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-primary-800 xl:hidden"
         >
-          <ul className="mx-auto flex max-w-content flex-col gap-1 px-4 py-3 sm:px-6">
+          <ul className={`${containerClass} flex flex-col gap-1 py-3`}>
             {siteMenu.map((item) =>
               item.topics ? (
                 <MobileNavGroup

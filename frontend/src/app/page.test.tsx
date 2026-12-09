@@ -26,6 +26,14 @@ afterEach(() => {
   api.getHeroVideos.mockReset();
 });
 
+/** The <Reveal> wrapper around an element: the nearest ancestor framer-motion styles inline. */
+function revealOf(el: HTMLElement): HTMLElement {
+  let node = el.parentElement;
+  while (node && !node.style.opacity) node = node.parentElement;
+  if (!node) throw new Error("no Reveal wrapper");
+  return node;
+}
+
 function photo(overrides: Partial<GalleryItem>): GalleryItem {
   return {
     id: 1,
@@ -111,6 +119,36 @@ describe("Home page", () => {
     expect(within(hero).getByRole("link", { name: "Apply for admission" })).toHaveAttribute("href", "/admissions");
   });
 
+  it("fills the first screen, starting under the transparent header", async () => {
+    render(await Home());
+    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
+    // Small-viewport height: no jump when a phone's address bar hides; grows if content is taller.
+    expect(hero.className).toMatch(/(^|\s)min-h-svh(\s|$)/);
+    // Pulled up by exactly the header's height (h-16), so it starts at the top of the screen.
+    expect(hero.className).toMatch(/(^|\s)-mt-16(\s|$)/);
+  });
+
+  it("has a scroll cue that jumps to the first section, and stops bobbing under reduced motion", async () => {
+    const { container } = render(await Home());
+    const cue = screen.getByRole("link", { name: "Discover more" });
+    expect(cue).toHaveAttribute("href", "#life-at-agape");
+    const target = container.querySelector("#life-at-agape")!;
+    expect(target).not.toBeNull();
+    expect(within(target as HTMLElement).getByRole("heading", { level: 2, name: "Life at Agape" })).toBeInTheDocument();
+    const bob = cue.querySelector(".animate-scroll-cue")!;
+    expect(bob.className).toContain("motion-reduce:animate-none");
+  });
+
+  it("names the three sections in the hero", async () => {
+    render(await Home());
+    const list = screen.getByRole("list", { name: "Our sections" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Kindergarten",
+      "Primary",
+      "Junior Secondary",
+    ]);
+  });
+
   it("animates content in by default (sections wait until scrolled into view)", async () => {
     render(await Home());
     // The motto is the Largest Contentful Paint: it must be readable at first paint
@@ -121,12 +159,13 @@ describe("Home page", () => {
     // The test IntersectionObserver never fires, so scroll reveals stay hidden.
     const sectionHeading = screen.getByRole("heading", { name: "Three sections, one journey" });
     await new Promise((r) => setTimeout(r, 100));
-    expect(sectionHeading.parentElement).toHaveStyle({ opacity: "0" });
+    expect(revealOf(sectionHeading)).toHaveStyle({ opacity: "0" });
   });
 
   it("drifts the hero glows on the compositor, and stops them under reduced motion", async () => {
-    const { container } = render(await Home());
-    const glows = [...container.querySelectorAll('[aria-hidden="true"].blur-3xl')];
+    render(await Home());
+    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
+    const glows = [...hero.querySelectorAll('[aria-hidden="true"].blur-3xl')];
     expect(glows).toHaveLength(2);
     for (const glow of glows) {
       expect(glow.className).toMatch(/\banimate-drift-[ab]\b/);
@@ -139,7 +178,7 @@ describe("Home page", () => {
     motion.reduce = true;
     render(await Home());
     const hero = screen.getByRole("heading", { level: 1 });
-    const sectionWrapper = screen.getByRole("heading", { name: "Three sections, one journey" }).parentElement!;
+    const sectionWrapper = revealOf(screen.getByRole("heading", { name: "Three sections, one journey" }));
     await waitFor(() => {
       expect(hero).toHaveStyle({ opacity: "1" });
       // Scroll reveals don't wait for the viewport when motion is reduced.

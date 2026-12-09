@@ -4,9 +4,12 @@ import { EventItem } from "@/components/EventItem";
 import { PageHeader } from "@/components/PageHeader";
 import { PostCard } from "@/components/PostCard";
 import { Reveal } from "@/components/Reveal";
+import { Section } from "@/components/Section";
+import { SectionHeading } from "@/components/SectionHeading";
 import { news } from "@/content/news";
 import { getPosts, type PostSummary } from "@/lib/api";
 import { pageMetadata } from "@/lib/metadata";
+import { gridGapClass, headingGapClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: news.title, description: news.lead, path: "/news" });
 
@@ -43,9 +46,9 @@ export default async function NewsPage() {
       <PageHeader title={news.title} lead={news.lead} eyebrow="Stay in touch" />
 
       {sections === null ? (
-        <section className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
+        <Section label={news.title}>
           <EmptyState role="alert">{news.unavailable}</EmptyState>
-        </section>
+        </Section>
       ) : (
         <NewsSections {...sections} />
       )}
@@ -56,15 +59,13 @@ export default async function NewsPage() {
 function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
   return (
     <>
-      <section aria-labelledby={news.upcoming.id} className="bg-surface-muted py-16">
-        <div className="mx-auto max-w-content px-4 sm:px-6">
-          <h2 id={news.upcoming.id} className="text-3xl font-bold">{news.upcoming.heading}</h2>
+      <Section labelledBy={news.upcoming.id} tone="muted">
+        <SectionHeading id={news.upcoming.id} title={news.upcoming.heading} />
+        <div className={headingGapClass}>
           {upcoming.length === 0 ? (
-            <div className="mt-8">
-              <EmptyState>{news.upcoming.empty}</EmptyState>
-            </div>
+            <EmptyState>{news.upcoming.empty}</EmptyState>
           ) : (
-            <ul className="mt-8 grid gap-4 lg:grid-cols-2">
+            <ul className={`grid ${gridGapClass} lg:grid-cols-2`}>
               {upcoming.map((event, i) => (
                 <li key={event.slug}>
                   <Reveal delay={i * 0.06} className="h-full">
@@ -75,26 +76,26 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
             </ul>
           )}
         </div>
-      </section>
+      </Section>
 
-      <section aria-labelledby={news.latest.id} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <h2 id={news.latest.id} className="text-3xl font-bold">{news.latest.heading}</h2>
-        {latest.length === 0 ? (
-          <div className="mt-8">
+      <Section labelledBy={news.latest.id}>
+        <SectionHeading id={news.latest.id} title={news.latest.heading} />
+        <div className={headingGapClass}>
+          {latest.length === 0 ? (
             <EmptyState>{news.latest.empty}</EmptyState>
-          </div>
-        ) : (
-          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {latest.map((post, i) => (
-              <li key={post.slug}>
-                <Reveal delay={(i % 3) * 0.08} className="h-full">
-                  <PostCard post={post} />
-                </Reveal>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          ) : (
+            <ul className={`grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
+              {latest.map((post, i) => (
+                <li key={post.slug}>
+                  <Reveal delay={(i % 3) * 0.08} className="h-full">
+                    <PostCard post={post} />
+                  </Reveal>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Section>
     </>
   );
 }

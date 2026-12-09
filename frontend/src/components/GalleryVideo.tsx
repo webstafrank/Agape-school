@@ -7,7 +7,7 @@ import type { GalleryItem } from "@/lib/api";
  */
 export function GalleryVideo({ video }: { video: GalleryItem }) {
   return (
-    <figure className="h-full overflow-hidden rounded-2xl bg-surface shadow-sm">
+    <figure className="h-full overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-sm">
       <div className="relative aspect-video bg-primary-950">
         {video.youtube_id ? (
           <iframe
@@ -31,7 +31,7 @@ export function GalleryVideo({ video }: { video: GalleryItem }) {
           />
         )}
       </div>
-      <figcaption className="p-4">
+      <figcaption className="p-5">
         <span className="font-bold text-primary-900">{video.title}</span>
         {video.caption && <span className="mt-1 block text-sm text-ink-muted">{video.caption}</span>}
       </figcaption>

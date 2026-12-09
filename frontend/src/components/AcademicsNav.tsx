@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { academicSections } from "@/content/academics";
+import { containerClass } from "@/lib/styles";
 
 /** Tabs linking the Academics overview and each section's page. */
 export function AcademicsNav({ current }: { current?: string }) {
@@ -10,7 +11,7 @@ export function AcademicsNav({ current }: { current?: string }) {
 
   return (
     <nav aria-label="Academics sections" className="border-b border-surface-border bg-surface">
-      <ul className="mx-auto flex max-w-content gap-1 overflow-x-auto px-4 sm:px-6">
+      <ul className={`${containerClass} flex gap-1 overflow-x-auto`}>
         {links.map((link) => {
           const active = link.key === current;
           return (

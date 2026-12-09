@@ -6,7 +6,7 @@ import { admissions } from "@/content/admissions";
 import { siteMenu } from "@/content/navigation";
 import { mainNav } from "@/content/site";
 import { HOVER_CLOSE_MS, HOVER_INTENT_MS, HOVER_INTENT_PX } from "./NavDropdown";
-import { SiteHeader } from "./SiteHeader";
+import { SiteHeader, SOLID_AFTER_PX } from "./SiteHeader";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
@@ -50,6 +50,54 @@ describe("SiteHeader", () => {
     await user.click(within(mobile).getByRole("link", { name: "Admissions" }));
     document.removeEventListener("click", stopNav);
     expect(screen.queryByRole("navigation", { name: "Mobile" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SiteHeader over the home hero", () => {
+  const header = () => screen.getByRole("banner");
+  const isOverlay = () => header().hasAttribute("data-overlay");
+  const scrollTo = (y: number) => {
+    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+    fireEvent.scroll(window);
+  };
+
+  beforeEach(() => {
+    pathname.current = "/";
+    scrollTo(0);
+  });
+  afterEach(() => scrollTo(0));
+
+  it("is transparent at the top of the home page and solid once scrolled", () => {
+    render(<SiteHeader />);
+    expect(isOverlay()).toBe(true);
+    scrollTo(SOLID_AFTER_PX + 1);
+    expect(isOverlay()).toBe(false);
+    scrollTo(0);
+    expect(isOverlay()).toBe(true);
+  });
+
+  it("is solid on every other page, even at the top", () => {
+    pathname.current = "/about";
+    render(<SiteHeader />);
+    expect(isOverlay()).toBe(false);
+  });
+
+  it("turns solid while the mobile menu is open", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(isOverlay()).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Close menu" }));
+    expect(isOverlay()).toBe(true);
+  });
+
+  it("is exactly 4rem tall (the hero pulls itself up by that much) and fades without motion when reduced", () => {
+    render(<SiteHeader />);
+    const bar = within(header()).getByRole("link", { name: "Agape Education Center" }).parentElement!;
+    expect(bar.className).toMatch(/(^|\s)h-16(\s|$)/);
+    const layers = [...header().querySelectorAll(':scope > [aria-hidden="true"]')];
+    expect(layers).toHaveLength(2); // the scrim and the solid bar crossfade
+    for (const layer of layers) expect(layer.className).toContain("motion-reduce:transition-none");
   });
 });
 

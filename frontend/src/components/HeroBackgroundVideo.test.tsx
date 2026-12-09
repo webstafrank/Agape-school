@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HeroVideo } from "@/lib/api";
-import { FADE_MS, HeroBackgroundVideo, MAX_CLIP_MS, STALL_MS } from "./HeroBackgroundVideo";
+import { FADE_MS, HERO_TINT_CLASS, HeroBackgroundVideo, MAX_CLIP_MS, STALL_MS } from "./HeroBackgroundVideo";
 
 // --- Browser state the component reads, controllable per test ----------------
 
@@ -118,12 +118,15 @@ describe("HeroBackgroundVideo", () => {
     expect(playsOf(el)).toBe(1);
   });
 
-  it("puts an 80% tint of the hero gradient over the video, behind the glows", () => {
+  it("puts the contrast tint over the video, behind the glows", () => {
     render(<HeroBackgroundVideo videos={[clipA]} />);
     const layer = must(front()).parentElement!;
     expect(layer.className).toContain("-z-20"); // the glows are -z-10
     const tint = layer.lastElementChild!;
-    expect(tint.className).toContain("bg-gradient-to-br from-primary-950/80 via-primary-900/80 to-primary-700/80");
+    expect(tint.className).toContain(HERO_TINT_CLASS);
+    // Under any text the tint is at least 75% primary-950 (AA on a white frame; see HERO_TINT_CLASS).
+    expect(tint.className).toContain("bg-primary-950/75");
+    expect(tint.className).toContain("lg:from-primary-950/85 lg:via-primary-950/75 lg:via-70%");
     expect(tint.className).toContain("z-20"); // above both video slots
   });
 
