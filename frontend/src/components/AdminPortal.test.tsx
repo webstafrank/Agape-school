@@ -84,7 +84,7 @@ describe("Admin overview", () => {
     expect(await within(tile("Review photos & videos")).findByText("3 waiting for approval")).toBeInTheDocument();
     expect(tile("Add or manage users")).toHaveTextContent("2 students without a class");
     expect(tile("Admissions enquiries")).toHaveTextContent("No new enquiries");
-    expect(tile("Terms & results")).toHaveTextContent("Term 2 2026 · unpublished");
+    expect(tile("Terms & results")).toHaveTextContent("Term 2 2026 · draft");
     expect(tile("Classes & teachers")).toHaveTextContent("9 classes");
     expect(within(actions).getByRole("link", { name: "Review photos & videos" })).toHaveAttribute("href", "/portal/admin/gallery");
     // The description and live hint are read out with the link.

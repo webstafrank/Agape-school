@@ -15,12 +15,14 @@ const loadFees = () => getFees();
 
 export function FeeSummary({ fee }: { fee: FeeRecord }) {
   const paidUp = Number(fee.balance) <= 0;
-  // Sized by its own width (a container query), since it sits in a half-width home card and a
-  // full-width fees page: narrow, one row per figure (label left, amount right); from 32rem, three
-  // tiles with the amount at the bottom, so a wrapped label never pushes its amount out of line.
-  const tile = "flex items-baseline justify-between gap-3 rounded-xl px-4 py-3 @lg:flex-col @lg:items-stretch @lg:justify-start @lg:px-2 @lg:text-center";
+  // Sized by its own width (container queries), since it sits in a third-width home card, a
+  // half-width one and a full-width fees page. Under 20rem: label above amount. From 20rem: one
+  // row per figure (label left, amount right). From 32rem: three tiles, amount at the bottom, so a
+  // wrapped label never pushes its amount out of line. Amounts never break mid-number.
+  const tile =
+    "flex flex-col gap-0.5 rounded-xl px-4 py-3 @xs:flex-row @xs:items-baseline @xs:justify-between @xs:gap-3 @lg:flex-col @lg:items-stretch @lg:justify-start @lg:gap-0 @lg:px-2 @lg:text-center";
   const label = "text-xs font-bold uppercase tracking-wide text-ink-muted";
-  const amount = "font-bold tabular-nums @lg:mt-auto @lg:pt-1";
+  const amount = "whitespace-nowrap font-bold tabular-nums @lg:mt-auto @lg:pt-1";
   return (
     <div className="@container">
       <dl className="grid gap-2 @lg:grid-cols-3 @lg:gap-3">
