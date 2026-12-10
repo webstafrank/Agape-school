@@ -46,7 +46,7 @@ export default function AdmissionsPage() {
       </Section>
 
       <Section labelledBy={admissions.form.id} tone="muted" width="narrow">
-        <div className={`${cardClass} shadow-lg sm:p-10`}>
+        <div className={`${cardClass} shadow-lg`}>
           <span aria-hidden="true" className="mb-4 block h-1.5 w-12 rounded-full bg-accent-400" />
           <h2 id={admissions.form.id} className="text-3xl font-bold tracking-tight sm:text-4xl">{admissions.form.heading}</h2>
           <div className="mt-6">

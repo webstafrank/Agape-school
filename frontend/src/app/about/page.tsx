@@ -18,7 +18,7 @@ export default function AboutPage() {
       {about.draft && <DraftNotice />}
 
       <Section labelledBy={about.story.id}>
-        <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-10">
+        <div className="grid items-start gap-x-10 gap-y-10 sm:gap-y-12 lg:grid-cols-12 lg:gap-y-0">
           <SectionHeading id={about.story.id} title={about.story.heading} className="lg:col-span-4" />
           <Reveal className="lg:col-span-8" delay={0.1}>
             {about.story.paragraphs.map((p) => (
@@ -32,7 +32,7 @@ export default function AboutPage() {
         <div className={`grid ${gridGapClass} md:grid-cols-2`}>
           {[about.mission, about.vision].map((block, i) => (
             <Reveal key={block.heading} delay={i * 0.1} className="h-full">
-              <div className={`${cardClass} relative h-full overflow-hidden sm:p-10`}>
+              <div className={`${cardClass} relative h-full overflow-hidden`}>
                 <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
                 <h2 id={block.id} className="text-2xl font-bold sm:text-3xl">{block.heading}</h2>
                 <p className="mt-4 text-lg leading-relaxed text-ink-muted">{block.text}</p>

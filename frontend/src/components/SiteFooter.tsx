@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { mainNav, site } from "@/content/site";
-import { containerClass } from "@/lib/styles";
+import { containerClass, ctaOnDark } from "@/lib/styles";
 import { PortalEntryLink } from "./PortalEntryLink";
 
 const headingClass = "text-sm font-bold uppercase tracking-widest text-accent-300";
@@ -16,7 +16,7 @@ export function SiteFooter() {
           <p className="font-display text-xl font-bold text-ink-inverse">{site.name}</p>
           <p className="mt-2 font-display text-lg font-bold text-accent-300">{site.motto}</p>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-primary-200">{site.sections.join(" · ")}</p>
-          <PortalEntryLink className="mt-6 inline-flex min-h-11 items-center rounded-full border-2 border-primary-400 px-5 text-sm font-bold text-ink-inverse transition-colors hover:border-accent-400 hover:text-accent-300" />
+          <PortalEntryLink className={`${ctaOnDark} mt-6`} />
         </div>
 
         <nav aria-label="Footer" className="lg:col-span-3">

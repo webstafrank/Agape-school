@@ -8,7 +8,7 @@ import { SectionHeading } from "@/components/SectionHeading";
 import { contact } from "@/content/contact";
 import { site } from "@/content/site";
 import { pageMetadata } from "@/lib/metadata";
-import { arrowLinkClass, cardLinkClass, ctaPrimary, eyebrowClass, gridGapClass } from "@/lib/styles";
+import { arrowLinkClass, cardClass, cardLinkClass, ctaPrimary, eyebrowClass, gridGapClass, headingGapClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: contact.title, description: contact.lead, path: "/contact" });
 
@@ -70,9 +70,9 @@ export default function ContactPage() {
           <div>
             <SectionHeading id={contact.hours.id} title={contact.hours.heading} />
             <Reveal delay={0.05}>
-              <dl className="mt-6 divide-y divide-surface-border rounded-2xl border border-surface-border bg-surface px-6 py-2 shadow-sm sm:px-7">
+              <dl className={`${headingGapClass} ${cardClass} divide-y divide-surface-border`}>
                 {contact.hours.items.map((h) => (
-                  <div key={h.days} className="py-4">
+                  <div key={h.days} className="py-4 first:pt-0 last:pb-0">
                     <dt className="font-bold text-primary-900">{h.days}</dt>
                     <dd className="mt-0.5 text-ink-muted">{h.time}</dd>
                   </div>
@@ -88,7 +88,7 @@ export default function ContactPage() {
           <div className="lg:col-span-2">
             <SectionHeading id={contact.map.id} title={contact.map.heading} />
             <Reveal delay={0.1}>
-              <div className="mt-6 aspect-[4/3] overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-sm sm:aspect-video">
+              <div className={`${headingGapClass} aspect-[4/3] overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-sm sm:aspect-video`}>
                 <iframe
                   src={mapEmbedUrl}
                   title={`Map showing ${site.name}`}

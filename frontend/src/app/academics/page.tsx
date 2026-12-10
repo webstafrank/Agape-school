@@ -37,12 +37,12 @@ export default function AcademicsPage() {
           <div>
             <SectionHeading id={academicsOverview.curriculum.id} title={academicsOverview.curriculum.heading} />
             <Reveal delay={0.05}>
-              <p className="mt-6 text-lg leading-relaxed text-ink-muted">{academicsOverview.curriculum.text}</p>
+              <p className={`${headingGapClass} text-lg leading-relaxed text-ink-muted`}>{academicsOverview.curriculum.text}</p>
             </Reveal>
           </div>
           <div>
             <SectionHeading id={academicsOverview.approach.id} title={academicsOverview.approach.heading} />
-            <ul className="mt-6 space-y-4">
+            <ul className={`${headingGapClass} space-y-4`}>
               {academicsOverview.approach.items.map((item, i) => (
                 <li key={item.title}>
                   <Reveal delay={i * 0.06}>

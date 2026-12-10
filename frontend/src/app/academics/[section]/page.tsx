@@ -61,7 +61,7 @@ export default async function AcademicSectionPage({ params }: Props) {
           <div>
             <SectionHeading id="areas-heading" title="Learning areas" />
             <Reveal delay={0.05}>
-              <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+              <ul className={`${headingGapClass} grid gap-3 sm:grid-cols-2`}>
                 {section.learningAreas.map((area) => (
                   <li key={area} className="flex items-center gap-3 rounded-xl border border-surface-border bg-surface px-4 py-3 shadow-sm">
                     <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-400" />
@@ -74,7 +74,7 @@ export default async function AcademicSectionPage({ params }: Props) {
           <div>
             <SectionHeading id="day-heading" title="A day at school" />
             <Reveal delay={0.05}>
-              <p className="mt-6 text-lg leading-relaxed text-ink-muted">{section.dayAtSchool}</p>
+              <p className={`${headingGapClass} text-lg leading-relaxed text-ink-muted`}>{section.dayAtSchool}</p>
             </Reveal>
             <h3 className="mt-10 text-xl font-bold">Beyond the classroom</h3>
             <ul className="mt-4 flex flex-wrap gap-2">
