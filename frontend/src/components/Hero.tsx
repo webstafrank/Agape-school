@@ -47,13 +47,13 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
         data-hero
         className="relative isolate -mt-16 flex min-h-svh flex-col overflow-hidden bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 text-ink-inverse"
       >
-        {/* Decorative warm glows; drift slowly unless reduced motion is requested.
+        {/* Decorative soft blue glows (gold over navy blends to grey-brown, so the gold stays on rules and buttons); drift slowly unless reduced motion is requested.
             A CSS animation on transform (not framer-motion): these are large blurred
             shapes, and a per-frame JS animation of them cost ~150ms of main-thread
             blocking on a mid-range phone. On the compositor they are painted once. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 -z-10 h-72 w-72 animate-drift-a rounded-full bg-accent-400/25 blur-3xl will-change-transform motion-reduce:animate-none sm:h-96 sm:w-96"
+          className="pointer-events-none absolute -right-24 -top-24 -z-10 h-72 w-72 animate-drift-a rounded-full bg-primary-300/25 blur-3xl will-change-transform motion-reduce:animate-none sm:h-96 sm:w-96"
         />
         <div
           aria-hidden="true"

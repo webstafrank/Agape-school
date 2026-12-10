@@ -34,7 +34,7 @@ export function AdmissionsCta({
         <Reveal className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 px-6 py-12 text-ink-inverse shadow-xl sm:px-10 sm:py-14 lg:px-14">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-16 -top-24 -z-10 h-64 w-64 rounded-full bg-accent-400/25 blur-3xl"
+            className="pointer-events-none absolute -right-16 -top-24 -z-10 h-64 w-64 rounded-full bg-primary-400/30 blur-3xl"
           />
           <div className="flex flex-col items-start gap-8 md:flex-row md:items-center md:justify-between">
             <div className="max-w-2xl">

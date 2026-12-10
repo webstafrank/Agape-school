@@ -1,22 +1,20 @@
 "use client";
 
-import { setupSteps } from "@/content/finance";
 import { bursarPortal as copy, portalHome as home, studentPortal } from "@/content/portal";
-import { financeApi, getAnnouncements, type StaffDetails } from "@/lib/api";
+import { financeApi, getAnnouncements } from "@/lib/api";
 import { formatCents, formatMoney } from "@/lib/money";
 import { monthStart, paymentTotals, schoolToday } from "@/lib/payments";
-import { hintFrom, newThisWeek } from "@/lib/portalHints";
+import { hintFrom } from "@/lib/portalHints";
 import { useApi } from "@/lib/useApi";
-import { nextStep, pricedOfNeeded, useSetupProgress } from "@/lib/useSetupProgress";
+import { nextStep, useSetupProgress } from "@/lib/useSetupProgress";
 import { ActionGrid } from "./ActionGrid";
 import { ActionTile } from "./ActionTile";
 import { AnnouncementPreview } from "./AnnouncementPreview";
 import { AsyncView } from "./AsyncView";
 import { DashboardCard } from "./DashboardCard";
 import { FeeSetupSteps } from "./FeeSetupSteps";
+import { GlanceStat } from "./GlanceStat";
 import { PortalWelcome } from "./PortalWelcome";
-import { useSchoolProfile } from "./PortalProfile";
-import { usePortalUser } from "./PortalShell";
 
 const loadAnnouncements = () => getAnnouncements();
 const loadTodaysPayments = () => {
@@ -28,57 +26,59 @@ const loadMonthsSpending = () => {
   const today = schoolToday();
   return financeApi.expenseSummary({ date_from: monthStart(today), date_to: today });
 };
-const loadActiveCategories = () => financeApi.expenseCategories();
 
 /**
- * Bursar home: who you are, where this term's fee setup stands (and the next step),
- * what you can do (money in, then money out), and school-wide news. Reports join the
- * action grid when they ship.
+ * Bursar home, in the order a bursar's day runs:
+ * 1. Today at a glance: money in today, spending this month (and receipts to chase), this
+ *    term's open invoices, and school-wide news. Each figure links to the page behind it.
+ * 2. Where this term's fee setup stands. Its steps link to fee items, term fees, optional
+ *    items and invoice generation, so those need no tiles of their own.
+ * 3. The four daily jobs. Everything else is one tap away in the sidebar; the home page does
+ *    not repeat it (owner decision, 2026-12-10).
  */
 export function BursarDashboard() {
-  const user = usePortalUser();
   const announcements = useApi(loadAnnouncements);
   const todays = useApi(loadTodaysPayments);
   const spending = useApi(loadMonthsSpending);
-  const categories = useApi(loadActiveCategories);
-  const profile = useSchoolProfile();
   const progress = useSetupProgress();
-  const next = progress.status === "ready" ? nextStep(progress.data) : null;
+  const setupDone = progress.status === "ready" && nextStep(progress.data) === null;
   const a = copy.actions;
   const h = copy.hints;
-  const s = setupSteps.steps;
-  const phone = profile.status === "ready" ? (profile.data.details as StaffDetails | undefined)?.phone : undefined;
+  const g = copy.glance;
 
   return (
     <div className="space-y-10">
       <PortalWelcome />
 
-      <FeeSetupSteps state={progress} />
-
-      <ActionGrid columns={3}>
-        <ActionTile tone={next === "items" ? "featured" : "primary"} {...a.feeItems} hint={hintFrom(progress, (p) => s.items.status(p.activeItems))} />
-        <ActionTile tone={next === "fees" ? "featured" : "primary"} {...a.fees} hint={hintFrom(progress, (p) => s.fees.status(pricedOfNeeded(p), p.gradesNeeded.length))} />
-        <ActionTile {...a.optIns} hint={hintFrom(progress, (p) => s.optIns.status(p.ticks))} />
-        <ActionTile tone={next === "generate" ? "featured" : "primary"} {...a.generate} hint={hintFrom(progress, (p) => s.generate.status(p.invoices, p.studentsToInvoice))} />
-        <ActionTile {...a.invoices} hint={hintFrom(progress, (p) => (p.term ? setupSteps.invoicesFor(p.term.label, p.invoices) : setupSteps.noTerm))} />
-        <ActionTile tone={next === null && progress.status === "ready" ? "featured" : "primary"} {...a.recordPayment} hint={hintFrom(todays, (list) => h.receiptsToday(list.length))} />
-        <ActionTile {...a.payments} hint={hintFrom(todays, (list) => h.receivedToday(formatCents(paymentTotals(list).total)))} />
-        <ActionTile {...a.recordExpense} hint={hintFrom(spending, (sum) => h.spentThisMonth(formatMoney(sum.open_total)))} />
-        <ActionTile {...a.expenses} hint={hintFrom(spending, (sum) => h.receiptsToChase(sum.missing_receipt_count))} />
-        <ActionTile {...a.expenseCategories} hint={hintFrom(categories, (list) => h.activeCategories(list.length))} />
-        <ActionTile {...a.reports} hint={h.reports} />
-        <ActionTile {...a.balances} hint={h.balances} />
-        <ActionTile
-          tone="accent"
-          {...a.announcements}
-          hint={hintFrom(announcements, (items) => h.newThisWeek(newThisWeek(items)))}
-        />
-        <ActionTile {...a.profile} hint={profile.status === "ready" && !phone ? h.addPhone : h.staffId(user.username)} />
-      </ActionGrid>
-
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>
-        <div className="mt-4">
+        <div className="mt-4 space-y-4">
+          <ul className="grid gap-4 sm:grid-cols-3">
+            <li>
+              <GlanceStat
+                href={a.payments.href}
+                label={g.receivedToday}
+                value={hintFrom(todays, (list) => formatCents(paymentTotals(list).total))}
+                hint={todays.status === "ready" ? h.receiptsToday(todays.data.length) : undefined}
+              />
+            </li>
+            <li>
+              <GlanceStat
+                href={a.expenses.href}
+                label={g.spentThisMonth}
+                value={hintFrom(spending, (sum) => formatMoney(sum.open_total))}
+                hint={spending.status === "ready" ? h.receiptsToChase(spending.data.missing_receipt_count) : undefined}
+              />
+            </li>
+            <li>
+              <GlanceStat
+                href={a.invoices.href}
+                label={g.openInvoices}
+                value={hintFrom(progress, (p) => (p.term ? String(p.invoices) : "0"))}
+                hint={progress.status === "ready" ? (progress.data.term?.label ?? g.noTerm) : undefined}
+              />
+            </li>
+          </ul>
           <DashboardCard
             id="card-announcements"
             title={studentPortal.announcements.cardTitle}
@@ -91,6 +91,15 @@ export function BursarDashboard() {
           </DashboardCard>
         </div>
       </section>
+
+      <FeeSetupSteps state={progress} />
+
+      <ActionGrid columns={4}>
+        <ActionTile tone={setupDone ? "featured" : "primary"} {...a.recordPayment} />
+        <ActionTile {...a.invoices} />
+        <ActionTile {...a.recordExpense} />
+        <ActionTile {...a.reports} />
+      </ActionGrid>
     </div>
   );
 }

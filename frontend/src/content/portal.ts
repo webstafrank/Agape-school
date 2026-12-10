@@ -405,6 +405,13 @@ export const staffPortal = {
 /** Bursar portal pages. Finance tools are added here as each one ships (PLAN Phase 5). */
 export const bursarPortal = {
   actions: bursarActions,
+  /** "Today at a glance" figures on the bursar home. */
+  glance: {
+    receivedToday: "Received today",
+    spentThisMonth: "Spent this month",
+    openInvoices: "Open invoices",
+    noTerm: "No term set up yet",
+  },
   hints: {
     newThisWeek: (n: number) => (n === 0 ? "Nothing new this week" : `${n} new this week`),
     receivedToday: (amount: string) => `${amount} received today`,

@@ -47,37 +47,55 @@ describe("BursarDashboard", () => {
     expect(screen.queryByText(/Admission no\.|Not placed in a class|Class teacher/)).not.toBeInTheDocument();
   });
 
-  it("offers only what a bursar can do today, with live hints", async () => {
+  it("offers the four daily jobs and does not repeat the sidebar", async () => {
     render(<BursarDashboard />);
     const actions = screen.getByRole("region", { name: "What you can do" });
     const tiles = within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(tiles).toEqual([
-      "Fee items", "Term fees", "Optional items", "Generate invoices", "Invoices", "Record a payment", "Payments",
-      "Record an expense", "Expenses", "Expense categories",
-      "Payments & expenses", "Balances & arrears",
-      "Announcements", "My profile & password",
-    ]);
+    expect(tiles).toEqual(["Record a payment", "Invoices", "Record an expense", "Payments & expenses"]);
     const hrefs = {
-      "Fee items": "/portal/bursar/fee-items",
-      "Term fees": "/portal/bursar/fees",
-      "Optional items": "/portal/bursar/opt-ins",
-      "Generate invoices": "/portal/bursar/invoices/generate",
-      Invoices: "/portal/bursar/invoices",
       "Record a payment": "/portal/bursar/payments/new",
-      Payments: "/portal/bursar/payments",
+      Invoices: "/portal/bursar/invoices",
       "Record an expense": "/portal/bursar/expenses/new",
-      Expenses: "/portal/bursar/expenses",
-      "Expense categories": "/portal/bursar/expenses/categories",
       "Payments & expenses": "/portal/bursar/reports",
-      "Balances & arrears": "/portal/bursar/reports/balances",
-      Announcements: "/portal/bursar/announcements",
-      "My profile & password": "/portal/bursar/profile",
     };
     for (const [name, href] of Object.entries(hrefs)) {
       expect(within(actions).getByRole("link", { name })).toHaveAttribute("href", href);
     }
+    // Owner decision (2026-12-10): setup pages live in the setup steps, the rest in the sidebar.
+    expect(
+      within(actions).queryByRole("link", { name: /Fee items|Term fees|Optional items|Expense categories|Balances|My profile/ }),
+    ).not.toBeInTheDocument();
     expect(within(actions).queryByRole("link", { name: /results|Timetable|Post an announcement/i })).not.toBeInTheDocument();
-    expect(await within(actions).findByText("Staff ID BURSAR-1")).toBeInTheDocument();
+    await screen.findByText("Fees due Friday");
+  });
+
+  it("puts Today at a glance above the setup steps, and the setup steps above the daily jobs", async () => {
+    render(<BursarDashboard />);
+    const today = screen.getByRole("region", { name: "Today at a glance" });
+    const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
+    const actions = screen.getByRole("region", { name: "What you can do" });
+    expect(today.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByText("Fees due Friday");
+  });
+
+  it("features Record a payment only once the term is fully set up", async () => {
+    finance.setupStatus.mockResolvedValue(
+      setupStatus({ grades_priced: ["grade-4"], grades_with_students: ["grade-4"], open_invoices: 3, students_to_invoice: 0 }),
+    );
+    render(<BursarDashboard />);
+    const tile = screen.getByRole("link", { name: "Record a payment" }).closest("li")!;
+    expect(tile.className).not.toContain("bg-primary-800"); // not while setup is loading
+    await vi.waitFor(() => expect(tile.className).toContain("bg-primary-800"));
+  });
+
+  it("does not feature Record a payment while setup still has a next step", async () => {
+    finance.setupStatus.mockResolvedValue(setupStatus({ active_items: 0 }));
+    render(<BursarDashboard />);
+    const steps = screen.getByRole("navigation", { name: "Setting up a term's fees" });
+    await within(steps).findByText("Progress for Term 2 2027");
+    const tile = screen.getByRole("link", { name: "Record a payment" }).closest("li")!;
+    expect(tile.className).not.toContain("bg-primary-800");
   });
 
   it("shows the term's setup steps and points at the next one", async () => {
@@ -95,9 +113,8 @@ describe("BursarDashboard", () => {
     expect(fees).toHaveTextContent("1 of 1 grades with students priced");
     expect(fees).toHaveTextContent("Done");
     expect(within(steps).getByRole("link", { name: /Fee items/ })).toHaveTextContent("Done");
-    // The tile for the next step carries a live hint.
-    const tile = screen.getByRole("link", { name: "Generate invoices" }).closest("li")!;
-    expect(within(tile).getByText("Not generated yet. 3 students to bill")).toBeInTheDocument();
+    // The next step carries its live status.
+    expect(generate).toHaveTextContent("Not generated yet. 3 students to bill");
     // One count-only request for the whole strip, not the fee table or invoice list.
     expect(finance.setupStatus).toHaveBeenCalledWith(2);
     expect(finance.feeStructures).not.toHaveBeenCalled();
@@ -136,13 +153,14 @@ describe("BursarDashboard", () => {
     expect(within(generate).getByText("Next step")).toBeInTheDocument();
   });
 
-  it("shows today's receipts and takings on the payment tiles", async () => {
+  it("shows today's takings and receipt count at a glance, linked to Payments", async () => {
     finance.payments.mockResolvedValue([payment({ id: 1, amount: "0.10" }), payment({ id: 2, amount: "18500.20" })]);
     render(<BursarDashboard />);
-    const record = screen.getByRole("link", { name: "Record a payment" }).closest("li")!;
-    expect(await within(record).findByText("2 receipts today")).toBeInTheDocument();
-    const list = screen.getByRole("link", { name: "Payments" }).closest("li")!;
-    expect(within(list).getByText("KES 18,500.30 received today")).toBeInTheDocument();
+    const today = screen.getByRole("region", { name: "Today at a glance" });
+    const stat = within(today).getByRole("link", { name: /Received today/ });
+    expect(stat).toHaveAttribute("href", "/portal/bursar/payments");
+    expect(await within(stat).findByText("KES 18,500.30")).toBeInTheDocument();
+    expect(within(stat).getByText("2 receipts today")).toBeInTheDocument();
     // Today's open payments only: one request, void ones left out by the server.
     expect(finance.payments).toHaveBeenCalledTimes(1);
     const [filters] = finance.payments.mock.calls[0];
@@ -150,44 +168,47 @@ describe("BursarDashboard", () => {
     expect(filters.date_from).toBe(filters.date_to);
   });
 
-  it("shows this month's spending, receipts to chase and active categories on the money-out tiles", async () => {
+  it("shows this month's spending and receipts to chase at a glance, linked to Expenses", async () => {
     finance.expenseSummary.mockResolvedValue(
       expenseSummary({ count: 5, open_count: 4, open_total: "0.30", voided_count: 1, missing_receipt_count: 2, missing_receipt_total: "0.10" }),
     );
     render(<BursarDashboard />);
-    const record = screen.getByRole("link", { name: "Record an expense" }).closest("li")!;
+    const stat = screen.getByRole("link", { name: /Spent this month/ });
+    expect(stat).toHaveAttribute("href", "/portal/bursar/expenses");
     // Summed by the server as Decimal; shown exactly, never via a float.
-    expect(await within(record).findByText("KES 0.30 spent this month")).toBeInTheDocument();
-    const list = screen.getByRole("link", { name: "Expenses" }).closest("li")!;
-    expect(within(list).getByText("2 receipts to chase this month")).toBeInTheDocument();
-    const cats = screen.getByRole("link", { name: "Expense categories" }).closest("li")!;
-    expect(await within(cats).findByText("3 active categories")).toBeInTheDocument();
-    // One summary request for this month (1st to today), and the active categories only.
+    expect(await within(stat).findByText("KES 0.30")).toBeInTheDocument();
+    expect(within(stat).getByText("2 receipts to chase this month")).toBeInTheDocument();
+    // One summary request for this month (1st to today); no expense list, no category request.
     expect(finance.expenseSummary).toHaveBeenCalledTimes(1);
     const [filters] = finance.expenseSummary.mock.calls[0];
     expect(filters.date_from).toBe(`${filters.date_to.slice(0, 8)}01`);
     expect(finance.expenses).not.toHaveBeenCalled();
-    expect(finance.expenseCategories).toHaveBeenCalledWith();
+    expect(finance.expenseCategories).not.toHaveBeenCalled();
   });
 
   it("says when nothing needs chasing", async () => {
     render(<BursarDashboard />);
-    const list = screen.getByRole("link", { name: "Expenses" }).closest("li")!;
-    expect(await within(list).findByText("No receipts to chase this month")).toBeInTheDocument();
+    const stat = screen.getByRole("link", { name: /Spent this month/ });
+    expect(await within(stat).findByText("No receipts to chase this month")).toBeInTheDocument();
   });
 
-  it("counts this term's open invoices on the Invoices tile", async () => {
+  it("counts this term's open invoices at a glance, linked to Invoices", async () => {
     finance.setupStatus.mockResolvedValue(setupStatus({ grades_priced: ["grade-4"], open_invoices: 2 }));
     render(<BursarDashboard />);
-    const tile = screen.getByRole("link", { name: "Invoices" }).closest("li")!;
-    expect(await within(tile).findByText("Term 2 2027: 2 open invoices")).toBeInTheDocument();
+    const today = screen.getByRole("region", { name: "Today at a glance" });
+    const stat = within(today).getByRole("link", { name: /Open invoices/ });
+    expect(stat).toHaveAttribute("href", "/portal/bursar/invoices");
+    expect(await within(stat).findByText("2")).toBeInTheDocument();
+    expect(within(stat).getByText("Term 2 2027")).toBeInTheDocument();
   });
 
-  it("nudges a bursar with no phone on file to add one", async () => {
+  it("shows a missing phone number in the welcome card (the profile page is in the sidebar, not a tile)", async () => {
     api.getSchoolProfile.mockResolvedValue({ ...PROFILE, details: { staff_number: "", phone: "" } });
     render(<BursarDashboard />);
-    const profile = screen.getByRole("link", { name: "My profile & password" }).closest("li")!;
-    expect(await within(profile).findByText("Add your phone number")).toBeInTheDocument();
+    const summary = screen.getByRole("region", { name: "Your details" });
+    await within(summary).findByText("Finance office");
+    expect(within(summary).getByText("Phone:", { selector: "dt" }).nextElementSibling).toHaveTextContent("Not recorded");
+    expect(within(summary).getByRole("link", { name: /My profile/ })).toHaveAttribute("href", "/portal/bursar/profile");
   });
 
   it("shows school-wide announcements and links to the full list", async () => {
@@ -200,10 +221,10 @@ describe("BursarDashboard", () => {
   it("keeps working when announcements fail to load", async () => {
     api.getAnnouncements.mockRejectedValue(new TypeError("fetch failed"));
     render(<BursarDashboard />);
-    const actions = screen.getByRole("region", { name: "What you can do" });
-    const tile = within(actions).getByRole("link", { name: "Announcements" }).closest("li")!;
-    expect(await within(tile).findByText("Couldn't load")).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Latest announcements" });
+    expect(await within(card).findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(await screen.findByText("Finance office")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Record a payment" })).toBeInTheDocument();
   });
 
   it("has no accessibility violations", async () => {

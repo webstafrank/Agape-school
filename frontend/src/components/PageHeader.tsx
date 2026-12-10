@@ -12,10 +12,10 @@ type PageHeaderProps = {
 export function PageHeader({ title, lead, eyebrow, children }: PageHeaderProps) {
   return (
     <header className="relative isolate overflow-hidden bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 text-ink-inverse">
-      {/* A still echo of the hero's warm glow (no motion, nothing to reduce). */}
+      {/* A still echo of the hero's soft glow (no motion, nothing to reduce). */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-28 -z-10 h-72 w-72 rounded-full bg-accent-400/20 blur-3xl sm:h-96 sm:w-96"
+        className="pointer-events-none absolute -right-20 -top-28 -z-10 h-72 w-72 rounded-full bg-primary-400/30 blur-3xl sm:h-96 sm:w-96"
       />
       <div className={`${containerClass} py-14 sm:py-20 lg:py-24`}>
         {eyebrow && (

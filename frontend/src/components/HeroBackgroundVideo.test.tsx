@@ -91,7 +91,51 @@ describe("HeroBackgroundVideo", () => {
   });
 
   it("never names a video in the server HTML", () => {
-    expect(renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />)).toBe("");
+    const html = renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    expect(html).not.toContain("<video");
+    expect(html).not.toContain(clipA.url);
+    expect(html).not.toContain(clipB.url);
+    // Without any poster there is nothing to show before load.
+    expect(renderToString(<HeroBackgroundVideo videos={[clipA, clipC]} />)).toBe("");
+  });
+
+  it("server-renders the first poster still under the tint, so the hero is never bare navy", () => {
+    const html = renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    expect(html).toContain(clipB.poster_url);
+    expect(html).toContain("bg-primary-950/75");
+  });
+
+  it("shows the poster still under the tint for reduced motion, with no video and no Pause button", () => {
+    env.reduce = true;
+    render(<HeroBackgroundVideo videos={[clipA, clipB]} />);
+    expect(videos()).toHaveLength(0);
+    const still = screen.getByTestId("hero-still");
+    expect(still).toHaveAttribute("aria-hidden", "true");
+    expect(still.className).toContain("-z-20"); // same layer as the video, behind the glows
+    const img = still.querySelector("img")!;
+    expect(img).toHaveAttribute("src", clipB.poster_url); // exact URL: one fetch, reused by <video poster>
+    expect(img).toHaveAttribute("alt", "");
+    expect(still.lastElementChild!.className).toContain(HERO_TINT_CLASS);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows the poster still when the browser asks to save data", () => {
+    env.saveData = true;
+    render(<HeroBackgroundVideo videos={[clipB]} />);
+    expect(videos()).toHaveLength(0);
+    expect(screen.getByTestId("hero-still").querySelector("img")).toHaveAttribute("src", clipB.poster_url);
+  });
+
+  it("swaps the still for the video once the page has loaded", () => {
+    env.readyState = "interactive";
+    render(<HeroBackgroundVideo videos={[clipB]} />);
+    expect(screen.getByTestId("hero-still")).toBeInTheDocument();
+    env.readyState = "complete";
+    act(() => {
+      window.dispatchEvent(new Event("load"));
+    });
+    expect(screen.queryByTestId("hero-still")).toBeNull();
+    expect(must(front())).toHaveAttribute("poster", clipB.poster_url);
   });
 
   it("loads nothing before the window load event, then plays one clip muted, inline, without controls", () => {
@@ -283,7 +327,9 @@ describe("HeroBackgroundVideo", () => {
     expect(back()).toBeNull(); // A and C are out of the rotation
     expect(front()).toHaveAttribute("loop"); // one clip left
     fireEvent.error(must(front()));
-    expect(container).toBeEmptyDOMElement();
+    expect(videos()).toHaveLength(0);
+    // No video left: the poster still (B is the clip with one) takes its place, never a bare panel.
+    expect(container.querySelector("img")).toHaveAttribute("src", clipB.poster_url);
   });
 
   it("removes the video entirely when the browser blocks autoplay (NotAllowedError)", async () => {
@@ -292,7 +338,8 @@ describe("HeroBackgroundVideo", () => {
     await flush();
     expect(videos()).toHaveLength(0); // nothing left to keep downloading
     expect(screen.queryByRole("button")).toBeNull();
-    expect(container).toBeEmptyDOMElement();
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByTestId("hero-still").querySelector("img")).toHaveAttribute("src", clipB.poster_url);
   });
 
   it("ignores an interrupted play() (AbortError) and skips a clip whose play() fails otherwise", async () => {

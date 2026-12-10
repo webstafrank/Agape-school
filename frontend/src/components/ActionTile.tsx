@@ -49,7 +49,8 @@ export function ActionTile({
   icon: PortalIconName;
   label: string;
   description: string;
-  hint: string;
+  /** Live status line. Optional: a home page whose figures sit in "Today at a glance" leaves it out. */
+  hint?: string;
   tone?: Tone;
   className?: string;
   children?: ReactNode;
@@ -70,7 +71,7 @@ export function ActionTile({
         <h3 className={`text-lg font-bold sm:text-xl ${t.title}`}>
           <Link
             href={href}
-            aria-describedby={`${id}-desc ${id}-hint`}
+            aria-describedby={hint ? `${id}-desc ${id}-hint` : `${id}-desc`}
             className="after:absolute after:inset-0 after:rounded-3xl"
           >
             {head}
@@ -84,9 +85,12 @@ export function ActionTile({
           </Link>
         </h3>
         <p id={`${id}-desc`} className={`mt-1 ${t.text}`}>{description}</p>
-        <p className="mt-3">
-          <span id={`${id}-hint`} className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${t.chip}`}>{hint}</span>
-        </p>
+        {hint && (
+          <p className="mt-3">
+            {/* A tag, not a pill: rounded-lg wraps cleanly onto a second line where a full pill turns into a blob. */}
+            <span id={`${id}-hint`} className={`inline-block rounded-lg px-3 py-1 text-sm font-bold leading-snug ${t.chip}`}>{hint}</span>
+          </p>
+        )}
         {children && <div className="mt-4">{children}</div>}
       </div>
     </li>
