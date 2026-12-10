@@ -422,6 +422,7 @@ export const bursarPortal = {
     receiptsToday: (n: number) => (n === 0 ? "No receipts yet today" : `${n} receipt${n === 1 ? "" : "s"} today`),
     spentThisMonth: (amount: string) => `${amount} spent this month`,
     receiptsToChase: (n: number) => (n === 0 ? "No receipts to chase this month" : `${n} receipt${n === 1 ? "" : "s"} to chase this month`),
+    noExpensesThisMonth: "No expenses recorded this month",
     activeCategories: (n: number) => (n === 0 ? "No categories yet" : `${n} active categor${n === 1 ? "y" : "ies"}`),
     staffId: (id: string) => `Staff ID ${id}`,
     addPhone: "Add your phone number",
@@ -446,9 +447,10 @@ export const adminPortal = {
     people: (students: number, staff: number) => `${students} students · ${staff} staff`,
     unplaced: (n: number) => `${n} student${n === 1 ? "" : "s"} without a class`,
     classes: (n: number) => `${n} class${n === 1 ? "" : "es"}`,
-    currentTerm: (label: string, published: boolean) => `${label}: ${published ? "results published" : "results not published"}`,
+    // Short enough for one line on a quarter-width tile (round-4 review: two-line tags read as blobs).
+    currentTerm: (label: string, published: boolean) => `${label} · ${published ? "published" : "unpublished"}`,
     noCurrentTerm: "No current term set",
-    everyone: "Everyone in the school",
+    everyone: "Whole school",
     finance: "Read only",
   },
   summary: {

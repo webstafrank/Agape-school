@@ -55,8 +55,9 @@ export function AdminTerms() {
       <section aria-labelledby="add-term-heading" className={`${panelClass} h-fit`}>
         <h2 id="add-term-heading" className="text-2xl font-bold">{copy.addTitle}</h2>
         <form onSubmit={onCreate} className="mt-4 space-y-4">
-          {/* One column on phones: two date pickers side by side were cramped at 375px. */}
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* One field per row at every width: the form sits in a narrow column beside the term
+              list, where two date pickers side by side were cramped (141px inputs at 1280). */}
+          <div className="grid gap-4">
             <div className={fieldCellClass}>
               <label htmlFor="term-year" className={labelClass}>{copy.year}</label>
               <p id="term-year-hint" className={hintClass}>{copy.yearHint}</p>

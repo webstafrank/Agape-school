@@ -1,4 +1,5 @@
 import type { GalleryItem } from "@/lib/api";
+import { cardPaddingClass } from "@/lib/styles";
 
 /**
  * One gallery video. Lazy-loaded and never autoplays: YouTube uses the
@@ -31,7 +32,7 @@ export function GalleryVideo({ video }: { video: GalleryItem }) {
           />
         )}
       </div>
-      <figcaption className="p-5">
+      <figcaption className={cardPaddingClass}>
         <span className="font-bold text-primary-900">{video.title}</span>
         {video.caption && <span className="mt-1 block text-sm text-ink-muted">{video.caption}</span>}
       </figcaption>

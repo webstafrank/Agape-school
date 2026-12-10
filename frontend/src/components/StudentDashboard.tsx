@@ -2,7 +2,8 @@
 
 import { portalHome as home, studentPortal as copy } from "@/content/portal";
 import { getAnnouncements, getFees, getResults, getTimetable } from "@/lib/api";
-import { formatKes, formatScore, schoolWeekday } from "@/lib/format";
+import { formatScore, schoolWeekday } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 import { hintFrom, lessonsOn, newThisWeek } from "@/lib/portalHints";
 import { groupByTerm } from "@/lib/results";
 import { useApi } from "@/lib/useApi";
@@ -66,7 +67,7 @@ export function StudentDashboard() {
           hint={hintFrom(fees, (records) => {
             const latest = records[0];
             if (!latest) return h.noFees;
-            return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatKes(latest.balance));
+            return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatMoney(latest.balance));
           })}
         />
         <ActionTile
@@ -94,60 +95,65 @@ export function StudentDashboard() {
             </AsyncView>
           </DashboardCard>
 
-          <div className="-mb-6 md:columns-2 md:gap-6 [&>*]:mb-6 [&>*]:break-inside-avoid">
-            <DashboardCard id="card-results" title={copy.results.cardTitle} href="/portal/student/results" linkLabel={copy.results.viewAll}>
-              <AsyncView state={results} reload={results.reload}>
-                {(data) => {
-                  const latest = groupByTerm(data)[0];
-                  if (!latest) return <p className="text-ink-muted">{copy.results.empty}</p>;
-                  return (
-                    <>
-                      <p className="text-ink-muted">
-                        {latest.label} · {copy.results.average} <strong className="text-primary-900">{latest.average}</strong>
-                      </p>
-                      <ul className="mt-3 divide-y divide-surface-border">
-                        {latest.results.map((r) => (
-                          <li key={r.id} className="flex items-center justify-between gap-3 py-2">
-                            <span className="font-semibold text-primary-900">{r.subject_name}</span>
-                            <span className="flex items-center gap-3">
-                              <span className="font-bold tabular-nums">{formatScore(r.score)}</span>
-                              <LevelBadge level={r.level} label={r.level_label} />
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  );
-                }}
-              </AsyncView>
-            </DashboardCard>
+          {/* Two stacks, not a row grid or CSS columns: results (long) on one side, fees and
+              announcements on the other, so neither side leaves an empty slot. */}
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <div className="space-y-6">
+              <DashboardCard id="card-results" title={copy.results.cardTitle} href="/portal/student/results" linkLabel={copy.results.viewAll}>
+                <AsyncView state={results} reload={results.reload}>
+                  {(data) => {
+                    const latest = groupByTerm(data)[0];
+                    if (!latest) return <p className="text-ink-muted">{copy.results.empty}</p>;
+                    return (
+                      <>
+                        <p className="text-ink-muted">
+                          {latest.label} · {copy.results.average} <strong className="text-primary-900">{latest.average}</strong>
+                        </p>
+                        <ul className="mt-3 divide-y divide-surface-border">
+                          {latest.results.map((r) => (
+                            <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                              <span className="font-semibold text-primary-900">{r.subject_name}</span>
+                              <span className="flex items-center gap-3">
+                                <span className="font-bold tabular-nums">{formatScore(r.score)}</span>
+                                <LevelBadge level={r.level} label={r.level_label} />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    );
+                  }}
+                </AsyncView>
+              </DashboardCard>
+            </div>
+            <div className="space-y-6">
+              <DashboardCard id="card-fees" title={copy.fees.cardTitle} href="/portal/student/fees" linkLabel={copy.fees.viewAll}>
+                <AsyncView state={fees} reload={fees.reload}>
+                  {(records) => {
+                    const latest = records[0];
+                    if (!latest) return <p className="text-ink-muted">{copy.fees.empty}</p>;
+                    return (
+                      <>
+                        <p className="mb-3 text-ink-muted">{latest.term_label}</p>
+                        <FeeSummary fee={latest} />
+                        {Number(latest.balance) <= 0 && <p className="mt-3 font-semibold text-primary-800">{copy.fees.fullyPaid}</p>}
+                      </>
+                    );
+                  }}
+                </AsyncView>
+              </DashboardCard>
 
-            <DashboardCard
-              id="card-announcements"
-              title={copy.announcements.cardTitle}
-              href="/portal/student/announcements"
-              linkLabel={copy.announcements.viewAll}
-            >
-              <AsyncView state={announcements} reload={announcements.reload}>
-                {(items) => <AnnouncementPreview items={items} />}
-              </AsyncView>
-            </DashboardCard>
-
-            <DashboardCard id="card-fees" title={copy.fees.cardTitle} href="/portal/student/fees" linkLabel={copy.fees.viewAll}>
-              <AsyncView state={fees} reload={fees.reload}>
-                {(records) => {
-                  const latest = records[0];
-                  if (!latest) return <p className="text-ink-muted">{copy.fees.empty}</p>;
-                  return (
-                    <>
-                      <p className="mb-3 text-ink-muted">{latest.term_label}</p>
-                      <FeeSummary fee={latest} />
-                      {Number(latest.balance) <= 0 && <p className="mt-3 font-semibold text-primary-800">{copy.fees.fullyPaid}</p>}
-                    </>
-                  );
-                }}
-              </AsyncView>
-            </DashboardCard>
+              <DashboardCard
+                id="card-announcements"
+                title={copy.announcements.cardTitle}
+                href="/portal/student/announcements"
+                linkLabel={copy.announcements.viewAll}
+              >
+                <AsyncView state={announcements} reload={announcements.reload}>
+                  {(items) => <AnnouncementPreview items={items} />}
+                </AsyncView>
+              </DashboardCard>
+            </div>
           </div>
         </div>
       </section>

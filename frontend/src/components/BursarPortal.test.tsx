@@ -187,9 +187,17 @@ describe("BursarDashboard", () => {
   });
 
   it("says when nothing needs chasing", async () => {
+    finance.expenseSummary.mockResolvedValue(expenseSummary({ count: 2, open_count: 2, open_total: "500.00", missing_receipt_count: 0 }));
     render(<BursarDashboard />);
     const stat = screen.getByRole("link", { name: /Spent this month/ });
     expect(await within(stat).findByText("No receipts to chase this month")).toBeInTheDocument();
+  });
+
+  it("says no expenses were recorded when nothing was spent this month", async () => {
+    render(<BursarDashboard />);
+    const stat = screen.getByRole("link", { name: /Spent this month/ });
+    expect(await within(stat).findByText("No expenses recorded this month")).toBeInTheDocument();
+    expect(within(stat).queryByText(/receipts to chase/)).not.toBeInTheDocument();
   });
 
   it("counts this term's open invoices at a glance, linked to Invoices", async () => {

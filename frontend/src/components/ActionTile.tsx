@@ -62,7 +62,7 @@ export function ActionTile({
   const [head, tail] = cut < 0 ? ["", label] : [label.slice(0, cut + 1), label.slice(cut + 1)];
   return (
     <li
-      className={`group relative flex gap-4 rounded-3xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-accent-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex-col sm:p-6 ${t.card} ${className}`}
+      className={`group relative flex flex-wrap gap-4 rounded-3xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-accent-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex-col sm:p-6 ${t.card} ${className}`}
     >
       <span className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-14 sm:w-14 ${t.icon}`}>
         <PortalIcon name={icon} className="h-7 w-7" />
@@ -91,8 +91,10 @@ export function ActionTile({
             <span id={`${id}-hint`} className={`inline-block rounded-lg px-3 py-1 text-sm font-bold leading-snug ${t.chip}`}>{hint}</span>
           </p>
         )}
-        {children && <div className="mt-4">{children}</div>}
       </div>
+      {/* Full tile width, not the indented text column beside the icon: on phones the tile is a
+          row, and chips squeezed into that column stacked one per line. */}
+      {children && <div className="w-full">{children}</div>}
     </li>
   );
 }

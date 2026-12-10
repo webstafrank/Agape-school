@@ -67,7 +67,13 @@ export function BursarDashboard() {
                 href={a.expenses.href}
                 label={g.spentThisMonth}
                 value={hintFrom(spending, (sum) => formatMoney(sum.open_total))}
-                hint={spending.status === "ready" ? h.receiptsToChase(spending.data.missing_receipt_count) : undefined}
+                hint={
+                  spending.status !== "ready"
+                    ? undefined
+                    : spending.data.open_count === 0
+                      ? h.noExpensesThisMonth
+                      : h.receiptsToChase(spending.data.missing_receipt_count)
+                }
               />
             </li>
             <li>

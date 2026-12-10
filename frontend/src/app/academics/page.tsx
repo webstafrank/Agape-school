@@ -33,41 +33,35 @@ export default function AcademicsPage() {
         </ul>
       </Section>
 
-      <Section labelledBy={academicsOverview.curriculum.id} tone="muted">
-        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
-          <div>
-            <SectionHeading id={academicsOverview.curriculum.id} title={academicsOverview.curriculum.heading} />
-            <Reveal delay={0.05}>
-              <p className={`${headingGapClass} text-lg leading-relaxed text-ink-muted`}>{academicsOverview.curriculum.text}</p>
-            </Reveal>
-          </div>
-          <div>
-            <SectionHeading id={academicsOverview.approach.id} title={academicsOverview.approach.heading} />
-            <ul className={`${headingGapClass} space-y-4`}>
-              {academicsOverview.approach.items.map((item, i) => (
-                <li key={item.title}>
-                  <Reveal delay={i * 0.06}>
-                    <div className={`${cardClass} flex gap-4`}>
-                      <span
-                        aria-hidden="true"
-                        className={stepBadgeClass}
-                      >
-                        {i + 1}
-                      </span>
-                      <div>
-                        <h3 className="text-xl font-bold">{item.title}</h3>
-                        <p className="mt-1 leading-relaxed text-ink-muted">{item.text}</p>
-                      </div>
-                    </div>
-                  </Reveal>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+      <Section labelledBy={academicsOverview.curriculum.id} tone="muted" width="narrow">
+        <SectionHeading id={academicsOverview.curriculum.id} title={academicsOverview.curriculum.heading} />
+        <Reveal delay={0.05}>
+          <p className={`${headingGapClass} text-lg leading-relaxed text-ink-muted`}>{academicsOverview.curriculum.text}</p>
+        </Reveal>
       </Section>
 
-      <AdmissionsCta />
+      {/* Its own section, with step cards like the admissions steps: side by side with the
+          curriculum paragraph it left a tall empty column under the paragraph. */}
+      <Section labelledBy={academicsOverview.approach.id}>
+        <SectionHeading id={academicsOverview.approach.id} title={academicsOverview.approach.heading} />
+        <ol className={`${headingGapClass} grid ${gridGapClass} md:grid-cols-3`}>
+          {academicsOverview.approach.items.map((item, i) => (
+            <li key={item.title}>
+              <Reveal delay={i * 0.08} className="h-full">
+                <div className={`${cardClass} h-full`}>
+                  <span aria-hidden="true" className={stepBadgeClass}>
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-5 text-xl font-bold">{item.title}</h3>
+                  <p className="mt-2 leading-relaxed text-ink-muted">{item.text}</p>
+                </div>
+              </Reveal>
+            </li>
+          ))}
+        </ol>
+      </Section>
+
+      <AdmissionsCta joinPrevious />
     </>
   );
 }

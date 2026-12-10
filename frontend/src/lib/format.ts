@@ -58,12 +58,6 @@ export function formatClock(hms: string): string {
   return `${hour}:${String(m).padStart(2, "0")} ${suffix}`;
 }
 
-const kes = new Intl.NumberFormat(site.locale, { style: "currency", currency: "KES", maximumFractionDigits: 0 });
-
-/** "17500.00" → "Ksh 17,500" style amount in Kenyan shillings. */
-export function formatKes(amount: string | number): string {
-  return kes.format(Number(amount));
-}
 
 /** "81.00" → "81", "77.50" → "77.5". */
 export function formatScore(score: string): string {

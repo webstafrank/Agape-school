@@ -51,6 +51,15 @@ describe("public spacing system", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("C4: media cards pad their caption/text with cardPaddingClass, like every other card", () => {
+    // Round 4: the gallery video caption kept p-5 (20px) while photo captions had the shared 24/28px.
+    for (const name of ["GalleryPhoto", "GalleryVideo", "PostCard"]) {
+      const src = read(join(SRC, "components", `${name}.tsx`));
+      expect(src, name).toContain("cardPaddingClass");
+      expect(src, name).not.toMatch(/<(?:figcaption|div)[^>]*className="(?:[^"]*\s)?p-\d/);
+    }
+  });
+
   it("C4: public cards never override the shared card padding", () => {
     const offenders: string[] = [];
     for (const p of SCANNED) {
