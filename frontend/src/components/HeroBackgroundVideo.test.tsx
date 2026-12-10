@@ -91,18 +91,7 @@ describe("HeroBackgroundVideo", () => {
   });
 
   it("never names a video in the server HTML", () => {
-    const html = renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />);
-    expect(html).not.toContain("<video");
-    expect(html).not.toContain(clipA.url);
-    expect(html).not.toContain(clipB.url);
-    // Without any poster there is nothing to show before load.
-    expect(renderToString(<HeroBackgroundVideo videos={[clipA, clipC]} />)).toBe("");
-  });
-
-  it("server-renders the first poster still under the tint, so the hero is never bare navy", () => {
-    const html = renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />);
-    expect(html).toContain(clipB.poster_url);
-    expect(html).toContain("bg-primary-950/75");
+    expect(renderToString(<HeroBackgroundVideo videos={[clipA, clipB]} />)).toBe("");
   });
 
   it("shows the poster still under the tint for reduced motion, with no video and no Pause button", () => {
@@ -119,11 +108,10 @@ describe("HeroBackgroundVideo", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("shows the poster still when the browser asks to save data", () => {
+  it("shows neither video nor still when the browser asks to save data", () => {
     env.saveData = true;
-    render(<HeroBackgroundVideo videos={[clipB]} />);
-    expect(videos()).toHaveLength(0);
-    expect(screen.getByTestId("hero-still").querySelector("img")).toHaveAttribute("src", clipB.poster_url);
+    const { container } = render(<HeroBackgroundVideo videos={[clipB]} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("swaps the still for the video once the page has loaded", () => {

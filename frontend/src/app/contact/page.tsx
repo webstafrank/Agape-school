@@ -18,8 +18,9 @@ const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${mapQ
 
 const methods = [
   { label: "Call us", value: site.contact.phone, href: `tel:${site.contact.phone.replace(/\s/g, "")}` },
-  { label: "Email us", value: site.contact.email, href: `mailto:${site.contact.email}` },
   { label: "Visit us", value: site.contact.address, href: directionsUrl, external: true },
+  // Last, so on tablets it takes a full row: the email address is too long to fit on one line in half a row.
+  { label: "Email us", value: site.contact.email, href: `mailto:${site.contact.email}`, wide: true },
 ];
 
 /** An email wraps after its "@" (a natural break) before it would break mid-word. */
@@ -42,11 +43,11 @@ export default function ContactPage() {
       {contact.draft && <DraftNotice />}
 
       <Section id={contact.details.id} label={contact.details.heading}>
-        <ul className={`grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
+        <ul className={`grid ${gridGapClass} sm:grid-cols-2 xl:grid-cols-3`}>
           {methods.map((m, i) => (
             // min-w-0: a grid item is as wide as its longest word by default, so the email
             // address pushed the card off a 375px screen. Now it wraps.
-            <li key={m.label} className="min-w-0">
+            <li key={m.label} className={`min-w-0 ${m.wide ? "sm:col-span-2 xl:col-span-1" : ""}`}>
               <Reveal delay={i * 0.08} className="h-full">
                 <a
                   href={m.href}
@@ -55,7 +56,8 @@ export default function ContactPage() {
                 >
                   <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
                   <span className={`${eyebrowClass} text-accent-700`}>{m.label}</span>
-                  <span className="mt-2 text-xl font-bold text-primary-900 [overflow-wrap:anywhere] group-hover:underline">
+                  {/* 18px: measured, the email fits one line at 375 and in a third of the row at 1280. */}
+                  <span className="mt-2 text-lg font-bold text-primary-900 [overflow-wrap:anywhere] group-hover:underline">
                     <BreakAfterAt text={m.value} />
                   </span>
                 </a>

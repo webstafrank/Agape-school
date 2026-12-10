@@ -49,3 +49,16 @@ function subscribe(onChange: () => void) {
 export function useHeroVideoAllowed(): boolean {
   return useSyncExternalStore(subscribe, heroVideoAllowed, () => false);
 }
+
+/** May the hero show its poster still? Any time on the client, except for visitors asking for less data. */
+export function heroStillAllowed(): boolean {
+  return !connection()?.saveData;
+}
+
+/**
+ * `heroStillAllowed()` as live React state. False on the server and during hydration, so the
+ * server HTML names no hero media (nothing preloads ahead of the page); true right after.
+ */
+export function useHeroStillAllowed(): boolean {
+  return useSyncExternalStore(subscribe, heroStillAllowed, () => false);
+}

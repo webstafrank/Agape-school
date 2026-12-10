@@ -12,9 +12,21 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const loadTimetable = () => getTimetable();
 
 /** Lessons in time order. Shows teacher + room, or class + room for staff. */
-export function LessonList({ lessons, showClass = false }: { lessons: TimetableEntry[]; showClass?: boolean }) {
+/**
+ * A day's lessons in time order. `grid` lays them out as tiles across a full-width card (home pages),
+ * so a long day takes two or three rows instead of a tall column beside a short card.
+ */
+export function LessonList({
+  lessons,
+  showClass = false,
+  layout = "stack",
+}: {
+  lessons: TimetableEntry[];
+  showClass?: boolean;
+  layout?: "stack" | "grid";
+}) {
   return (
-    <ol className="space-y-2">
+    <ol className={layout === "grid" ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" : "space-y-2"}>
       {lessons.map((l) => (
         <li key={l.id} className="rounded-xl bg-surface px-4 py-3 shadow-sm">
           <p className="text-sm font-semibold text-accent-700">

@@ -22,6 +22,13 @@ export type AcademicSection = {
 export const academicsOverview = {
   draft: true,
   title: "Academics",
+  /** Copy shared by the three section pages (Kindergarten, Primary, Junior Secondary). */
+  sectionPage: {
+    introHeading: (name: string) => `Learning in ${name}`,
+    ctaHeading: (name: string) => `Interested in ${name}?`,
+    ctaBody: "Book a visit or start an application today.",
+    cta: { label: "Start your application", href: "/admissions" },
+  },
   lead: "From first steps in Kindergarten to Junior Secondary, learning at Agape builds step by step — with caring teachers at every stage.",
   curriculum: {
     id: "curriculum",

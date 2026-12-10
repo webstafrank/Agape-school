@@ -36,11 +36,8 @@ export default async function AcademicSectionPage({ params }: Props) {
       <AcademicsNav current={section.slug} />
       {academicsOverview.draft && <DraftNotice />}
 
-      <Section label="Introduction">
-        <Reveal className="max-w-3xl">
-          <span aria-hidden="true" className="mb-6 block h-1.5 w-12 rounded-full bg-accent-400" />
-          <p className="font-display text-xl leading-relaxed text-primary-900 sm:text-2xl sm:leading-relaxed">{section.intro}</p>
-        </Reveal>
+      <Section labelledBy="intro-heading">
+        <SectionHeading id="intro-heading" title={academicsOverview.sectionPage.introHeading(section.name)} lead={section.intro} />
         <ul className={`${headingGapClass} grid ${gridGapClass} md:grid-cols-3`}>
           {section.highlights.map((h, i) => (
             <li key={h.title}>
@@ -89,9 +86,9 @@ export default async function AcademicSectionPage({ params }: Props) {
       </Section>
 
       <AdmissionsCta
-        heading={`Interested in ${section.name}?`}
-        body="Book a visit or start an application today."
-        cta={{ label: "Admissions", href: "/admissions" }}
+        heading={academicsOverview.sectionPage.ctaHeading(section.name)}
+        body={academicsOverview.sectionPage.ctaBody}
+        cta={academicsOverview.sectionPage.cta}
       />
     </>
   );

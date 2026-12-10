@@ -110,14 +110,15 @@ export function StaffDashboard() {
 
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>
-        <div className="mt-4 grid gap-6 md:grid-cols-2 md:items-start">
+        {/* Stacked, lessons as tiles: two side-by-side cards of very different heights left a hole. */}
+        <div className="mt-4 space-y-6">
           <DashboardCard id="card-today" title={copy.today.cardTitle}>
             <AsyncView state={timetable} reload={timetable.reload}>
               {(entries) => {
                 if (today > 5) return <p className="text-ink-muted">{copy.today.weekend}</p>;
                 const mine = lessonsOn(entries, today, user.id);
                 if (mine.length === 0) return <p className="text-ink-muted">{copy.today.none}</p>;
-                return <LessonList lessons={mine} showClass />;
+                return <LessonList lessons={mine} showClass layout="grid" />;
               }}
             </AsyncView>
           </DashboardCard>

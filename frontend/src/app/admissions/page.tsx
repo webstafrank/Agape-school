@@ -7,7 +7,7 @@ import { Section } from "@/components/Section";
 import { SectionHeading } from "@/components/SectionHeading";
 import { admissions } from "@/content/admissions";
 import { pageMetadata } from "@/lib/metadata";
-import { cardClass, ctaAccent, gridGapClass, headingGapClass } from "@/lib/styles";
+import { cardClass, ctaAccent, gridGapClass, headingGapClass, stepBadgeClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: admissions.title, description: admissions.lead, path: "/admissions" });
 
@@ -32,7 +32,7 @@ export default function AdmissionsPage() {
                 <div className={`${cardClass} h-full`}>
                   <span
                     aria-hidden="true"
-                    className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-400 font-display text-lg font-bold text-primary-950"
+                    className={stepBadgeClass}
                   >
                     {i + 1}
                   </span>

@@ -27,6 +27,9 @@ export const cardLinkClass = `${cardSurface} ${cardPadding} ${cardHover}`;
 /** A whole-card link whose image runs to the edges: pad the text part with `cardPaddingClass`. */
 export const mediaCardLinkClass = `${cardSurface} overflow-hidden ${cardHover}`;
 export const cardPaddingClass = cardPadding;
+/** Numbered step marker (admissions steps, how we teach): one design wherever steps are numbered. */
+export const stepBadgeClass =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-400 font-display text-lg font-bold text-primary-950";
 /** Small uppercase label above a heading or value. Add the colour: text-accent-700 on light, text-accent-300 on dark. */
 export const eyebrowClass = "text-sm font-bold uppercase tracking-widest";
 

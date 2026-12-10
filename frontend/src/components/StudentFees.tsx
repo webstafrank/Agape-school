@@ -15,19 +15,21 @@ const loadFees = () => getFees();
 
 export function FeeSummary({ fee }: { fee: FeeRecord }) {
   const paidUp = Number(fee.balance) <= 0;
+  // Each tile is a column with the amount at the bottom: a label that wraps on a phone
+  // ("AMOUNT DUE") never pushes its amount out of line with the others.
   return (
     <dl className="grid grid-cols-3 gap-3 text-center">
-      <div className="rounded-xl bg-surface px-2 py-3">
+      <div className="flex flex-col rounded-xl bg-surface px-2 py-3">
         <dt className="text-xs font-bold uppercase tracking-wide text-ink-muted">{copy.due}</dt>
-        <dd className="mt-1 font-bold tabular-nums text-primary-900">{formatKes(fee.amount_due)}</dd>
+        <dd className="mt-auto pt-1 font-bold tabular-nums text-primary-900">{formatKes(fee.amount_due)}</dd>
       </div>
-      <div className="rounded-xl bg-surface px-2 py-3">
+      <div className="flex flex-col rounded-xl bg-surface px-2 py-3">
         <dt className="text-xs font-bold uppercase tracking-wide text-ink-muted">{copy.paid}</dt>
-        <dd className="mt-1 font-bold tabular-nums text-primary-900">{formatKes(fee.amount_paid)}</dd>
+        <dd className="mt-auto pt-1 font-bold tabular-nums text-primary-900">{formatKes(fee.amount_paid)}</dd>
       </div>
-      <div className={`rounded-xl px-2 py-3 ${paidUp ? "bg-primary-50" : "bg-accent-100"}`}>
+      <div className={`flex flex-col rounded-xl px-2 py-3 ${paidUp ? "bg-primary-50" : "bg-accent-100"}`}>
         <dt className="text-xs font-bold uppercase tracking-wide text-ink-muted">{copy.balance}</dt>
-        <dd className={`mt-1 font-bold tabular-nums ${paidUp ? "text-primary-900" : "text-accent-900"}`}>
+        <dd className={`mt-auto pt-1 font-bold tabular-nums ${paidUp ? "text-primary-900" : "text-accent-900"}`}>
           {formatKes(fee.balance)}
         </dd>
       </div>

@@ -12,7 +12,7 @@ import {
   type ClipId,
   type Slot,
 } from "@/lib/heroClips";
-import { useHeroVideoAllowed } from "@/lib/useHeroVideoAllowed";
+import { useHeroStillAllowed, useHeroVideoAllowed } from "@/lib/useHeroVideoAllowed";
 
 /** With several clips, each plays at most this long before the next one. */
 export const MAX_CLIP_MS = 10_000;
@@ -47,8 +47,9 @@ const tabVisible = () => document.visibilityState !== "hidden";
  * keeps the text at WCAG AA contrast on any frame, even a pure white one.
  *
  * No video until the page has loaded, and none at all for reduced motion, data
- * saver, an empty list, or a browser that blocks autoplay: then it shows the
- * first clip's poster still under the tint instead (nothing if no clip has one).
+ * saver, an empty list, or a browser that blocks autoplay. Without a video it
+ * shows the first clip's poster still under the tint (client-only; not for data
+ * saver; nothing if no clip has a poster).
  * Two <video> slots crossfade between clips (state in lib/heroClips.ts): the
  * back slot gets its clip only once the first one plays, with preload
  * "metadata", so the first load downloads one clip. A single clip loops; a clip
@@ -57,6 +58,7 @@ const tabVisible = () => document.visibilityState !== "hidden";
  */
 export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
   const allowed = useHeroVideoAllowed();
+  const stillAllowed = useHeroStillAllowed();
   const tabShown = useSyncExternalStore(subscribeVisibility, tabVisible, () => true);
   const [state, dispatch] = useReducer(heroVideoReducer, initialHeroVideoState);
   const [onScreen, setOnScreen] = useState(true);
@@ -136,12 +138,13 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
   }, [fading]);
 
   if (!mounted) {
-    // No video (reduced motion, data saver, autoplay blocked, every clip failed, or the page is
-    // still loading): show the first clip's poster still under the same tint, so every visitor
-    // sees the school, not a bare navy panel. `unoptimized` keeps the exact poster URL the
-    // <video> uses later, so the browser fetches it once.
+    // No video (reduced motion, autoplay blocked, every clip failed, or the page is still
+    // loading): show the first clip's poster still under the same tint, so the visitor sees the
+    // school, not a bare navy panel. Client-only (the server HTML names no hero media) and never
+    // for data saver. `unoptimized` keeps the exact poster URL the <video> uses later, so the
+    // browser fetches it once.
     const still = videos.find((v) => !state.failed.includes(v.id) && v.poster_url) ?? videos.find((v) => v.poster_url);
-    if (!still) return null;
+    if (!still || !stillAllowed) return null;
     return (
       <div aria-hidden="true" data-testid="hero-still" className="pointer-events-none absolute inset-0 -z-20">
         <Image
@@ -151,7 +154,6 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
           sizes="100vw"
           unoptimized
           loading="eager"
-          fetchPriority="high"
           className="object-cover"
         />
         <div className={`absolute inset-0 z-20 ${HERO_TINT_CLASS}`} />

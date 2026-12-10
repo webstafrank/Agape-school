@@ -341,6 +341,8 @@ describe("Staff home: profile summary and actions", () => {
     expect(within(summary).getByText("Tutor Example")).toBeInTheDocument();
     expect(within(summary).getByText("STAFF-T")).toBeInTheDocument();
     const leads = (await within(summary).findByText("Class teacher of:")).parentElement!;
+    // A title line, like the student's class and the bursar's office.
+    expect(within(summary).getByText("Your teaching")).toBeInTheDocument();
     expect(leads).toHaveTextContent("Grade 5 Demo");
     // Each class taught, with the teacher's subjects in it.
     expect(within(summary).getByText("Grade 5 Demo:", { selector: "dt" }).parentElement).toHaveTextContent("Mathematics, English");

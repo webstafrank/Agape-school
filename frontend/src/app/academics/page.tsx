@@ -3,12 +3,13 @@ import { AcademicsNav } from "@/components/AcademicsNav";
 import { DraftNotice } from "@/components/DraftNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
+import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Section } from "@/components/Section";
 import { SectionCard } from "@/components/SectionCard";
 import { SectionHeading } from "@/components/SectionHeading";
 import { academicSections, academicsOverview } from "@/content/academics";
 import { pageMetadata } from "@/lib/metadata";
-import { cardClass, gridGapClass, headingGapClass } from "@/lib/styles";
+import { cardClass, gridGapClass, headingGapClass, stepBadgeClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: academicsOverview.title, description: academicsOverview.lead, path: "/academics" });
 
@@ -49,12 +50,12 @@ export default function AcademicsPage() {
                     <div className={`${cardClass} flex gap-4`}>
                       <span
                         aria-hidden="true"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-800 font-display text-sm font-bold text-accent-300"
+                        className={stepBadgeClass}
                       >
                         {i + 1}
                       </span>
                       <div>
-                        <h3 className="text-lg font-bold">{item.title}</h3>
+                        <h3 className="text-xl font-bold">{item.title}</h3>
                         <p className="mt-1 leading-relaxed text-ink-muted">{item.text}</p>
                       </div>
                     </div>
@@ -65,6 +66,8 @@ export default function AcademicsPage() {
           </div>
         </div>
       </Section>
+
+      <AdmissionsCta />
     </>
   );
 }

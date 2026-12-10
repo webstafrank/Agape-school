@@ -200,6 +200,8 @@ export const portalHome = {
     section: "Section",
     classTeacher: "Class teacher",
     classTeacherOf: "Class teacher of",
+    /** Title line of a teacher's details card (students see their class, bursar and admin their office). */
+    teaching: "Your teaching",
   },
 };
 

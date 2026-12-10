@@ -4,6 +4,7 @@ import { DraftNotice } from "@/components/DraftNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
 import { Section } from "@/components/Section";
+import { fillLastRow } from "@/lib/grid";
 import { SectionHeading } from "@/components/SectionHeading";
 import { about } from "@/content/about";
 import { pageMetadata } from "@/lib/metadata";
@@ -44,9 +45,9 @@ export default function AboutPage() {
 
       <Section labelledBy={about.values.id}>
         <SectionHeading id={about.values.id} title={about.values.heading} />
-        <ul className={`${headingGapClass} grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
-          {about.values.items.map((value, i) => (
-            <li key={value.name}>
+        <ul className={`${headingGapClass} grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-6`}>
+          {about.values.items.map((value, i, all) => (
+            <li key={value.name} className={fillLastRow(i, all.length)}>
               <Reveal delay={i * 0.06} className="h-full">
                 <div className={`${cardClass} relative h-full overflow-hidden`}>
                   <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />

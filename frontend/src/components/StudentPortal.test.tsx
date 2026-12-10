@@ -169,6 +169,18 @@ describe("Student home: profile summary and actions", () => {
     expect(within(summary).queryByText(/birth/i)).not.toBeInTheDocument();
   });
 
+  it("keeps the welcome band compact on phones: no second name row, no lead line", async () => {
+    render(<StudentDashboard />);
+    const summary = screen.getByRole("region", { name: "Your details" });
+    // The portal bar already shows the name on phones, and the sidebar card on large screens.
+    const identity = summary.querySelector("[data-identity]")!;
+    expect(identity).toHaveTextContent("Testa Example");
+    expect(identity.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:flex", "lg:hidden"]));
+    const lead = screen.getByText("Your results, timetable, and school news in one place.");
+    expect(lead.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:block"]));
+    await within(summary).findByText("Grade 5 Demo · Grade 5");
+  });
+
   it("shows the not-placed message in the summary instead of a blank", async () => {
     api.getSchoolProfile.mockResolvedValue({ ...PROFILE, school_class: null });
     render(<StudentDashboard />);

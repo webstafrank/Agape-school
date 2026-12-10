@@ -44,7 +44,9 @@ describe("Academic section pages", () => {
     }
     const tabs = screen.getByRole("navigation", { name: "Academics sections" });
     expect(within(tabs).getByRole("link", { name: s.name })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Admissions" })).toHaveAttribute("href", "/admissions");
+    // The closing band's button says what it does (round-3 review: "Admissions" was a label, not an action).
+    expect(screen.getByRole("link", { name: "Start your application" })).toHaveAttribute("href", "/admissions");
+    expect(screen.getByRole("heading", { level: 2, name: `Learning in ${s.name}` })).toBeInTheDocument();
   });
 
   it("calls notFound for an unknown section", async () => {

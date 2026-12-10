@@ -4,6 +4,7 @@ import { GalleryPhoto } from "@/components/GalleryPhoto";
 import { GalleryVideo } from "@/components/GalleryVideo";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
+import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Section } from "@/components/Section";
 import { SectionHeading } from "@/components/SectionHeading";
 import { gallery } from "@/content/gallery";
@@ -84,6 +85,8 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
           )}
         </div>
       </Section>
+
+      <AdmissionsCta />
     </>
   );
 }

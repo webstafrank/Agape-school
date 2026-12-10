@@ -4,6 +4,7 @@ import { EventItem } from "@/components/EventItem";
 import { PageHeader } from "@/components/PageHeader";
 import { PostCard } from "@/components/PostCard";
 import { Reveal } from "@/components/Reveal";
+import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Section } from "@/components/Section";
 import { SectionHeading } from "@/components/SectionHeading";
 import { news } from "@/content/news";
@@ -96,6 +97,8 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
           )}
         </div>
       </Section>
+
+      <AdmissionsCta joinPrevious />
     </>
   );
 }
