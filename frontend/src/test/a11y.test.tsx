@@ -73,11 +73,18 @@ describe("accessibility (axe, WCAG 2.2 AA)", () => {
     ["Admissions (with enquiry form)", AdmissionsPage],
     ["Contact", ContactPage],
     ["404", NotFound],
-  ])("%s page", async (_, Page) => {
-    // Home is an async server component (it loads gallery photos); the rest are sync.
-    const { container } = render(await Page());
-    await expectNoA11yViolations(container);
-  });
+  ])(
+    "%s page",
+    async (_, Page) => {
+      // Home is an async server component (it loads gallery photos); the rest are sync.
+      const { container } = render(await Page());
+      await expectNoA11yViolations(container);
+    },
+    // axe over a whole page is CPU-bound: Home passed under 5s on a quiet machine but took 5-6s
+    // under load (8 cores, load average 11), failing with a timeout, not a violation.
+    // When Home timed out, every check after it in this file failed too.
+    20_000,
+  );
 
   it("site header and footer", async () => {
     const { container } = render(

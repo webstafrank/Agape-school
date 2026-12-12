@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { site } from "@/content/site";
 import type { GalleryItem } from "@/lib/api";
 import Home, { revalidate } from "./page";
 
@@ -95,9 +96,13 @@ describe("Home page", () => {
     expect(within(slider()).getByText("Photo coming soon")).toBeInTheDocument();
   });
 
-  it("shows the motto as the hero heading", async () => {
+  it("shows the school name as the hero heading, in capitals, with the motto on the line above", async () => {
     render(await Home());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your future is here");
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent(site.name);
+    expect(heading).toHaveClass("uppercase");
+    const eyebrow = heading.previousElementSibling!;
+    expect(eyebrow.textContent).toBe("Motto: Your future is here");
   });
 
   it("introduces all three school sections with links", async () => {
@@ -151,11 +156,11 @@ describe("Home page", () => {
 
   it("animates content in by default (sections wait until scrolled into view)", async () => {
     render(await Home());
-    // The motto is the Largest Contentful Paint: it must be readable at first paint
+    // The hero heading is the Largest Contentful Paint: it must be readable at first paint
     // (never opacity 0) and only starts slightly low, then slides up.
-    const motto = screen.getByRole("heading", { level: 1 });
-    expect(motto.style.opacity).not.toBe("0");
-    expect(motto.style.transform).toMatch(/translateY\(28px\)/);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.style.opacity).not.toBe("0");
+    expect(heading.style.transform).toMatch(/translateY\(28px\)/);
     // The test IntersectionObserver never fires, so scroll reveals stay hidden.
     const sectionHeading = screen.getByRole("heading", { name: "Three sections, one journey" });
     await new Promise((r) => setTimeout(r, 100));
@@ -201,7 +206,7 @@ describe("Home page", () => {
   it("keeps the hero when the hero video API is down", async () => {
     api.getHeroVideos.mockRejectedValueOnce(new Error("network down"));
     render(await Home());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your future is here");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(site.name);
     expect(document.querySelector("video")).toBeNull();
   });
 

@@ -13,7 +13,7 @@ import { MotionProvider } from "./MotionProvider";
 // match; reduced motion only changes timing (instant, no stagger).
 //
 // "hidden" is an offset only, never opacity: 0. The server HTML is painted before
-// any JavaScript runs, so the motto is readable at first paint (it is the page's
+// any JavaScript runs, so the heading is readable at first paint (it is the page's
 // Largest Contentful Paint) and with JS off; the slide is a flourish on top.
 function variantsFor(reduce: boolean): { container: Variants; item: Variants } {
   return {
@@ -73,18 +73,20 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
               className="inline-flex items-center gap-3 text-sm font-bold uppercase tracking-widest text-accent-300"
             >
               <span aria-hidden="true" className="h-1.5 w-8 rounded-full bg-accent-400" />
-              {homeHero.eyebrow}
+              {homeHero.eyebrowLabel}: {site.motto.replace(/\.$/, "")}
             </m.p>
 
+            {/* The school name in capitals. Letter spacing opens up the caps (tight tracking cramps them);
+                leading 1.1 keeps its two or three lines together as one block. */}
             <m.h1
               id="hero-heading"
               variants={child}
-              className="mt-5 text-5xl font-bold leading-[1.05] tracking-tight text-ink-inverse sm:text-6xl lg:text-7xl"
+              className="mt-6 text-4xl font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse sm:text-5xl lg:text-6xl"
             >
-              {site.motto}
+              {site.name}
             </m.h1>
 
-            <m.p variants={child} className="mt-6 max-w-2xl text-lg leading-relaxed text-primary-100 sm:text-xl">
+            <m.p variants={child} className="mt-8 max-w-2xl text-lg leading-relaxed text-primary-100 sm:text-xl">
               {homeHero.lead}
             </m.p>
 
