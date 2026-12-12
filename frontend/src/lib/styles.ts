@@ -7,6 +7,8 @@
 /** Page width and side gutters. Header, footer, page headers and sections all use it. */
 const gutters = "mx-auto w-full px-4 sm:px-6 lg:px-8";
 export const containerClass = `${gutters} max-w-content`;
+/** Full screen width, same gutters: the header bar, so the name sits at the left edge and the links at the right. */
+export const edgeContainerClass = gutters;
 /** Reading width (articles, a single form), same gutters. Never combine with containerClass. */
 export const narrowContainerClass = `${gutters} max-w-3xl`;
 /** Vertical rhythm of a content section. */
