@@ -2,11 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { siteMenu } from "@/content/navigation";
-import { portalLink, site } from "@/content/site";
+import { site } from "@/content/site";
+import { containerClass } from "@/lib/styles";
 import { MobileNavGroup } from "./MobileNavGroup";
 import { NavDropdown } from "./NavDropdown";
+import { PortalEntryLink } from "./PortalEntryLink";
+
+/** Past this many pixels of scroll, the header over the home hero turns solid. */
+export const SOLID_AFTER_PX = 8;
+
+function subscribeScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+const scrolledPast = () => window.scrollY > SOLID_AFTER_PX;
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -18,6 +29,10 @@ export function SiteHeader() {
   /** href of the desktop item whose topic menu is showing; only one at a time. */
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // Server render and first paint: not scrolled, so the home header starts transparent.
+  const scrolled = useSyncExternalStore(subscribeScroll, scrolledPast, () => false);
+  // Over the home hero (which starts under the header), until the visitor scrolls or opens the menu.
+  const overlay = pathname === "/" && !scrolled && !open;
 
   // Arriving on a new page closes whatever menu led there.
   const [shownPath, setShownPath] = useState(pathname);
@@ -42,15 +57,28 @@ export function SiteHeader() {
 
   // One text size per link: mixing text-sm and text-base lets CSS order pick, not the markup.
   const linkClass = (href: string, size: "text-sm" | "text-base" = "text-sm") =>
-    `whitespace-nowrap rounded-md px-3 py-2 ${size} font-semibold transition-colors ${
+    `whitespace-nowrap rounded-md px-2.5 py-2 ${size} font-semibold transition-colors ${
       isActive(pathname, href)
         ? "text-accent-300"
         : "text-primary-50 hover:bg-primary-800 hover:text-ink-inverse"
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-primary-900 text-ink-inverse shadow-md print:hidden">
-      <div className="mx-auto flex max-w-content items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <header data-overlay={overlay ? "" : undefined} className="sticky top-0 z-40 text-ink-inverse print:hidden">
+      {/* Two background layers crossfade (opacity only), so the switch is smooth:
+          a scrim over the hero that keeps the links readable on any video frame. It is 8rem
+          tall and fades to nothing past the bar, so it leaves no edge on the hero
+          (80% at the top, 60% at the links' mid-height; with the hero's lightest tint, 35%, that is
+          74% primary-950 behind every link: 7:1+ for the link text on a white frame), and the solid bar. */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 bg-gradient-to-b from-primary-950/80 to-transparent transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-100" : "opacity-0"}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
+      />
+      <div className={`${containerClass} flex h-16 items-center justify-between gap-4`}>
         <Link
           href="/"
           className="font-display text-lg font-bold leading-tight text-ink-inverse sm:text-xl xl:whitespace-nowrap"
@@ -59,9 +87,10 @@ export function SiteHeader() {
           {site.name}
         </Link>
 
-        {/* The full bar needs ~1100px (seven items, six topic buttons); narrower screens get the menu button. */}
+        {/* The full bar fits the 1088px content width with ~12px to spare (measured), so its last item ends at the
+            same edge as the page content and footer (rubric C3). Narrower screens get the menu button. */}
         <nav aria-label="Main" className="hidden xl:block">
-          <ul className="flex items-center gap-1">
+          <ul className="flex items-center gap-0.5">
             {siteMenu.map((item) =>
               item.topics ? (
                 <NavDropdown
@@ -85,13 +114,8 @@ export function SiteHeader() {
                 </li>
               ),
             )}
-            <li className="ml-2">
-              <Link
-                href={portalLink.href}
-                className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300"
-              >
-                {portalLink.label}
-              </Link>
+            <li className="ml-1.5">
+              <PortalEntryLink className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300" />
             </li>
           </ul>
         </nav>
@@ -130,7 +154,7 @@ export function SiteHeader() {
           // Room for every expanded group on a short phone screen: the menu scrolls, the page doesn't.
           className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-primary-800 xl:hidden"
         >
-          <ul className="mx-auto flex max-w-content flex-col gap-1 px-4 py-3 sm:px-6">
+          <ul className={`${containerClass} flex flex-col gap-1 py-3`}>
             {siteMenu.map((item) =>
               item.topics ? (
                 <MobileNavGroup
@@ -153,13 +177,10 @@ export function SiteHeader() {
               ),
             )}
             <li className="pt-2">
-              <Link
-                href={portalLink.href}
+              <PortalEntryLink
                 className="block rounded-full bg-accent-400 px-4 py-2 text-center text-base font-bold text-primary-950 hover:bg-accent-300"
                 onClick={() => setOpen(false)}
-              >
-                {portalLink.label}
-              </Link>
+              />
             </li>
           </ul>
         </nav>

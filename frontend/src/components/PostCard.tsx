@@ -2,13 +2,14 @@ import Image from "next/image";
 import Link from "next/link";
 import type { PostSummary } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { cardPaddingClass, eyebrowClass, mediaCardLinkClass } from "@/lib/styles";
 
 /** Card for one news post or event on the listing page. */
 export function PostCard({ post }: { post: PostSummary }) {
   return (
     <Link
       href={`/news/${post.slug}`}
-      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-sm transition-shadow hover:shadow-lg focus-visible:shadow-lg"
+      className={`${mediaCardLinkClass} flex h-full flex-col`}
     >
       {post.cover_image_url && (
         <div className="relative aspect-[16/9] bg-surface-muted">
@@ -21,14 +22,14 @@ export function PostCard({ post }: { post: PostSummary }) {
           />
         </div>
       )}
-      <div className="flex flex-1 flex-col p-6">
-        <p className="text-sm font-bold uppercase tracking-wide text-accent-700">
+      <div className={`${cardPaddingClass} flex flex-1 flex-col`}>
+        <p className={`${eyebrowClass} text-accent-700`}>
           {post.kind === "event" ? "Event" : "News"} ·{" "}
           <time dateTime={post.published_at}>{formatDate(post.published_at)}</time>
         </p>
         <h3 className="mt-2 text-xl font-bold group-hover:underline">{post.title}</h3>
-        <p className="mt-2 flex-1 text-ink-muted">{post.summary}</p>
-        <span className="mt-4 font-bold text-primary-700">
+        <p className="mt-2 flex-1 leading-relaxed text-ink-muted">{post.summary}</p>
+        <span className="mt-5 font-bold text-primary-700">
           Read more <span aria-hidden="true">→</span>
         </span>
       </div>

@@ -4,9 +4,13 @@ import { GalleryPhoto } from "@/components/GalleryPhoto";
 import { GalleryVideo } from "@/components/GalleryVideo";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
+import { AdmissionsCta } from "@/components/AdmissionsCta";
+import { Section } from "@/components/Section";
+import { SectionHeading } from "@/components/SectionHeading";
 import { gallery } from "@/content/gallery";
 import { getGallery, type GalleryItem } from "@/lib/api";
 import { pageMetadata } from "@/lib/metadata";
+import { gridGapClass, headingGapClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: gallery.title, description: gallery.lead, path: "/gallery" });
 
@@ -28,9 +32,9 @@ export default async function GalleryPage() {
     <>
       <PageHeader title={gallery.title} lead={gallery.lead} eyebrow="Life at Agape" />
       {items === null ? (
-        <section className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
+        <Section label={gallery.title}>
           <EmptyState role="alert">{gallery.unavailable}</EmptyState>
-        </section>
+        </Section>
       ) : (
         <GallerySections items={items} />
       )}
@@ -44,34 +48,32 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
 
   return (
     <>
-      <section aria-labelledby={gallery.photos.id} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <h2 id={gallery.photos.id} className="text-3xl font-bold">{gallery.photos.heading}</h2>
-        {photos.length === 0 ? (
-          <div className="mt-8">
+      <Section labelledBy={gallery.photos.id}>
+        <SectionHeading id={gallery.photos.id} title={gallery.photos.heading} />
+        <div className={headingGapClass}>
+          {photos.length === 0 ? (
             <EmptyState>{gallery.photos.empty}</EmptyState>
-          </div>
-        ) : (
-          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {photos.map((photo, i) => (
-              <li key={photo.id}>
-                <Reveal delay={(i % 3) * 0.08} className="h-full">
-                  <GalleryPhoto photo={photo} />
-                </Reveal>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby={gallery.videos.id} className="bg-surface-muted py-16">
-        <div className="mx-auto max-w-content px-4 sm:px-6">
-          <h2 id={gallery.videos.id} className="text-3xl font-bold">{gallery.videos.heading}</h2>
-          {videos.length === 0 ? (
-            <div className="mt-8">
-              <EmptyState>{gallery.videos.empty}</EmptyState>
-            </div>
           ) : (
-            <ul className="mt-8 grid gap-6 md:grid-cols-2">
+            <ul className={`grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
+              {photos.map((photo, i) => (
+                <li key={photo.id}>
+                  <Reveal delay={(i % 3) * 0.08} className="h-full">
+                    <GalleryPhoto photo={photo} />
+                  </Reveal>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Section>
+
+      <Section labelledBy={gallery.videos.id} tone="muted">
+        <SectionHeading id={gallery.videos.id} title={gallery.videos.heading} />
+        <div className={headingGapClass}>
+          {videos.length === 0 ? (
+            <EmptyState>{gallery.videos.empty}</EmptyState>
+          ) : (
+            <ul className={`grid ${gridGapClass} md:grid-cols-2`}>
               {videos.map((video, i) => (
                 <li key={video.id}>
                   <Reveal delay={(i % 2) * 0.08} className="h-full">
@@ -82,7 +84,9 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
             </ul>
           )}
         </div>
-      </section>
+      </Section>
+
+      <AdmissionsCta />
     </>
   );
 }

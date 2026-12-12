@@ -7,6 +7,7 @@ import { news } from "@/content/news";
 import { getPost } from "@/lib/api";
 import { formatDate, formatEventWhen, toParagraphs } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
+import { arrowLinkClass, narrowContainerClass, sectionYClass } from "@/lib/styles";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -46,7 +47,7 @@ export default async function PostPage({ params }: Props) {
         </p>
       </PageHeader>
 
-      <article className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+      <article className={`${narrowContainerClass} ${sectionYClass}`}>
         {post.kind === "event" && post.event_start && (
           <dl className="mb-10 grid gap-4 rounded-2xl border-l-4 border-accent-400 bg-surface-muted p-6 sm:grid-cols-2">
             <div>
@@ -81,7 +82,7 @@ export default async function PostPage({ params }: Props) {
           <p key={i} className="mt-5 text-lg leading-relaxed text-ink first:mt-0">{p}</p>
         ))}
 
-        <Link href="/news" className="mt-12 inline-block font-bold text-primary-700 hover:underline">
+        <Link href="/news" className={`${arrowLinkClass} mt-12`}>
           <span aria-hidden="true">←</span> {news.backLink}
         </Link>
       </article>

@@ -3,49 +3,57 @@ import { DraftNotice } from "@/components/DraftNotice";
 import { EnquiryForm } from "@/components/EnquiryForm";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
+import { Section } from "@/components/Section";
+import { SectionHeading } from "@/components/SectionHeading";
 import { admissions } from "@/content/admissions";
 import { pageMetadata } from "@/lib/metadata";
+import { cardClass, ctaAccent, gridGapClass, headingGapClass, stepBadgeClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: admissions.title, description: admissions.lead, path: "/admissions" });
 
 export default function AdmissionsPage() {
   return (
     <>
-      <PageHeader title={admissions.title} lead={admissions.lead} eyebrow="Join our community" />
+      <PageHeader title={admissions.title} lead={admissions.lead} eyebrow="Join our community">
+        {/* The page's one job: get to the form. */}
+        <a href={`#${admissions.form.id}`} className={`${ctaAccent} mt-8`}>
+          {admissions.form.jumpLabel}
+          <span aria-hidden="true">↓</span>
+        </a>
+      </PageHeader>
       {admissions.draft && <DraftNotice />}
 
-      <section aria-labelledby={admissions.steps.id} className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <h2 id={admissions.steps.id} className="text-3xl font-bold">{admissions.steps.heading}</h2>
-        <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <Section labelledBy={admissions.steps.id}>
+        <SectionHeading id={admissions.steps.id} title={admissions.steps.heading} />
+        <ol className={`${headingGapClass} grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-4`}>
           {admissions.steps.items.map((step, i) => (
             <li key={step.title}>
               <Reveal delay={i * 0.08} className="h-full">
-                <div className="h-full rounded-2xl bg-surface-muted p-6">
+                <div className={`${cardClass} h-full`}>
                   <span
                     aria-hidden="true"
-                    className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-400 font-display text-lg font-bold text-primary-950"
+                    className={stepBadgeClass}
                   >
                     {i + 1}
                   </span>
-                  <h3 className="mt-4 text-xl font-bold">{step.title}</h3>
-                  <p className="mt-2 text-ink-muted">{step.text}</p>
+                  <h3 className="mt-5 text-xl font-bold">{step.title}</h3>
+                  <p className="mt-2 leading-relaxed text-ink-muted">{step.text}</p>
                 </div>
               </Reveal>
             </li>
           ))}
         </ol>
-      </section>
+      </Section>
 
-      <section aria-labelledby={admissions.form.id} className="bg-surface-muted py-16">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <div className="rounded-2xl bg-surface p-6 shadow-lg sm:p-10">
-            <h2 id={admissions.form.id} className="text-3xl font-bold">{admissions.form.heading}</h2>
-            <div className="mt-6">
-              <EnquiryForm />
-            </div>
+      <Section labelledBy={admissions.form.id} tone="muted" width="narrow">
+        <div className={`${cardClass} shadow-lg`}>
+          <span aria-hidden="true" className="mb-4 block h-1.5 w-12 rounded-full bg-accent-400" />
+          <h2 id={admissions.form.id} className="text-3xl font-bold tracking-tight sm:text-4xl">{admissions.form.heading}</h2>
+          <div className="mt-6">
+            <EnquiryForm />
           </div>
         </div>
-      </section>
+      </Section>
     </>
   );
 }

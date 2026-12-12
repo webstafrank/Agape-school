@@ -21,6 +21,26 @@ describe("ActionTile", () => {
     expect(described).toEqual(["Send news to your classes.", "2 posted by you"]);
   });
 
+  it("without a hint, shows no empty chip and describes the link by its description only", () => {
+    render(
+      <ul>
+        <ActionTile href="/portal/bursar/reports" icon="results" label="Payments & expenses" description="Money in and out." />
+      </ul>,
+    );
+    const link = screen.getByRole("link", { name: "Payments & expenses" });
+    const ids = link.getAttribute("aria-describedby")!.split(" ");
+    expect(ids).toHaveLength(1);
+    expect(document.getElementById(ids[0])).toHaveTextContent("Money in and out.");
+    expect(link.closest("li")!.querySelector(".rounded-lg")).toBeNull();
+  });
+
+  it("draws the hint as a tag that wraps cleanly, not a pill", () => {
+    renderTile("Post an announcement");
+    const chip = screen.getByText("2 posted by you");
+    expect(chip.className).toContain("rounded-lg");
+    expect(chip.className).not.toContain("rounded-full");
+  });
+
   it("keeps the arrow on the same line as the last word, so it never wraps alone", () => {
     renderTile("Post an announcement");
     const link = screen.getByRole("link", { name: "Post an announcement" });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PostSummary } from "@/lib/api";
 import { dateBadge, formatEventWhen } from "@/lib/format";
+import { cardLinkClass } from "@/lib/styles";
 
 /** Upcoming event row with a calendar-style date badge. */
 export function EventItem({ event }: { event: PostSummary & { event_start: string } }) {
@@ -8,7 +9,7 @@ export function EventItem({ event }: { event: PostSummary & { event_start: strin
   return (
     <Link
       href={`/news/${event.slug}`}
-      className="group flex gap-4 rounded-2xl bg-surface p-5 shadow-sm transition-shadow hover:shadow-lg sm:gap-6 sm:p-6"
+      className={`${cardLinkClass} flex h-full gap-4 sm:gap-6`}
     >
       <time
         dateTime={event.event_start}
@@ -23,7 +24,7 @@ export function EventItem({ event }: { event: PostSummary & { event_start: strin
           {formatEventWhen(event.event_start, event.event_end)}
           {event.event_location && ` · ${event.event_location}`}
         </p>
-        <p className="mt-2 text-ink-muted">{event.summary}</p>
+        <p className="mt-2 leading-relaxed text-ink-muted">{event.summary}</p>
       </div>
     </Link>
   );

@@ -18,6 +18,15 @@ describe("Contact page", () => {
     expect(visit).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("lets a long email address wrap instead of pushing its card off a phone screen", () => {
+    // Regression: at 375px the email card overflowed the page. A grid item is as wide as its
+    // longest word unless min-w-0, and the value needs to be allowed to break anywhere.
+    render(<ContactPage />);
+    const email = screen.getByRole("link", { name: /Email us/ });
+    expect(email.closest("li")!.className).toMatch(/(^|\s)min-w-0(\s|$)/);
+    expect(within(email).getByText(site.contact.email).className).toContain("[overflow-wrap:anywhere]");
+  });
+
   it("embeds a lazy-loaded Google map for the configured location", () => {
     render(<ContactPage />);
     const map = screen.getByTitle(`Map showing ${site.name}`);

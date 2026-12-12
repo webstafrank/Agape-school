@@ -32,9 +32,10 @@ export function FeeSetupSteps({ state, current }: { state: ApiState<SetupProgres
   const next = progress ? nextStep(progress) : null;
 
   return (
-    <nav aria-labelledby="setup-steps-title" className="mb-8 rounded-2xl border border-surface-border bg-surface-muted p-4 sm:p-5 print:hidden">
+    <nav aria-labelledby="setup-steps-title" className="mb-8 rounded-2xl border border-surface-border bg-surface-muted p-5 sm:p-6 print:hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="setup-steps-title" className="font-display text-lg font-bold text-primary-900">
+        {/* Same padding and title as the dashboard panels (DashboardCard) it sits among on the bursar home. */}
+        <h2 id="setup-steps-title" className="text-xl font-bold">
           {copy.title}
         </h2>
         <p className="text-sm text-ink-muted">
@@ -47,7 +48,8 @@ export function FeeSetupSteps({ state, current }: { state: ApiState<SetupProgres
                 : null}
         </p>
       </div>
-      <ol className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {/* One column on phones: two 170px columns wrapped each step's status over four lines. */}
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {ORDER.map((step, i) => {
           const s = copy.steps[step];
           const st = progress ? status(step, progress) : null;

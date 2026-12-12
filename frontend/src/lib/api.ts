@@ -33,6 +33,12 @@ export class ApiError extends Error {
 const ACCESS_KEY = "agape.access";
 const REFRESH_KEY = "agape.refresh";
 
+/** Fired on window whenever this tab signs in or out (other tabs get the "storage" event). */
+export const AUTH_EVENT = "agape:auth";
+function announceAuthChange() {
+  window.dispatchEvent(new Event(AUTH_EVENT));
+}
+
 /** Browser-only token store; safe to call during SSR (returns null / no-ops). */
 export const tokenStore = {
   get(): Tokens | null {
@@ -53,6 +59,7 @@ export const tokenStore = {
     } catch {
       // Storage unavailable (private mode, blocked) — session won't persist.
     }
+    if (typeof window !== "undefined") announceAuthChange();
   },
   clear(): void {
     try {
@@ -62,6 +69,7 @@ export const tokenStore = {
     } catch {
       // ignore
     }
+    if (typeof window !== "undefined") announceAuthChange();
   },
 };
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { portalShell as copy } from "@/content/portal";
@@ -100,7 +99,6 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
   }
 
   const { user } = state;
-  const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
 
   function onLogout() {
     // Signing out navigates client-side, so the browser's own unsaved-work prompt never shows.
@@ -109,42 +107,12 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
     router.replace("/login");
   }
 
-  if (user.role !== "admin") {
-    return (
-      <PortalUserContext.Provider value={user}>
-        <PortalLayout user={user} onLogout={onLogout}>
-          {children}
-        </PortalLayout>
-      </PortalUserContext.Provider>
-    );
-  }
-
+  // Every role, admin included, gets the same sidebar layout.
   return (
     <PortalUserContext.Provider value={user}>
-      <div className="border-b border-surface-border bg-surface-muted print:hidden">
-        <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <p className="text-sm text-ink-muted">
-            {copy.signedInAs} <strong className="text-primary-900">{displayName}</strong>
-          </p>
-          <div className="flex items-center gap-2">
-            {/* Also in the tabs, but the last tab is off-screen on a phone. */}
-            <Link
-              href={`${portalPath(user.role)}/profile`}
-              className="rounded-full px-4 py-1.5 text-sm font-bold text-primary-800 hover:bg-primary-50 hover:underline"
-            >
-              {copy.myProfile}
-            </Link>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="rounded-full border border-primary-300 px-4 py-1.5 text-sm font-bold text-primary-800 hover:bg-primary-50"
-            >
-              {copy.logout}
-            </button>
-          </div>
-        </div>
-      </div>
-      {children}
+      <PortalLayout user={user} onLogout={onLogout}>
+        {children}
+      </PortalLayout>
     </PortalUserContext.Provider>
   );
 }

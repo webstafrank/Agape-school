@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AcademicsNav } from "@/components/AcademicsNav";
+import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { DraftNotice } from "@/components/DraftNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { Reveal } from "@/components/Reveal";
+import { Section } from "@/components/Section";
+import { SectionHeading } from "@/components/SectionHeading";
 import { academicSections, academicsOverview, getAcademicSection } from "@/content/academics";
 import { pageMetadata } from "@/lib/metadata";
+import { cardClass, gridGapClass, headingGapClass } from "@/lib/styles";
 
 type Props = { params: Promise<{ section: string }> };
 
@@ -33,41 +36,44 @@ export default async function AcademicSectionPage({ params }: Props) {
       <AcademicsNav current={section.slug} />
       {academicsOverview.draft && <DraftNotice />}
 
-      <section aria-label="Introduction" className="mx-auto w-full max-w-content px-4 py-16 sm:px-6">
-        <Reveal className="max-w-3xl">
-          <p className="text-xl leading-relaxed text-ink">{section.intro}</p>
-        </Reveal>
-        <ul className="mt-10 grid gap-6 md:grid-cols-3">
+      <Section labelledBy="intro-heading">
+        <SectionHeading id="intro-heading" title={academicsOverview.sectionPage.introHeading(section.name)} lead={section.intro} />
+        <ul className={`${headingGapClass} grid ${gridGapClass} md:grid-cols-3`}>
           {section.highlights.map((h, i) => (
             <li key={h.title}>
               <Reveal delay={i * 0.08} className="h-full">
-                <div className="h-full rounded-2xl border-t-4 border-accent-400 bg-surface-muted p-6 shadow-sm">
+                <div className={`${cardClass} relative h-full overflow-hidden`}>
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-accent-400" />
                   <h2 className="text-xl font-bold">{h.title}</h2>
-                  <p className="mt-2 text-ink-muted">{h.text}</p>
+                  <p className="mt-2 leading-relaxed text-ink-muted">{h.text}</p>
                 </div>
               </Reveal>
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
 
-      <section aria-labelledby="areas-heading" className="bg-surface-muted py-16">
-        <div className="mx-auto grid max-w-content gap-10 px-4 sm:px-6 lg:grid-cols-2">
-          <Reveal>
-            <h2 id="areas-heading" className="text-3xl font-bold">Learning areas</h2>
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-              {section.learningAreas.map((area) => (
-                <li key={area} className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3 shadow-sm">
-                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-400" />
-                  <span className="font-semibold text-primary-900">{area}</span>
-                </li>
-              ))}
-            </ul>
-          </Reveal>
-          <Reveal delay={0.1}>
-            <h2 className="text-3xl font-bold">A day at school</h2>
-            <p className="mt-4 text-lg leading-relaxed text-ink-muted">{section.dayAtSchool}</p>
-            <h2 className="mt-10 text-3xl font-bold">Beyond the classroom</h2>
+      <Section labelledBy="areas-heading" tone="muted">
+        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+          <div>
+            <SectionHeading id="areas-heading" title="Learning areas" />
+            <Reveal delay={0.05}>
+              <ul className={`${headingGapClass} grid gap-3 sm:grid-cols-2`}>
+                {section.learningAreas.map((area) => (
+                  <li key={area} className="flex items-center gap-3 rounded-xl border border-surface-border bg-surface px-4 py-3 shadow-sm">
+                    <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-400" />
+                    <span className="font-semibold text-primary-900">{area}</span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
+          <div>
+            <SectionHeading id="day-heading" title="A day at school" />
+            <Reveal delay={0.05}>
+              <p className={`${headingGapClass} text-lg leading-relaxed text-ink-muted`}>{section.dayAtSchool}</p>
+            </Reveal>
+            <h3 className="mt-10 text-xl font-bold">Beyond the classroom</h3>
             <ul className="mt-4 flex flex-wrap gap-2">
               {section.activities.map((a) => (
                 <li key={a} className="rounded-full border border-primary-200 bg-surface px-4 py-2 text-sm font-semibold text-primary-800">
@@ -75,20 +81,15 @@ export default async function AcademicSectionPage({ params }: Props) {
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </div>
         </div>
-      </section>
+      </Section>
 
-      <section className="mx-auto w-full max-w-content px-4 py-16 text-center sm:px-6">
-        <h2 className="text-3xl font-bold">Interested in {section.name}?</h2>
-        <p className="mt-3 text-lg text-ink-muted">Book a visit or start an application today.</p>
-        <Link
-          href="/admissions"
-          className="mt-6 inline-block rounded-full bg-primary-800 px-7 py-3 font-bold text-ink-inverse transition-colors hover:bg-primary-700"
-        >
-          Admissions
-        </Link>
-      </section>
+      <AdmissionsCta
+        heading={academicsOverview.sectionPage.ctaHeading(section.name)}
+        body={academicsOverview.sectionPage.ctaBody}
+        cta={academicsOverview.sectionPage.cta}
+      />
     </>
   );
 }

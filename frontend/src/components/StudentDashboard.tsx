@@ -2,7 +2,8 @@
 
 import { portalHome as home, studentPortal as copy } from "@/content/portal";
 import { getAnnouncements, getFees, getResults, getTimetable } from "@/lib/api";
-import { formatKes, formatScore, schoolWeekday } from "@/lib/format";
+import { formatScore, schoolWeekday } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 import { hintFrom, lessonsOn, newThisWeek } from "@/lib/portalHints";
 import { groupByTerm } from "@/lib/results";
 import { useApi } from "@/lib/useApi";
@@ -40,7 +41,7 @@ export function StudentDashboard() {
       <ActionGrid>
         <ActionTile
           tone="featured"
-          className="lg:col-span-2"
+          className="sm:col-span-2"
           {...a.results}
           hint={hintFrom(results, (data) => {
             const latest = groupByTerm(data)[0];
@@ -66,7 +67,7 @@ export function StudentDashboard() {
           hint={hintFrom(fees, (records) => {
             const latest = records[0];
             if (!latest) return h.noFees;
-            return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatKes(latest.balance));
+            return Number(latest.balance) <= 0 ? h.paidUp : h.balance(formatMoney(latest.balance));
           })}
         />
         <ActionTile
@@ -81,71 +82,78 @@ export function StudentDashboard() {
 
       <section aria-labelledby="home-today">
         <h2 id="home-today" className="text-2xl font-bold">{home.todayTitle}</h2>
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
+        {/* Lessons full width as tiles; the other cards flow in balanced columns, so no card leaves a hole beside it. */}
+        <div className="mt-4 space-y-6">
           <DashboardCard id="card-today" title={copy.timetable.cardTitle} href="/portal/student/timetable" linkLabel={copy.timetable.viewAll}>
             <AsyncView state={timetable} reload={timetable.reload}>
               {(entries) => {
                 if (entries.length === 0) return <p className="text-ink-muted">{copy.timetable.empty}</p>;
                 if (today > 5) return <p className="text-ink-muted">{copy.timetable.weekend}</p>;
                 const lessons = lessonsOn(entries, today);
-                return lessons.length ? <LessonList lessons={lessons} /> : <p className="text-ink-muted">{copy.timetable.noLessonsToday}</p>;
+                return lessons.length ? <LessonList lessons={lessons} layout="grid" /> : <p className="text-ink-muted">{copy.timetable.noLessonsToday}</p>;
               }}
             </AsyncView>
           </DashboardCard>
 
-          <DashboardCard id="card-results" title={copy.results.cardTitle} href="/portal/student/results" linkLabel={copy.results.viewAll}>
-            <AsyncView state={results} reload={results.reload}>
-              {(data) => {
-                const latest = groupByTerm(data)[0];
-                if (!latest) return <p className="text-ink-muted">{copy.results.empty}</p>;
-                return (
-                  <>
-                    <p className="text-ink-muted">
-                      {latest.label} · {copy.results.average} <strong className="text-primary-900">{latest.average}</strong>
-                    </p>
-                    <ul className="mt-3 divide-y divide-surface-border">
-                      {latest.results.map((r) => (
-                        <li key={r.id} className="flex items-center justify-between gap-3 py-2">
-                          <span className="font-semibold text-primary-900">{r.subject_name}</span>
-                          <span className="flex items-center gap-3">
-                            <span className="font-bold tabular-nums">{formatScore(r.score)}</span>
-                            <LevelBadge level={r.level} label={r.level_label} />
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                );
-              }}
-            </AsyncView>
-          </DashboardCard>
+          {/* Three cards of about the same height: one row of three on wide screens; on tablets
+              results and fees share a row and announcements takes the next. Rows stretch, so no
+              card leaves an empty slot beside it. */}
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            <DashboardCard id="card-results" title={copy.results.cardTitle} href="/portal/student/results" linkLabel={copy.results.viewAll}>
+              <AsyncView state={results} reload={results.reload}>
+                {(data) => {
+                  const latest = groupByTerm(data)[0];
+                  if (!latest) return <p className="text-ink-muted">{copy.results.empty}</p>;
+                  return (
+                    <>
+                      <p className="text-ink-muted">
+                        {latest.label} · {copy.results.average} <strong className="text-primary-900">{latest.average}</strong>
+                      </p>
+                      <ul className="mt-3 divide-y divide-surface-border">
+                        {latest.results.map((r) => (
+                          <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                            <span className="font-semibold text-primary-900">{r.subject_name}</span>
+                            <span className="flex items-center gap-3">
+                              <span className="font-bold tabular-nums">{formatScore(r.score)}</span>
+                              <LevelBadge level={r.level} label={r.level_label} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  );
+                }}
+              </AsyncView>
+            </DashboardCard>
 
-          <DashboardCard
-            id="card-announcements"
-            title={copy.announcements.cardTitle}
-            href="/portal/student/announcements"
-            linkLabel={copy.announcements.viewAll}
-          >
-            <AsyncView state={announcements} reload={announcements.reload}>
-              {(items) => <AnnouncementPreview items={items} />}
-            </AsyncView>
-          </DashboardCard>
+            <DashboardCard id="card-fees" title={copy.fees.cardTitle} href="/portal/student/fees" linkLabel={copy.fees.viewAll}>
+              <AsyncView state={fees} reload={fees.reload}>
+                {(records) => {
+                  const latest = records[0];
+                  if (!latest) return <p className="text-ink-muted">{copy.fees.empty}</p>;
+                  return (
+                    <>
+                      <p className="mb-3 text-ink-muted">{latest.term_label}</p>
+                      <FeeSummary fee={latest} />
+                      {Number(latest.balance) <= 0 && <p className="mt-3 font-semibold text-primary-800">{copy.fees.fullyPaid}</p>}
+                    </>
+                  );
+                }}
+              </AsyncView>
+            </DashboardCard>
 
-          <DashboardCard id="card-fees" title={copy.fees.cardTitle} href="/portal/student/fees" linkLabel={copy.fees.viewAll}>
-            <AsyncView state={fees} reload={fees.reload}>
-              {(records) => {
-                const latest = records[0];
-                if (!latest) return <p className="text-ink-muted">{copy.fees.empty}</p>;
-                return (
-                  <>
-                    <p className="mb-3 text-ink-muted">{latest.term_label}</p>
-                    <FeeSummary fee={latest} />
-                    {Number(latest.balance) <= 0 && <p className="mt-3 font-semibold text-primary-800">{copy.fees.fullyPaid}</p>}
-                  </>
-                );
-              }}
-            </AsyncView>
-          </DashboardCard>
+            <DashboardCard
+              id="card-announcements"
+              className="md:col-span-2 xl:col-span-1"
+              title={copy.announcements.cardTitle}
+              href="/portal/student/announcements"
+              linkLabel={copy.announcements.viewAll}
+            >
+              <AsyncView state={announcements} reload={announcements.reload}>
+                {(items) => <AnnouncementPreview items={items} />}
+              </AsyncView>
+            </DashboardCard>
+          </div>
         </div>
       </section>
     </div>

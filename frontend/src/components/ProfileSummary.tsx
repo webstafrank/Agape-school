@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
-import { bursarPortal, portalHome as home, portalLayout, profilePage, type PortalRole } from "@/content/portal";
+import { adminPortal, bursarPortal, portalHome as home, portalLayout, profilePage, type PortalRole } from "@/content/portal";
 import type { SchoolProfile, StaffDetails } from "@/lib/api";
 import { AsyncView } from "./AsyncView";
 import { InitialsBadge } from "./InitialsBadge";
@@ -39,14 +39,24 @@ function StaffLines({ p }: { p: SchoolProfile }) {
   const leads = (p.class_teacher_of ?? []).map((c) => c.name);
   const byClass = new Map<string, string[]>();
   for (const a of p.assignments ?? []) byClass.set(a.class_name, [...(byClass.get(a.class_name) ?? []), a.subject_name]);
-  if (leads.length === 0 && byClass.size === 0) return <p className="text-ink-muted">{profilePage.teaching.none}</p>;
+  const title = <p className="font-display text-lg font-bold text-primary-900">{home.summary.teaching}</p>;
+  if (leads.length === 0 && byClass.size === 0)
+    return (
+      <>
+        {title}
+        <p className="mt-2 text-ink-muted">{profilePage.teaching.none}</p>
+      </>
+    );
   return (
-    <dl className="space-y-1 text-sm">
-      {leads.length > 0 && <Row label={home.summary.classTeacherOf} value={leads.join(", ")} />}
-      {[...byClass].map(([cls, subjects]) => (
-        <Row key={cls} label={cls} value={subjects.join(", ")} />
-      ))}
-    </dl>
+    <>
+      {title}
+      <dl className="mt-2 space-y-1 text-sm">
+        {leads.length > 0 && <Row label={home.summary.classTeacherOf} value={leads.join(", ")} />}
+        {[...byClass].map(([cls, subjects]) => (
+          <Row key={cls} label={cls} value={subjects.join(", ")} />
+        ))}
+      </dl>
+    </>
   );
 }
 
@@ -63,10 +73,24 @@ function BursarLines({ p }: { p: SchoolProfile }) {
   );
 }
 
+function AdminLines({ p }: { p: SchoolProfile }) {
+  const details = p.details as StaffDetails | undefined;
+  return (
+    <>
+      <p className="font-display text-lg font-bold text-primary-900">{adminPortal.summary.office}</p>
+      {/* The API sends admins their phone only (no staff number). */}
+      <dl className="mt-2 space-y-1 text-sm">
+        <Row label={adminPortal.summary.phone} value={details?.phone ?? ""} />
+      </dl>
+    </>
+  );
+}
+
 const LINES: Record<PortalRole, (props: { p: SchoolProfile }) => ReactNode> = {
   student: StudentLines,
   staff: StaffLines,
   bursar: BursarLines,
+  admin: AdminLines,
 };
 
 /**
@@ -78,18 +102,18 @@ export function ProfileSummary() {
   const user = usePortalUser();
   const profile = useSchoolProfile();
   const id = useId();
-  // Rendered only inside the sidebar portals, never for admins.
   const role = user.role as PortalRole;
   const Lines = LINES[role];
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
 
   return (
-    <section aria-labelledby={id} className="rounded-2xl bg-surface p-5 text-ink shadow-lg">
+    <section aria-labelledby={id} className="rounded-2xl bg-surface p-4 text-ink shadow-lg sm:p-5">
       <h2 id={id} className="sr-only">
         {home.summary.label}
       </h2>
-      {/* On large screens the sidebar card already shows who you are. */}
-      <div className="flex items-center gap-4 lg:hidden">
+      {/* Who you are, only where nothing else on screen says it: phones have the portal bar's
+          name row and large screens the sidebar card, so this row shows on tablets only. */}
+      <div data-identity className="hidden items-center gap-4 md:flex lg:hidden">
         <InitialsBadge name={name} size="lg" />
         <div className="min-w-0">
           <p className="break-words font-display text-lg font-bold text-primary-900">{name}</p>
@@ -98,7 +122,7 @@ export function ProfileSummary() {
           </p>
         </div>
       </div>
-      <div className="mt-4 border-t border-surface-border pt-4 lg:mt-0 lg:border-t-0 lg:pt-0">
+      <div className="md:mt-4 md:border-t md:border-surface-border md:pt-4 lg:mt-0 lg:border-t-0 lg:pt-0">
         <AsyncView state={profile} reload={profile.reload}>
           {(p) => <Lines p={p} />}
         </AsyncView>

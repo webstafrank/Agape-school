@@ -22,6 +22,8 @@ export const admissions = {
   form: {
     id: "enquiry",
     heading: "Admissions enquiry",
+    // Button in the page header that jumps down to the form.
+    jumpLabel: "Send an enquiry",
     intro: "Fields marked * are required. We only ask for your child's first name.",
     successHeading: "Thank you — we've received your enquiry.",
     successText: "Our admissions team will contact you within two working days.",

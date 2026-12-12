@@ -38,13 +38,15 @@ describe("Academic section pages", () => {
   it.each(academicSections.map((s) => [s.slug, s] as const))("renders %s from the content layer", async (slug, s) => {
     render(await SectionPage(params(slug)));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(s.name);
-    const areas = screen.getByRole("heading", { name: "Learning areas" }).parentElement!;
+    const areas = screen.getByRole("region", { name: "Learning areas" });
     for (const area of s.learningAreas) {
       expect(within(areas).getByText(area)).toBeInTheDocument();
     }
     const tabs = screen.getByRole("navigation", { name: "Academics sections" });
     expect(within(tabs).getByRole("link", { name: s.name })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Admissions" })).toHaveAttribute("href", "/admissions");
+    // The closing band's button says what it does (round-3 review: "Admissions" was a label, not an action).
+    expect(screen.getByRole("link", { name: "Start your application" })).toHaveAttribute("href", "/admissions");
+    expect(screen.getByRole("heading", { level: 2, name: `Learning in ${s.name}` })).toBeInTheDocument();
   });
 
   it("calls notFound for an unknown section", async () => {

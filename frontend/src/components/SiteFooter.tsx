@@ -1,24 +1,30 @@
 import Link from "next/link";
 import { mainNav, site } from "@/content/site";
+import { containerClass, ctaOnDark } from "@/lib/styles";
+import { PortalEntryLink } from "./PortalEntryLink";
+
+const headingClass = "text-sm font-bold uppercase tracking-widest text-accent-300";
+const linkClass = "rounded-sm transition-colors hover:text-ink-inverse hover:underline";
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
     <footer className="mt-auto bg-primary-950 text-primary-100 print:hidden">
-      <div className="mx-auto grid max-w-content gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
-        <div>
+      <div className={`${containerClass} grid gap-10 py-14 sm:grid-cols-2 sm:py-16 lg:grid-cols-12`}>
+        <div className="sm:col-span-2 lg:col-span-5">
           <p className="font-display text-xl font-bold text-ink-inverse">{site.name}</p>
           <p className="mt-2 font-display text-lg font-bold text-accent-300">{site.motto}</p>
-          <p className="mt-3 text-sm text-primary-200">{site.sections.join(" · ")}</p>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-primary-200">{site.sections.join(" · ")}</p>
+          <PortalEntryLink className={`${ctaOnDark} mt-6`} />
         </div>
 
-        <nav aria-label="Footer">
-          <p className="text-sm font-bold uppercase tracking-wide text-accent-300">Explore</p>
-          <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
+        <nav aria-label="Footer" className="lg:col-span-3">
+          <p className={headingClass}>Explore</p>
+          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             {mainNav.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="hover:text-ink-inverse hover:underline">
+                <Link href={link.href} className={linkClass}>
                   {link.label}
                 </Link>
               </li>
@@ -26,17 +32,17 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <address className="not-italic">
-          <p className="text-sm font-bold uppercase tracking-wide text-accent-300">Contact</p>
-          <ul className="mt-3 space-y-2 text-sm">
+        <address className="not-italic lg:col-span-4">
+          <p className={headingClass}>Contact</p>
+          <ul className="mt-4 space-y-3 text-sm">
             <li>{site.contact.address}</li>
             <li>
-              <a href={`tel:${site.contact.phone.replace(/\s/g, "")}`} className="hover:text-ink-inverse hover:underline">
+              <a href={`tel:${site.contact.phone.replace(/\s/g, "")}`} className={linkClass}>
                 {site.contact.phone}
               </a>
             </li>
             <li>
-              <a href={`mailto:${site.contact.email}`} className="break-all hover:text-ink-inverse hover:underline">
+              <a href={`mailto:${site.contact.email}`} className={`${linkClass} break-all`}>
                 {site.contact.email}
               </a>
             </li>
@@ -44,7 +50,7 @@ export function SiteFooter() {
         </address>
       </div>
       <div className="border-t border-primary-800">
-        <p className="mx-auto max-w-content px-4 py-4 text-xs text-primary-300 sm:px-6">
+        <p className={`${containerClass} py-5 text-xs text-primary-300`}>
           © {year} {site.name}. {site.motto}
         </p>
       </div>

@@ -402,7 +402,7 @@ export function ResultsGrid({ grid: initial, onDirtyChange }: { grid: Grid; onDi
                 <tr key={st.id}>
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 min-w-36 max-w-44 border-b border-surface-border bg-surface px-3 py-2 text-left align-top sm:min-w-52 sm:max-w-72"
+                    className="sticky left-0 z-10 min-w-36 max-w-44 border-b border-surface-border bg-surface px-3 py-2 text-left align-top sm:min-w-44 sm:max-w-64"
                   >
                     <span className="block font-semibold text-primary-900">
                       <span aria-hidden="true" className="mr-1.5 inline-block w-5 text-right text-xs font-normal text-ink-muted tabular-nums">
@@ -430,7 +430,8 @@ export function ResultsGrid({ grid: initial, onDirtyChange }: { grid: Grid; onDi
                           : "border border-surface-border bg-surface text-ink";
                     return (
                       <td key={sub.id} className="border-b border-surface-border px-2 py-2 align-top">
-                        <div className="mx-auto flex w-28 flex-col items-center gap-1">
+                        {/* w-24: a 3-digit score and its level fit; five subjects plus Average fit a 1280 screen beside the sidebar. */}
+                        <div className="mx-auto flex w-24 flex-col items-center gap-1">
                           <input
                             ref={(el) => {
                               inputs.current[r * cols + c] = el;

@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Announcement, FeeRecord, Result, SchoolProfile, TimetableEntry, User } from "@/lib/api";
-import { formatClock, formatKes, formatScore, schoolWeekday } from "@/lib/format";
+import { formatClock, formatScore, schoolWeekday } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 import { groupByTerm } from "@/lib/results";
 import { StudentAnnouncements } from "./StudentAnnouncements";
 import { StudentDashboard } from "./StudentDashboard";
@@ -90,7 +91,8 @@ describe("helpers", () => {
     expect(formatClock("08:05:00")).toBe("8:05 am");
     expect(formatClock("12:30:00")).toBe("12:30 pm");
     expect(formatClock("00:15:00")).toBe("12:15 am");
-    expect(formatKes("17500.00")).toMatch(/^Ksh\s17,500$/); // Intl uses a no-break space
+    // One money format across portals (the bursar's): exact decimal, never via a float.
+    expect(formatMoney("17500.00")).toBe("KES 17,500.00");
     expect(formatScore("77.50")).toBe("77.5");
     expect(schoolWeekday(new Date("2026-11-29T22:30:00Z"))).toBe(1); // Sunday UTC = Monday 1:30 am Nairobi
   });
@@ -123,7 +125,7 @@ describe("Student dashboard", () => {
     );
 
     const fees = screen.getByRole("region", { name: "Fee balance" });
-    expect(await within(fees).findByText("Ksh 17,500")).toBeInTheDocument();
+    expect(await within(fees).findByText("KES 17,500.00")).toBeInTheDocument();
   });
 
   it("explains a weekend instead of showing lessons", async () => {
@@ -146,7 +148,7 @@ describe("Student dashboard", () => {
     expect(await within(fees).findByRole("alert")).toHaveTextContent("Check your internet connection");
     expect(await screen.findByText("Science")).toBeInTheDocument();
     await userEvent.setup().click(within(fees).getByRole("button", { name: "Try again" }));
-    expect(await within(fees).findByText("Ksh 17,500")).toBeInTheDocument();
+    expect(await within(fees).findByText("KES 17,500.00")).toBeInTheDocument();
   });
 });
 
@@ -169,6 +171,18 @@ describe("Student home: profile summary and actions", () => {
     expect(within(summary).queryByText(/birth/i)).not.toBeInTheDocument();
   });
 
+  it("keeps the welcome band compact on phones: no second name row, no lead line", async () => {
+    render(<StudentDashboard />);
+    const summary = screen.getByRole("region", { name: "Your details" });
+    // The portal bar already shows the name on phones, and the sidebar card on large screens.
+    const identity = summary.querySelector("[data-identity]")!;
+    expect(identity).toHaveTextContent("Testa Example");
+    expect(identity.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:flex", "lg:hidden"]));
+    const lead = screen.getByText("Your results, timetable, and school news in one place.");
+    expect(lead.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:block"]));
+    await within(summary).findByText("Grade 5 Demo · Grade 5");
+  });
+
   it("shows the not-placed message in the summary instead of a blank", async () => {
     api.getSchoolProfile.mockResolvedValue({ ...PROFILE, school_class: null });
     render(<StudentDashboard />);
@@ -188,7 +202,7 @@ describe("Student home: profile summary and actions", () => {
     expect(await within(tile("My results")).findByText("Term 2 2026 average: 71.8")).toBeInTheDocument();
     expect(await within(tile("Timetable")).findByText("2 lessons today")).toBeInTheDocument();
     expect(await within(tile("Announcements")).findByText("4 new this week")).toBeInTheDocument();
-    expect(await within(tile("Fees")).findByText("Balance Ksh 17,500")).toBeInTheDocument();
+    expect(await within(tile("Fees")).findByText("Balance KES 17,500.00")).toBeInTheDocument();
     expect(await within(tile("My profile")).findByText("In Grade 5 Demo")).toBeInTheDocument();
     // Students never see staff actions.
     expect(within(actions).queryByRole("link", { name: /Enter results/ })).not.toBeInTheDocument();
@@ -272,7 +286,7 @@ describe("Student announcements and fees pages", () => {
   it("shows each term's fees and celebrates a paid-up term", async () => {
     render(<StudentFees />);
     const term2 = (await screen.findByRole("heading", { name: "Term 2 2026" })).closest("li")!;
-    expect(term2).toHaveTextContent("Ksh 17,500");
+    expect(term2).toHaveTextContent("KES 17,500.00");
     const term1 = screen.getByRole("heading", { name: "Term 1 2026" }).closest("li")!;
     expect(term1).toHaveTextContent("Fully paid");
   });

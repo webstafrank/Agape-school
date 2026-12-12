@@ -42,3 +42,5 @@ export const mainNav: NavLink[] = [
 ];
 
 export const portalLink: NavLink = { label: "Portal login", href: "/login" };
+/** The same link once signed in: /login sends a signed-in user straight to their own portal. */
+export const portalLinkSignedIn: NavLink = { label: "My portal", href: "/login" };

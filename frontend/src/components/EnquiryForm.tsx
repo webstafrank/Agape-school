@@ -16,16 +16,19 @@ function Field({
   name,
   required,
   error,
+  wide,
   children,
 }: {
   name: FieldName;
   required?: boolean;
   error?: string[];
+  /** Spans both columns. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const { label, hint } = admissions.form.fields[name];
   return (
-    <div className={fieldCellClass}>
+    <div className={`${fieldCellClass} ${wide ? "sm:col-span-2" : ""}`}>
       <label htmlFor={`enquiry-${name}`} className="block text-sm font-bold text-primary-900">
         {label}
         {required && <span aria-hidden="true"> *</span>}
@@ -132,11 +135,11 @@ export function EnquiryForm() {
         <Field name="start_term" error={errors.start_term}>
           <input id="enquiry-start_term" name="start_term" maxLength={60} placeholder={admissions.form.fields.start_term.placeholder} className={fieldClass} {...aria("start_term")} />
         </Field>
+        {/* Full width, but inside the grid: the field cell is a subgrid and only sizes right in one. */}
+        <Field name="message" error={errors.message} wide>
+          <textarea id="enquiry-message" name="message" rows={4} maxLength={2000} className={fieldClass} {...aria("message")} />
+        </Field>
       </div>
-
-      <Field name="message" error={errors.message}>
-        <textarea id="enquiry-message" name="message" rows={4} maxLength={2000} className={fieldClass} {...aria("message")} />
-      </Field>
 
       {/* Honeypot: invisible to people and screen readers; bots tend to fill it. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">

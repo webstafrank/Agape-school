@@ -250,7 +250,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
       <div className={`group/item flex items-center rounded-md transition-colors ${open ? "bg-primary-800" : ""}`}>
         <Link
           href={item.href}
-          className={`whitespace-nowrap rounded-l-md py-2 pl-3 pr-1 text-sm font-semibold transition-colors ${itemClass}`}
+          className={`whitespace-nowrap rounded-l-md py-2 pl-2.5 pr-1 text-sm font-semibold transition-colors ${itemClass}`}
           aria-current={active ? "page" : undefined}
           onPointerDown={onLabelPointerDown}
         >

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type User } from "@/lib/api";
@@ -118,7 +118,7 @@ describe("PortalShell", () => {
     expect(screen.queryByText("Signed in as")).not.toBeInTheDocument();
   });
 
-  it("keeps the admin portal's signed-in bar (no sidebar)", async () => {
+  it("wraps admin pages in the same sidebar layout as every other portal", async () => {
     nav.pathname = "/portal/admin";
     api.getMe.mockResolvedValueOnce({ ...student, role: "admin" });
     render(
@@ -127,11 +127,10 @@ describe("PortalShell", () => {
       </PortalShell>,
     );
     expect(await screen.findByRole("heading", { name: "Welcome, Testa" })).toBeInTheDocument();
-    expect(screen.getByText("Signed in as")).toBeInTheDocument();
-    // Reachable on a phone, where "My profile" is the last, off-screen admin tab.
-    expect(screen.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/portal/admin/profile");
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-    expect(api.getSchoolProfile).not.toHaveBeenCalled();
+    const menu = screen.getByRole("navigation", { name: "Admin portal menu" });
+    expect(within(menu).getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/portal/admin/profile");
+    // The old admin banner and its tab strip are gone.
+    expect(screen.queryByText("Signed in as")).not.toBeInTheDocument();
   });
 
   it("does not re-check sign-in when moving between pages", async () => {
