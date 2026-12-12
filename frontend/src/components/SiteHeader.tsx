@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { siteMenu } from "@/content/navigation";
 import { site } from "@/content/site";
-import { containerClass } from "@/lib/styles";
+import { edgeContainerClass } from "@/lib/styles";
 import { MobileNavGroup } from "./MobileNavGroup";
 import { NavDropdown } from "./NavDropdown";
 import { PortalEntryLink } from "./PortalEntryLink";
@@ -78,7 +78,7 @@ export function SiteHeader() {
         aria-hidden="true"
         className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
       />
-      <div className={`${containerClass} flex h-16 items-center justify-between gap-4`}>
+      <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
         <Link
           href="/"
           className="font-display text-lg font-bold leading-tight text-ink-inverse sm:text-xl xl:whitespace-nowrap"
@@ -87,8 +87,8 @@ export function SiteHeader() {
           {site.name}
         </Link>
 
-        {/* The full bar fits the 1088px content width with ~12px to spare (measured), so its last item ends at the
-            same edge as the page content and footer (rubric C3). Narrower screens get the menu button. */}
+        {/* The bar spans the full screen width (owner decision): the name at the left gutter, the links and
+            portal button at the right. Below xl the links don't fit, so narrower screens get the menu button. */}
         <nav aria-label="Main" className="hidden xl:block">
           <ul className="flex items-center gap-0.5">
             {siteMenu.map((item) =>
@@ -154,7 +154,7 @@ export function SiteHeader() {
           // Room for every expanded group on a short phone screen: the menu scrolls, the page doesn't.
           className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-primary-800 xl:hidden"
         >
-          <ul className={`${containerClass} flex flex-col gap-1 py-3`}>
+          <ul className={`${edgeContainerClass} flex flex-col gap-1 py-3`}>
             {siteMenu.map((item) =>
               item.topics ? (
                 <MobileNavGroup

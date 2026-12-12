@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { about } from "@/content/about";
 import { admissions } from "@/content/admissions";
 import { siteMenu } from "@/content/navigation";
-import { mainNav } from "@/content/site";
+import { mainNav, site } from "@/content/site";
 import { HOVER_CLOSE_MS, HOVER_INTENT_MS, HOVER_INTENT_PX } from "./NavDropdown";
 import { SiteHeader, SOLID_AFTER_PX } from "./SiteHeader";
 
@@ -30,6 +30,15 @@ describe("SiteHeader", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Academics" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("spans the full width: the name at the left gutter, the links and portal button at the right", () => {
+    render(<SiteHeader />);
+    const bar = screen.getByRole("navigation", { name: "Main" }).parentElement!;
+    expect(bar).toContainElement(screen.getByRole("link", { name: site.name }));
+    expect(bar.className).toContain("justify-between");
+    expect(bar.className).toContain("w-full");
+    expect(bar.className).not.toMatch(/max-w-/);
   });
 
   it("toggles the mobile menu", async () => {
