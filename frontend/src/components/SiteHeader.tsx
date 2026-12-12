@@ -57,7 +57,7 @@ export function SiteHeader() {
 
   // One text size per link: mixing text-sm and text-base lets CSS order pick, not the markup.
   const linkClass = (href: string, size: "text-sm" | "text-base" = "text-sm") =>
-    `whitespace-nowrap rounded-md px-3 py-2 ${size} font-semibold transition-colors ${
+    `whitespace-nowrap rounded-md px-2.5 py-2 ${size} font-semibold transition-colors ${
       isActive(pathname, href)
         ? "text-accent-300"
         : "text-primary-50 hover:bg-primary-800 hover:text-ink-inverse"
@@ -87,9 +87,10 @@ export function SiteHeader() {
           {site.name}
         </Link>
 
-        {/* The full bar needs ~1100px (seven items, six topic buttons); narrower screens get the menu button. */}
+        {/* The full bar fits the 1088px content width with ~12px to spare (measured), so its last item ends at the
+            same edge as the page content and footer (rubric C3). Narrower screens get the menu button. */}
         <nav aria-label="Main" className="hidden xl:block">
-          <ul className="flex items-center gap-1">
+          <ul className="flex items-center gap-0.5">
             {siteMenu.map((item) =>
               item.topics ? (
                 <NavDropdown
@@ -113,7 +114,7 @@ export function SiteHeader() {
                 </li>
               ),
             )}
-            <li className="ml-2">
+            <li className="ml-1.5">
               <PortalEntryLink className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300" />
             </li>
           </ul>

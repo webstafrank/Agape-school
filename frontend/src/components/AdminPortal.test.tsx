@@ -77,9 +77,15 @@ describe("Admin overview", () => {
     const actions = screen.getByRole("region", { name: "What you can do" });
     const tile = (name: string) => within(actions).getByRole("link", { name }).closest("li")!;
     expect(within(actions).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Add or manage users", "Review photos & videos", "Admissions enquiries", "Post a school-wide notice",
+      "Add or manage users", "Review photos & videos", "Admissions enquiries", "Post a school notice",
       "Terms & results", "Classes & teachers", "Finance reports",
     ]);
+    // Two columns, featured on its own row: every row full, and tiles wide enough that titles stay on
+    // one line beside the sidebar (measured at 768-1440; 3-4 across broke titles in round-5 review).
+    const grid = within(actions).getByRole("list");
+    expect(grid.className).toContain("sm:grid-cols-2");
+    expect(grid.className).not.toMatch(/(lg|xl):grid-cols-[34]/);
+    expect(tile("Add or manage users").className).toContain("sm:col-span-2");
     expect(tile("Add or manage users")).toHaveTextContent("Checking…"); // hints say so while loading
     expect(await within(tile("Review photos & videos")).findByText("3 waiting for approval")).toBeInTheDocument();
     expect(tile("Add or manage users")).toHaveTextContent("2 students without a class");

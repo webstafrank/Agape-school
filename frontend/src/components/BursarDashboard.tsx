@@ -100,7 +100,8 @@ export function BursarDashboard() {
 
       <FeeSetupSteps state={progress} />
 
-      <ActionGrid columns={4}>
+      {/* Four jobs as 2 x 2: four across beside the sidebar made ~216px tiles whose titles broke. */}
+      <ActionGrid columns={2}>
         <ActionTile tone={setupDone ? "featured" : "primary"} {...a.recordPayment} />
         <ActionTile {...a.invoices} />
         <ActionTile {...a.recordExpense} />

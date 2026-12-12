@@ -107,7 +107,7 @@ const adminActions = {
   users: { href: "/portal/admin/users", icon: "users", label: "Add or manage users", description: "Create accounts, place students in classes, reset passwords." },
   gallery: { href: "/portal/admin/gallery", icon: "image", label: "Review photos & videos", description: "Approve media before it appears on the public site." },
   enquiries: { href: "/portal/admin/enquiries", icon: "inbox", label: "Admissions enquiries", description: "Follow up with families who asked about a place." },
-  announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school-wide notice", description: "Announcements for every student and teacher." },
+  announcements: { href: "/portal/admin/announcements", icon: "megaphone", label: "Post a school notice", description: "An announcement every student and teacher sees." },
   terms: { href: "/portal/admin/terms", icon: "calendar", label: "Terms & results", description: "Set the current term and publish results." },
   classes: { href: "/portal/admin/classes", icon: "layers", label: "Classes & teachers", description: "Classes, class teachers, and who teaches what." },
   finance: { href: "/portal/admin/finance", icon: "results", label: "Finance reports", description: "Payments, expenses, balances and arrears. Read only." },

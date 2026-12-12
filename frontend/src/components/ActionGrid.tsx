@@ -3,9 +3,8 @@ import { portalHome } from "@/content/portal";
 
 const COLUMNS = {
   2: "sm:grid-cols-2",
-  3: "sm:grid-cols-2 lg:grid-cols-3",
-  /** Seven tiles with a two-wide featured one: full rows of 2, then of 4 (admin home). */
-  4: "sm:grid-cols-2 xl:grid-cols-4",
+  /** Three across only from xl: beside the sidebar at lg a third of the row was ~210px and tile titles broke. */
+  3: "sm:grid-cols-2 xl:grid-cols-3",
 } as const;
 
 /** "What you can do": the heading and grid that hold a portal home page's ActionTiles. */

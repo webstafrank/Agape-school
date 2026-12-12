@@ -43,8 +43,9 @@ export function AdminOverview() {
     <>
       <PortalWelcome />
       <div className="mt-10 space-y-10">
-        {/* 7 tiles in 3 columns left Finance alone on its row; 2-wide featured + 2/4 columns fills every row. */}
-        <ActionGrid columns={4}>
+        {/* Seven tiles in two columns, every row full: the featured one takes a whole row, the other six
+            three rows of two. Three or four across made ~216-300px tiles whose titles broke (measured). */}
+        <ActionGrid columns={2}>
           <ActionTile
             tone="featured"
             className="sm:col-span-2"

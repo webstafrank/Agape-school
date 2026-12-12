@@ -41,7 +41,7 @@ export function StudentDashboard() {
       <ActionGrid>
         <ActionTile
           tone="featured"
-          className="lg:col-span-2"
+          className="sm:col-span-2"
           {...a.results}
           hint={hintFrom(results, (data) => {
             const latest = groupByTerm(data)[0];
