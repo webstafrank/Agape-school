@@ -202,7 +202,7 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
         <button
           type="button"
           onClick={() => dispatch({ type: "togglePause" })}
-          className="absolute bottom-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-200/40 bg-primary-950/60 px-4 text-sm font-semibold text-ink-inverse backdrop-blur-sm transition-colors hover:bg-primary-900 sm:bottom-6 sm:right-6"
+          className="absolute bottom-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-200/40 bg-primary-950/60 px-4 text-sm font-semibold text-ink-inverse backdrop-blur-sm transition-colors hover:bg-primary-900 sm:bottom-6 sm:right-6 lg:right-8"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
             {state.paused ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h3v14H7zM14 5h3v14h-3z" />}

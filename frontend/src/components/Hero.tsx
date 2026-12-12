@@ -5,7 +5,7 @@ import Link from "next/link";
 import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
 import type { HeroVideo } from "@/lib/api";
-import { containerClass, ctaAccent, ctaOnDark } from "@/lib/styles";
+import { ctaAccent, ctaOnDark, edgeContainerClass } from "@/lib/styles";
 import { HeroBackgroundVideo } from "./HeroBackgroundVideo";
 import { MotionProvider } from "./MotionProvider";
 
@@ -66,7 +66,7 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
         />
 
         {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button. */}
-        <div className={`${containerClass} flex flex-1 items-center pb-28 pt-28 sm:pb-32 sm:pt-32`}>
+        <div className={`${edgeContainerClass} flex flex-1 items-center pb-28 pt-28 sm:pb-32 sm:pt-32`}>
           <m.div className="flex max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
             <m.p
               variants={child}
