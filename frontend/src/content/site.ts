@@ -9,7 +9,7 @@ export type NavLink = {
 };
 
 export const site = {
-  name: "Agape Education Center",
+  name: "Sindo Agape Education Center",
   shortName: "Agape",
   /**
    * The school crest, shown top left in the header. Cloudinary trims the white margin (e_trim),
@@ -21,9 +21,19 @@ export const site = {
     width: 190,
     height: 144,
   },
+  /**
+   * The same crest, large, beside the home page headline: up to 320px tall there (2xl), so 576px
+   * stays sharp on a 1.8x screen and on 2x screens below 2xl. width/height are what Cloudinary
+   * delivers after the trim (checked: 759x576).
+   */
+  crest: {
+    src: "https://res.cloudinary.com/njy6wgkg/image/upload/e_trim/f_auto,q_auto,h_576/v1797090076/agapelogo.jpg",
+    width: 759,
+    height: 576,
+  },
   motto: "Your future is here.",
   description:
-    "Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",
+    "Sindo Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",
   sections: ["Kindergarten", "Primary", "Junior Secondary"],
   /** Dates and times on the site are shown in the school's local time. */
   timeZone: "Africa/Nairobi",
@@ -37,7 +47,7 @@ export const site = {
     // Placeholder details — replace with the school's real contact info.
     phone: "+254 713 506 404",
     email: "agapeeducationcenter@gmail.com",
-    address: "Agape Education Center, Kenya",
+    address: "Sindo Agape Education Center, Kenya",
   },
 } as const;
 

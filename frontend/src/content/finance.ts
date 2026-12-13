@@ -371,7 +371,7 @@ export const invoiceDetail = {
   discounts: "Discounts",
   total: "Total due",
   print: "Print",
-  printedHeading: "Agape Education Center",
+  printedHeading: "Sindo Agape Education Center",
   printedMotto: "Your future is here.",
   voidedTitle: "This invoice is void",
   voidedBy: (when: string, who: string) => `Voided on ${when} by ${who}.`,

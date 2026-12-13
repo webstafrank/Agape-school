@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { site } from "@/content/site";
 
 /** Shared layout for the 404 and error pages. */
 export function ErrorPage({ eyebrow, title, lead, children }: { eyebrow: string; title: string; lead: string; children: ReactNode }) {
@@ -12,7 +13,7 @@ export function ErrorPage({ eyebrow, title, lead, children }: { eyebrow: string;
         <div className="mt-8">{children}</div>
         <p className="mt-10 text-sm text-ink-muted">
           <Link href="/" className="font-display font-bold text-primary-800 hover:underline">
-            Agape Education Center
+            {site.name}
           </Link>
         </p>
       </div>

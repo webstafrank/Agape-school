@@ -82,10 +82,14 @@ export function SiteHeader() {
       <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
         {/* The crest is green on white, so it sits on a white badge: on the navy bar (and over the hero
             video) its own white background then reads as a deliberate tile, not a pasted rectangle.
-            The alt text is the school name, so the link's accessible name is unchanged. */}
+            The alt text is the school name, so the link's accessible name is unchanged.
+            Below lg the home hero shows the crest large right under the bar, so while the bar sits over
+            the hero this small copy is hidden (invisible: out of the tab order too); it fades back in
+            once the visitor scrolls or opens the menu. From lg the hero crest is far right, no clash. */}
         <Link
           href="/"
-          className="shrink-0 rounded-lg bg-surface p-1 shadow-sm"
+          data-header-crest
+          className={`shrink-0 rounded-lg bg-surface p-1 shadow-sm transition-[opacity,visibility] duration-300 motion-reduce:transition-none ${overlay ? "max-lg:invisible max-lg:opacity-0" : ""}`}
           onClick={() => setOpen(false)}
         >
           <Image

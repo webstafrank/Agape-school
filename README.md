@@ -1,6 +1,6 @@
-# Agape Education Center
+# Sindo Agape Education Center
 
-Public website and role-based portals for **Agape Education Center**, a school
+Public website and role-based portals for **Sindo Agape Education Center**, a school
 with three sections: Kindergarten, Primary, and Junior Secondary.
 
 > Motto: **"Your future is here."**
