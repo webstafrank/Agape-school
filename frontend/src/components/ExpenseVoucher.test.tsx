@@ -34,7 +34,7 @@ describe("ExpenseVoucher", () => {
     expect(await screen.findByRole("heading", { name: "PV-2027-00042" })).toBeInTheDocument();
     expect(finance.expense).toHaveBeenCalledWith(42);
     expect(screen.getByText("Payment voucher")).toBeInTheDocument();
-    expect(screen.getByText("Agape Education Center")).toBeInTheDocument();
+    expect(screen.getByText("Sindo Agape Education Center")).toBeInTheDocument();
     expect(screen.getByText("Your future is here.")).toBeInTheDocument();
     expect(screen.getByText("Mama Njeri Groceries")).toBeInTheDocument();
     expect(screen.getByText("10 May 2027")).toBeInTheDocument();

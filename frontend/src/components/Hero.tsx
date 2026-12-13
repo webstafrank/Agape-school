@@ -1,6 +1,7 @@
 "use client";
 
 import { m, useReducedMotion, type Variants } from "framer-motion";
+import Image from "next/image";
 import Link from "next/link";
 import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
@@ -66,8 +67,35 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
         />
 
         {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button. */}
-        <div className={`${edgeContainerClass} flex flex-1 items-center pb-28 pt-28 sm:pb-32 sm:pt-32`}>
-          <m.div className="flex max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
+        <div
+          className={`${edgeContainerClass} flex flex-1 flex-col justify-center gap-8 pb-28 pt-28 sm:pb-32 sm:pt-32 lg:flex-row lg:items-center lg:justify-between lg:gap-12`}
+        >
+          {/* The school crest, large enough to read (the header copy is only 48px tall). Above the text on
+              phones and tablets, where it stands in for the header copy (hidden over the hero below lg);
+              from lg it is centred in the space right of the text, so the two read as one composition.
+              Decorative here (alt=""): the headline next to it already says the school's name.
+              On an off-white tile because the crest is green on white; a hairline gold ring, no heavy frame. */}
+          <div className="shrink-0 lg:order-last lg:flex lg:flex-1 lg:justify-center">
+            <m.div
+              data-hero-crest
+              variants={child}
+              initial="hidden"
+              animate="show"
+              className="w-fit rounded-2xl bg-surface p-3 shadow-2xl ring-1 ring-accent-300/40 sm:p-4"
+            >
+              <Image
+                src={site.crest.src}
+                alt=""
+                width={site.crest.width}
+                height={site.crest.height}
+                unoptimized
+                loading="eager"
+                className="h-28 w-auto sm:h-36 lg:h-56 xl:h-64 2xl:h-80"
+              />
+            </m.div>
+          </div>
+
+          <m.div className="flex max-w-2xl flex-col items-start lg:max-w-3xl 2xl:max-w-4xl" variants={container} initial="hidden" animate="show">
             <m.p
               variants={child}
               className="inline-flex items-center gap-3 text-sm font-bold uppercase tracking-widest text-accent-300"
@@ -81,7 +109,7 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
             <m.h1
               id="hero-heading"
               variants={child}
-              className="mt-6 text-4xl font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse sm:text-5xl lg:text-6xl"
+              className="mt-6 text-4xl font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse sm:text-5xl lg:text-6xl 2xl:text-7xl"
             >
               {site.name}
             </m.h1>

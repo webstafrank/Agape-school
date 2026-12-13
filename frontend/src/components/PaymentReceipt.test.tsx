@@ -43,7 +43,7 @@ describe("PaymentReceipt (bursar)", () => {
     render(<PaymentReceipt id={4} />);
     expect(await screen.findByRole("heading", { name: "RCT-2027-00004" })).toBeInTheDocument();
     expect(finance.payment).toHaveBeenCalledWith(4);
-    expect(screen.getByText("Agape Education Center")).toBeInTheDocument();
+    expect(screen.getByText("Sindo Agape Education Center")).toBeInTheDocument();
     expect(screen.getByText("Your future is here.")).toBeInTheDocument();
     expect(screen.getByText("Amy Kamau")).toBeInTheDocument();
     expect(screen.getByText("ADM-31")).toBeInTheDocument();

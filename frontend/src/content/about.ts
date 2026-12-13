@@ -15,7 +15,7 @@ export const about = {
     id: "story",
     heading: "Our story",
     paragraphs: [
-      "Agape Education Center was founded to give families a school where children are cared for as well as taught. The name “Agape” means selfless love — the kind of love we aim to show every learner who walks through our gates.",
+      "Sindo Agape Education Center was founded to give families a school where children are cared for as well as taught. The name “Agape” means selfless love — the kind of love we aim to show every learner who walks through our gates.",
       "What began as a small Kindergarten has grown into a full school with Kindergarten, Primary, and Junior Secondary sections, serving families who want strong academics in a warm, values-centred community.",
     ],
   },
@@ -44,7 +44,7 @@ export const about = {
     id: "welcome",
     heading: "A welcome from our Head Teacher",
     // Placeholder — do not attribute to a real person until the school confirms the text.
-    text: "Welcome to Agape Education Center. Our teachers know each child by name, and we are proud of the caring, hard-working community our families help us build. We would love to show you around.",
+    text: "Welcome to Sindo Agape Education Center. Our teachers know each child by name, and we are proud of the caring, hard-working community our families help us build. We would love to show you around.",
     signature: "The Head Teacher",
   },
 };

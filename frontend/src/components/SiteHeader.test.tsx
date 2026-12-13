@@ -97,6 +97,27 @@ describe("SiteHeader over the home hero", () => {
     expect(isOverlay()).toBe(true);
   });
 
+  it("hides its small crest below lg while over the home hero (the hero shows it large), and brings it back on scroll, menu or other pages", async () => {
+    const crest = () => header().querySelector("[data-header-crest]")!;
+    const hidden = () => crest().classList.contains("max-lg:invisible") && crest().classList.contains("max-lg:opacity-0");
+    const user = userEvent.setup();
+    const { unmount } = render(<SiteHeader />);
+    expect(hidden()).toBe(true);
+    // Only below lg: from lg the hero crest sits far right, so the header keeps its copy.
+    expect(crest().className).not.toMatch(/(^|\s)(invisible|opacity-0)(\s|$)/);
+    expect(crest()).toHaveClass("motion-reduce:transition-none");
+    scrollTo(SOLID_AFTER_PX + 1);
+    expect(hidden()).toBe(false);
+    scrollTo(0);
+    expect(hidden()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(hidden()).toBe(false);
+    unmount();
+    pathname.current = "/about";
+    render(<SiteHeader />);
+    expect(hidden()).toBe(false);
+  });
+
   it("is solid on every other page, even at the top", () => {
     pathname.current = "/about";
     render(<SiteHeader />);
@@ -114,7 +135,7 @@ describe("SiteHeader over the home hero", () => {
 
   it("is exactly 4rem tall (the hero pulls itself up by that much) and fades without motion when reduced", () => {
     render(<SiteHeader />);
-    const bar = within(header()).getByRole("link", { name: "Agape Education Center" }).parentElement!;
+    const bar = within(header()).getByRole("link", { name: "Sindo Agape Education Center" }).parentElement!;
     expect(bar.className).toMatch(/(^|\s)h-16(\s|$)/);
     const layers = [...header().querySelectorAll(':scope > [aria-hidden="true"]')];
     expect(layers).toHaveLength(2); // the scrim and the solid bar crossfade
