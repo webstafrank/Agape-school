@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -79,12 +80,23 @@ export function SiteHeader() {
         className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
       />
       <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
+        {/* The crest is green on white, so it sits on a white badge: on the navy bar (and over the hero
+            video) its own white background then reads as a deliberate tile, not a pasted rectangle.
+            The alt text is the school name, so the link's accessible name is unchanged. */}
         <Link
           href="/"
-          className="font-display text-lg font-bold leading-tight text-ink-inverse sm:text-xl xl:whitespace-nowrap"
+          className="shrink-0 rounded-lg bg-surface p-1 shadow-sm"
           onClick={() => setOpen(false)}
         >
-          {site.name}
+          <Image
+            src={site.logo.src}
+            alt={site.name}
+            width={site.logo.width}
+            height={site.logo.height}
+            unoptimized
+            loading="eager"
+            className="h-12 w-auto"
+          />
         </Link>
 
         {/* The bar spans the full screen width (owner decision): the name at the left gutter, the links and

@@ -41,6 +41,18 @@ describe("SiteHeader", () => {
     expect(bar.className).not.toMatch(/max-w-/);
   });
 
+  it("shows the school crest top left as the home link, named for screen readers", () => {
+    render(<SiteHeader />);
+    const home = screen.getByRole("link", { name: site.name });
+    expect(home).toHaveAttribute("href", "/");
+    const logo = within(home).getByRole("img", { name: site.name });
+    expect(logo).toHaveAttribute("src", site.logo.src);
+    expect(logo).toHaveAttribute("width", String(site.logo.width));
+    expect(logo).toHaveAttribute("height", String(site.logo.height));
+    // The crest replaces the text: no visible name beside it.
+    expect(home.textContent).toBe("");
+  });
+
   it("toggles the mobile menu", async () => {
     const user = userEvent.setup();
     render(<SiteHeader />);
