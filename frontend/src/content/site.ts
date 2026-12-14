@@ -23,15 +23,14 @@ export const site = {
   },
   /**
    * The crest shown large on the right of the home hero, with no white box around it, so it sits
-   * straight on the navy. Cloudinary cuts the white away (e_make_transparent), trims, tints the line
-   * art white (e_colorize) so it reads on navy, and scales it to 1040px wide (2x the 520px it is shown at).
-   * To show the green crest instead, upload a PNG with a transparent background and put its URL here
-   * (keep the w_1040 step, and set height to its height at that width).
+   * straight on the navy: a PNG with a transparent background (the crest's own inside stays white).
+   * Cloudinary scales it to 1040px wide (2x the 520px it is shown at) and picks the format (f_auto:
+   * WebP/AVIF keep the transparency). height is its height at that width.
    */
   heroCrest: {
-    src: "https://res.cloudinary.com/njy6wgkg/image/upload/e_make_transparent:10/e_trim/e_colorize:100,co_white/f_png,w_1040/v1797090076/agapelogo.jpg",
+    src: "https://res.cloudinary.com/njy6wgkg/image/upload/f_auto,q_auto,w_1040/v1797234724/agape-crest-transparent.png",
     width: 1040,
-    height: 790,
+    height: 789,
   },
   motto: "Your future is here.",
   description:
