@@ -33,6 +33,8 @@ describe("Hero", () => {
     // A transparent-background image: never the boxed JPG the header uses.
     expect(site.heroCrest.src).not.toContain("agapelogo.jpg");
     expect(site.heroCrest.src).toMatch(/\.png$/);
+    // Every white part of the crest is transparent too (owner decision), not just the outer box.
+    expect(site.heroCrest.src).toContain("co_white,e_make_transparent");
     // Hidden on small screens, after the text in the same row.
     const wrap = crest.parentElement!;
     expect(wrap.className).toMatch(/\bhidden\b/);

@@ -81,17 +81,17 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
 
             {/* The school name in capitals, always on one line (owner decision). Letter spacing opens up the
                 caps. The size follows the screen width (vw), so the line fits from a 320px phone up; from
-                lg the crest takes about a third of the row, so the name scales down to the text column,
+                lg the crest takes about 40% of the row, so the name scales down to the text column,
                 and it stops growing at 3.75rem. */}
             <m.h1
               id="hero-heading"
               variants={child}
-              className="mt-6 whitespace-nowrap text-[5.6vw] font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse lg:text-[min(3.4vw,3.75rem)]"
+              className="mt-6 whitespace-nowrap text-[5.6vw] font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse lg:text-[min(3.1vw,3.75rem)]"
             >
               {site.name}
             </m.h1>
 
-            <m.p variants={child} className="mt-8 max-w-2xl text-lg leading-relaxed text-primary-100 sm:text-xl">
+            <m.p variants={child} className="mt-12 max-w-2xl text-lg leading-relaxed text-primary-100 sm:text-xl">
               {homeHero.lead}
             </m.p>
 
@@ -118,7 +118,7 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
             </m.ul>
           </m.div>
 
-          {/* The crest, large, with no white box round it. It grows in slightly; like the text, its start
+          {/* The crest, large, green line art only (its white parts are transparent). It grows in slightly; like the text, its start
               state is never opacity: 0, so it is visible at first paint. Decorative: the heading already names the
               school and the header crest carries the alt text, so screen readers don't hear it twice. */}
           <m.div
@@ -135,7 +135,7 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
               height={site.heroCrest.height}
               unoptimized
               loading="eager"
-              className="h-auto w-[min(34vw,520px)] drop-shadow-2xl"
+              className="h-auto w-[min(40vw,640px)] drop-shadow-2xl"
             />
           </m.div>
         </div>
