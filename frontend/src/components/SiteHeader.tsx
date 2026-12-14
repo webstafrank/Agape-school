@@ -80,12 +80,12 @@ export function SiteHeader() {
         className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
       />
       <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
-        {/* The crest is green on white, so it sits on a white badge: on the navy bar (and over the hero
-            video) its own white background then reads as a deliberate tile, not a pasted rectangle.
-            The alt text is the school name, so the link's accessible name is unchanged. */}
+        {/* The frameless crest (transparent outside, white inside) sits straight on the navy bar and over
+            the hero video, with no badge behind it. The alt text is the school name, so the link's
+            accessible name is unchanged. */}
         <Link
           href="/"
-          className="shrink-0 rounded-lg bg-surface p-1 shadow-sm"
+          className="shrink-0 rounded-lg p-1"
           onClick={() => setOpen(false)}
         >
           <Image

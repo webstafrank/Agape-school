@@ -51,6 +51,10 @@ describe("SiteHeader", () => {
     expect(logo).toHaveAttribute("height", String(site.logo.height));
     // The crest replaces the text: no visible name beside it.
     expect(home.textContent).toBe("");
+    // Frameless: the transparent PNG straight on the bar, not the boxed JPG on a white badge.
+    expect(site.logo.src).toMatch(/\.png$/);
+    expect(site.logo.src).not.toContain("agapelogo.jpg");
+    expect(home.className).not.toMatch(/\bbg-/);
   });
 
   it("toggles the mobile menu", async () => {
