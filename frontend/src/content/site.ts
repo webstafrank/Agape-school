@@ -12,12 +12,14 @@ export const site = {
   name: "Agape Education Center",
   shortName: "Agape",
   /**
-   * The school crest, shown top left in the header. Cloudinary trims the white margin (e_trim),
-   * scales it to 144px tall (3x the 48px it is shown at) and picks the format (f_auto).
-   * width/height are the delivered size, so the browser reserves the right box before it loads.
+   * The school crest, shown top left in the header: the same frameless PNG as the hero crest
+   * (transparent outside, white inside), so it sits straight on the navy bar with no white box.
+   * Cloudinary scales it to 144px tall (3x the 48px it is shown at) and picks the format (f_auto:
+   * WebP/AVIF keep the transparency). width/height are the delivered size, so the browser reserves
+   * the right box before it loads.
    */
   logo: {
-    src: "https://res.cloudinary.com/njy6wgkg/image/upload/e_trim/f_auto,q_auto,h_144/v1797090076/agapelogo.jpg",
+    src: "https://res.cloudinary.com/njy6wgkg/image/upload/f_auto,q_auto,h_144/v1797234724/agape-crest-transparent.png",
     width: 190,
     height: 144,
   },

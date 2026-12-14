@@ -31,8 +31,8 @@ describe("Hero", () => {
     expect(crest).toHaveAttribute("width", String(site.heroCrest.width));
     expect(crest).toHaveAttribute("height", String(site.heroCrest.height));
     // A transparent-background image: never the boxed JPG the header uses.
-    expect(site.heroCrest.src).not.toBe(site.logo.src);
-    expect(site.heroCrest.src).toMatch(/e_make_transparent|\.png$/);
+    expect(site.heroCrest.src).not.toContain("agapelogo.jpg");
+    expect(site.heroCrest.src).toMatch(/\.png$/);
     // Hidden on small screens, after the text in the same row.
     const wrap = crest.parentElement!;
     expect(wrap.className).toMatch(/\bhidden\b/);
