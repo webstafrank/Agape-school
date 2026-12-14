@@ -42,7 +42,7 @@ export const about = {
   },
   welcome: {
     id: "welcome",
-    heading: "A welcome from our Head Teacher",
+    heading: "Welcome note",
     // Placeholder — do not attribute to a real person until the school confirms the text.
     text: "Welcome to Agape Education Center. Our teachers know each child by name, and we are proud of the caring, hard-working community our families help us build. We would love to show you around.",
     signature: "The Head Teacher",
