@@ -21,6 +21,18 @@ export const site = {
     width: 190,
     height: 144,
   },
+  /**
+   * The crest shown large on the right of the home hero, with no white box around it, so it sits
+   * straight on the navy. Cloudinary cuts the white away (e_make_transparent), trims, tints the line
+   * art white (e_colorize) so it reads on navy, and scales it to 1040px wide (2x the 520px it is shown at).
+   * To show the green crest instead, upload a PNG with a transparent background and put its URL here
+   * (keep the w_1040 step, and set height to its height at that width).
+   */
+  heroCrest: {
+    src: "https://res.cloudinary.com/njy6wgkg/image/upload/e_make_transparent:10/e_trim/e_colorize:100,co_white/f_png,w_1040/v1797090076/agapelogo.jpg",
+    width: 1040,
+    height: 790,
+  },
   motto: "Your future is here.",
   description:
     "Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",

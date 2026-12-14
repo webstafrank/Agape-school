@@ -1,6 +1,7 @@
 "use client";
 
 import { m, useReducedMotion, type Variants } from "framer-motion";
+import Image from "next/image";
 import Link from "next/link";
 import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
@@ -65,9 +66,11 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
           className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-primary-950/70 to-transparent"
         />
 
-        {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button. */}
-        <div className={`${edgeContainerClass} flex flex-1 items-center pb-28 pt-28 sm:pb-32 sm:pt-32`}>
-          <m.div className="flex max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
+        {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button.
+            From lg the crest fills the right of the row; below lg there is no room beside the text,
+            and the header already shows the crest. */}
+        <div className={`${edgeContainerClass} flex flex-1 items-center justify-between gap-12 pb-28 pt-28 sm:pb-32 sm:pt-32`}>
+          <m.div className="flex min-w-0 max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
             <m.p
               variants={child}
               className="inline-flex items-center gap-3 text-sm font-bold uppercase tracking-widest text-accent-300"
@@ -76,12 +79,14 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
               {homeHero.eyebrowLabel}: {site.motto.replace(/\.$/, "")}
             </m.p>
 
-            {/* The school name in capitals. Letter spacing opens up the caps (tight tracking cramps them);
-                leading 1.1 keeps its two or three lines together as one block. */}
+            {/* The school name in capitals, always on one line (owner decision). Letter spacing opens up the
+                caps. The size follows the screen width (vw), so the line fits from a 320px phone up; from
+                lg the crest takes about a third of the row, so the name scales down to the text column,
+                and it stops growing at 3.75rem. */}
             <m.h1
               id="hero-heading"
               variants={child}
-              className="mt-6 text-4xl font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse sm:text-5xl lg:text-6xl"
+              className="mt-6 whitespace-nowrap text-[5.6vw] font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse lg:text-[min(3.4vw,3.75rem)]"
             >
               {site.name}
             </m.h1>
@@ -111,6 +116,27 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
                 </li>
               ))}
             </m.ul>
+          </m.div>
+
+          {/* The crest, large, with no white box round it. It grows in slightly; like the text, its start
+              state is never opacity: 0, so it is visible at first paint. Decorative: the heading already names the
+              school and the header crest carries the alt text, so screen readers don't hear it twice. */}
+          <m.div
+            className="hidden shrink-0 lg:block"
+            initial={{ scale: 0.92 }}
+            animate={{ scale: 1 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.9, delay: 0.3, ease: "easeOut" }}
+          >
+            <Image
+              data-testid="hero-crest"
+              src={site.heroCrest.src}
+              alt=""
+              width={site.heroCrest.width}
+              height={site.heroCrest.height}
+              unoptimized
+              loading="eager"
+              className="h-auto w-[min(34vw,520px)] drop-shadow-2xl"
+            />
           </m.div>
         </div>
 
