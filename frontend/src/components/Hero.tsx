@@ -66,10 +66,10 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
           className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-primary-950/70 to-transparent"
         />
 
-        {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button.
+        {/* pt: the header (4rem) plus breathing room; pb: room for the scroll cue and Pause button, and larger than pt so the centred text block sits a little above the middle.
             From lg the crest fills the right of the row; below lg there is no room beside the text,
             and the header already shows the crest. */}
-        <div className={`${edgeContainerClass} flex flex-1 items-center justify-between gap-12 pb-28 pt-28 sm:pb-32 sm:pt-32`}>
+        <div className={`${edgeContainerClass} flex flex-1 items-center justify-between gap-12 pb-36 pt-28 sm:pb-44 sm:pt-32`}>
           <m.div className="flex min-w-0 max-w-2xl flex-col items-start lg:max-w-3xl" variants={container} initial="hidden" animate="show">
             <m.p
               variants={child}
@@ -95,7 +95,7 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
               {homeHero.lead}
             </m.p>
 
-            <m.div variants={child} className="mt-10 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <m.div variants={child} className="mt-14 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Link href={homeHero.primaryCta.href} className={ctaAccent}>
                 {homeHero.primaryCta.label}
               </Link>
