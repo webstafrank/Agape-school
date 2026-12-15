@@ -54,6 +54,9 @@ describe("SiteHeader", () => {
     // Frameless: the transparent PNG straight on the bar, not the boxed JPG on a white badge.
     expect(site.logo.src).toMatch(/\.png$/);
     expect(site.logo.src).not.toContain("agapelogo.jpg");
+    // The same fully transparent crest as the hero: Cloudinary drops every white part, inside too.
+    expect(site.logo.src).toContain("co_white,e_make_transparent:40");
+    expect(site.logo.src).toContain("h_144");
     expect(home.className).not.toMatch(/\bbg-/);
   });
 
