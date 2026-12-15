@@ -207,7 +207,7 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
             {state.paused ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h3v14H7zM14 5h3v14h-3z" />}
           </svg>
-          {state.paused ? homeHero.video.play : homeHero.video.pause}
+          {state.paused ? homeHero.videoToggle.play : homeHero.videoToggle.pause}
         </button>
       )}
     </>

@@ -18,11 +18,14 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...api,
 }));
 
+// jsdom has no media playback; the hero clip now renders in every test, so stub play/pause.
 beforeEach(() => {
-  api.getHeroVideos.mockResolvedValue([]);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   motion.reduce = false;
   api.getGallery.mockReset();
   api.getHeroVideos.mockReset();
@@ -193,44 +196,21 @@ describe("Home page", () => {
     expect(hero.style.transform).toMatch(/^(none|)$/);
   });
 
-  it("passes approved hero videos to the hero without naming them in the server HTML", async () => {
-    api.getHeroVideos.mockResolvedValueOnce([
-      { id: 9, url: "https://cdn.example/assembly.mp4", poster_url: "https://cdn.example/assembly.jpg", alt_text: "Assembly" },
-    ]);
-    const html = renderToString(await Home());
-    expect(api.getHeroVideos).toHaveBeenCalled();
-    expect(html).not.toContain("assembly.mp4");
-    expect(html).not.toContain("assembly.jpg");
-    expect(html).not.toContain("<video");
-  });
-
-  it("keeps the hero and plays the school's default clip when the hero video API is down", async () => {
-    api.getHeroVideos.mockRejectedValueOnce(new Error("network down"));
-    render(await Home());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(site.name);
-    const clips = document.querySelectorAll("video");
-    expect(clips).toHaveLength(1);
-    expect(clips[0]).toHaveAttribute("src", homeHero.defaultVideo.url);
-  });
-
-  it("plays the school's default clip, looped, when an admin has chosen no hero clips", async () => {
-    api.getHeroVideos.mockResolvedValueOnce([]);
+  it("always plays the school's own hero clip, muted and looped, and never asks for admin hero clips", async () => {
     render(await Home());
     const clips = document.querySelectorAll("video");
     expect(clips).toHaveLength(1);
-    expect(clips[0]).toHaveAttribute("src", homeHero.defaultVideo.url);
-    expect(clips[0]).toHaveAttribute("poster", homeHero.defaultVideo.poster_url);
+    expect(clips[0]).toHaveAttribute("src", "https://res.cloudinary.com/njy6wgkg/video/upload/v1797368358/herovid.mp4");
+    expect(clips[0]).toHaveAttribute("poster", homeHero.video.poster_url);
     expect(clips[0]).toHaveAttribute("loop");
+    expect((clips[0] as HTMLVideoElement).muted).toBe(true);
+    expect(api.getHeroVideos).not.toHaveBeenCalled();
   });
 
-  it("plays the admin's chosen clips instead of the default one", async () => {
-    api.getHeroVideos.mockResolvedValueOnce([
-      { id: 9, url: "https://cdn.example/assembly.mp4", poster_url: "", alt_text: "Assembly" },
-    ]);
-    render(await Home());
-    const srcs = [...document.querySelectorAll("video")].map((v) => v.getAttribute("src"));
-    expect(srcs).toEqual(["https://cdn.example/assembly.mp4"]);
-    expect(document.body.innerHTML).not.toContain(homeHero.defaultVideo.url);
+  it("does not name the hero clip in the server HTML (it loads only after the page has)", async () => {
+    const html = renderToString(await Home());
+    expect(html).not.toContain("herovid.mp4");
+    expect(html).not.toContain("<video");
   });
 
   it("renders identical server markup regardless of motion preference (no hydration mismatch)", async () => {
