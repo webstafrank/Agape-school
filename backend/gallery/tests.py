@@ -268,3 +268,16 @@ def test_a_direct_video_file_can_be_chosen_for_the_hero(db):
 
 def test_new_videos_are_not_in_the_hero_by_default(db):
     assert make_item(kind=MediaItem.Kind.VIDEO, url=CLIP).show_in_hero is False
+
+
+def test_admin_has_no_show_in_hero_setting(client, db):
+    """The home hero always plays the school's own clip, so the portal offers no hero choice."""
+    admin = User.objects.create_superuser("heroless", "heroless@example.com", "pw", role="admin")
+    client.force_login(admin)
+    item = make_item(kind=MediaItem.Kind.VIDEO, url=CLIP)
+    for page in ("/admin/gallery/mediaitem/", f"/admin/gallery/mediaitem/{item.pk}/change/"):
+        res = client.get(page)
+        assert res.status_code == 200
+        body = res.content.decode()
+        assert "show_in_hero" not in body
+        assert "show in home hero" not in body.lower()
