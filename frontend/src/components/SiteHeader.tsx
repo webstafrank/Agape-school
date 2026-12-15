@@ -80,8 +80,8 @@ export function SiteHeader() {
         className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
       />
       <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
-        {/* The frameless crest (transparent outside, white inside) sits straight on the navy bar and over
-            the hero video, with no badge behind it. The alt text is the school name, so the link's
+        {/* The crest, fully transparent (green line art only, like the hero crest), sits straight on the
+            navy bar and over the hero video, with no badge behind it. The alt text is the school name, so the link's
             accessible name is unchanged. */}
         <Link
           href="/"

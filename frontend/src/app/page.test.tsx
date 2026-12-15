@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { homeHero } from "@/content/home";
 import { site } from "@/content/site";
 import type { GalleryItem } from "@/lib/api";
 import Home, { revalidate } from "./page";
@@ -203,11 +204,33 @@ describe("Home page", () => {
     expect(html).not.toContain("<video");
   });
 
-  it("keeps the hero when the hero video API is down", async () => {
+  it("keeps the hero and plays the school's default clip when the hero video API is down", async () => {
     api.getHeroVideos.mockRejectedValueOnce(new Error("network down"));
     render(await Home());
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(site.name);
-    expect(document.querySelector("video")).toBeNull();
+    const clips = document.querySelectorAll("video");
+    expect(clips).toHaveLength(1);
+    expect(clips[0]).toHaveAttribute("src", homeHero.defaultVideo.url);
+  });
+
+  it("plays the school's default clip, looped, when an admin has chosen no hero clips", async () => {
+    api.getHeroVideos.mockResolvedValueOnce([]);
+    render(await Home());
+    const clips = document.querySelectorAll("video");
+    expect(clips).toHaveLength(1);
+    expect(clips[0]).toHaveAttribute("src", homeHero.defaultVideo.url);
+    expect(clips[0]).toHaveAttribute("poster", homeHero.defaultVideo.poster_url);
+    expect(clips[0]).toHaveAttribute("loop");
+  });
+
+  it("plays the admin's chosen clips instead of the default one", async () => {
+    api.getHeroVideos.mockResolvedValueOnce([
+      { id: 9, url: "https://cdn.example/assembly.mp4", poster_url: "", alt_text: "Assembly" },
+    ]);
+    render(await Home());
+    const srcs = [...document.querySelectorAll("video")].map((v) => v.getAttribute("src"));
+    expect(srcs).toEqual(["https://cdn.example/assembly.mp4"]);
+    expect(document.body.innerHTML).not.toContain(homeHero.defaultVideo.url);
   });
 
   it("renders identical server markup regardless of motion preference (no hydration mismatch)", async () => {

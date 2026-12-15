@@ -3,6 +3,7 @@ import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Hero } from "@/components/Hero";
 import { LifeAtAgape } from "@/components/LifeAtAgape";
 import { SectionsIntro } from "@/components/SectionsIntro";
+import { homeHero } from "@/content/home";
 import { lifeAtAgape } from "@/content/slides";
 import { getGallery, getHeroVideos, type GalleryItem, type HeroVideo } from "@/lib/api";
 import { homeSlides } from "@/lib/slides";
@@ -23,13 +24,15 @@ async function loadGallery(): Promise<GalleryItem[] | null> {
   }
 }
 
+/** The admin's hero clips; the school's default clip when there are none or the API is down. */
 async function loadHeroVideos(): Promise<HeroVideo[]> {
   try {
-    return await getHeroVideos();
+    const chosen = await getHeroVideos();
+    if (chosen.length > 0) return chosen;
   } catch {
-    // No videos is a normal state: the hero shows its colour alone.
-    return [];
+    // The home page must never fail because the API is down: fall back to the default clip.
   }
+  return [homeHero.defaultVideo];
 }
 
 export default async function Home() {
