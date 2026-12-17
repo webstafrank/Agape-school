@@ -56,7 +56,14 @@ const tabVisible = () => document.visibilityState !== "hidden";
  * that errors is dropped. Playback and the rotation timer stop while the hero
  * is off-screen, the tab is hidden, or the visitor pressed Pause (WCAG 2.2.2).
  */
-export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
+export function HeroBackgroundVideo({
+  videos,
+  tintClass = HERO_TINT_CLASS,
+}: {
+  videos: HeroVideo[];
+  /** Overlay between the video and the text. Must keep every text colour on it at WCAG AA on a white frame. */
+  tintClass?: string;
+}) {
   const allowed = useHeroVideoAllowed();
   const stillAllowed = useHeroStillAllowed();
   const tabShown = useSyncExternalStore(subscribeVisibility, tabVisible, () => true);
@@ -156,7 +163,7 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
           loading="eager"
           className="object-cover"
         />
-        <div className={`absolute inset-0 z-20 ${HERO_TINT_CLASS}`} />
+        <div className={`absolute inset-0 z-20 ${tintClass}`} />
       </div>
     );
   }
@@ -195,7 +202,7 @@ export function HeroBackgroundVideo({ videos }: { videos: HeroVideo[] }) {
             />
           );
         })}
-        <div className={`absolute inset-0 z-20 ${HERO_TINT_CLASS}`} />
+        <div className={`absolute inset-0 z-20 ${tintClass}`} />
       </div>
 
       {state.started && (
