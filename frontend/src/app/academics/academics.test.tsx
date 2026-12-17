@@ -95,14 +95,20 @@ describe("Academic section pages", () => {
     expect(within(journey).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(others.map((o) => `/academics/${o.slug}`));
   });
 
-  it("plays the kindergarten clip behind the banner, muted, once the page has loaded", async () => {
-    render(await SectionPage(params("kindergarten")));
+  const clips = [
+    ["kindergarten", "v1797493258/pp2vid.mp4"],
+    ["primary", "v1797507919/primaryvid.mp4"],
+    ["junior-secondary", "v1797507919/juniorvid.mp4"],
+  ] as const;
+
+  it.each(clips)("plays the %s clip behind the banner, muted, once the page has loaded", async (slug, file) => {
+    render(await SectionPage(params(slug)));
     const clip = await waitFor(() => {
       const v = banner().querySelector("video");
       expect(v).not.toBeNull();
       return v!;
     });
-    expect(clip).toHaveAttribute("src", "https://res.cloudinary.com/njy6wgkg/video/upload/v1797493258/pp2vid.mp4");
+    expect(clip).toHaveAttribute("src", `https://res.cloudinary.com/njy6wgkg/video/upload/${file}`);
     expect(clip.muted).toBe(true);
     // Decorative layer, with the page-header tint (flat 75% until the text column is narrow enough).
     const layer = clip.closest('[aria-hidden="true"]')!;
@@ -112,17 +118,17 @@ describe("Academic section pages", () => {
     expect(await within(banner()).findByRole("button", { name: "Pause video" })).toBeInTheDocument();
   });
 
-  it("names no video in the server HTML (it loads only after the page)", async () => {
-    const html = renderToString(await SectionPage(params("kindergarten")));
-    expect(html).not.toContain("pp2vid");
+  it.each(clips)("names no %s video in the server HTML (it loads only after the page)", async (slug, file) => {
+    const html = renderToString(await SectionPage(params(slug)));
+    expect(html).not.toContain(file.split("/")[1].replace(".mp4", ""));
   });
 
-  it.each(["primary", "junior-secondary"])("%s shows the plain banner until it has a clip", async (slug) => {
-    expect(getAcademicSection(slug)!.video).toBeUndefined();
-    render(await SectionPage(params(slug)));
-    expect(banner()).toHaveClass("min-h-[30rem]");
-    expect(banner().querySelector("video")).toBeNull();
-    expect(within(banner()).queryByRole("button", { name: "Pause video" })).toBeNull();
+  it("every section page has a clip with a poster from the same upload", () => {
+    for (const s of academicSections) {
+      expect(s.video, s.slug).toBeDefined();
+      const version = s.video!.url.match(/\/(v\d+)\//)![1];
+      expect(s.video!.poster_url).toContain(`so_1,q_auto,w_1280/${version}/`);
+    }
   });
 
   it("calls notFound for an unknown section", async () => {

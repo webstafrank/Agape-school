@@ -145,6 +145,13 @@ export const academicSections: AcademicSection[] = [
       { title: "Creative arts and PE", text: "Music, art, drama, and physical education." },
       { title: "Clubs", text: "Afternoon clubs where learners follow their interests." },
     ],
+    // Owner's clip (2026-12-17). The poster is the frame at 1s.
+    video: {
+      id: 0,
+      url: "https://res.cloudinary.com/njy6wgkg/video/upload/v1797507919/primaryvid.mp4",
+      poster_url: "https://res.cloudinary.com/njy6wgkg/video/upload/so_1,q_auto,w_1280/v1797507919/primaryvid.jpg",
+      alt_text: "Primary pupils in scout uniforms standing together at a camp",
+    },
   },
   {
     slug: "junior-secondary",
@@ -177,6 +184,13 @@ export const academicSections: AcademicSection[] = [
       { title: "Supervised study", text: "Quiet time to revise and finish assignments." },
       { title: "Co-curricular activities", text: "Sports, clubs, and mentorship sessions." },
     ],
+    // Owner's clip (2026-12-17). The poster is the frame at 1s.
+    video: {
+      id: 0,
+      url: "https://res.cloudinary.com/njy6wgkg/video/upload/v1797507919/juniorvid.mp4",
+      poster_url: "https://res.cloudinary.com/njy6wgkg/video/upload/so_1,q_auto,w_1280/v1797507919/juniorvid.jpg",
+      alt_text: "Junior Secondary learners in sports kit talking with a teacher outside the school",
+    },
   },
 ];
 
