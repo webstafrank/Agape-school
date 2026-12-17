@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AcademicsNav } from "@/components/AcademicsNav";
 import { DraftNotice } from "@/components/DraftNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -9,18 +10,29 @@ import { SectionCard } from "@/components/SectionCard";
 import { SectionHeading } from "@/components/SectionHeading";
 import { academicSections, academicsOverview } from "@/content/academics";
 import { pageMetadata } from "@/lib/metadata";
-import { cardClass, gridGapClass, headingGapClass, stepBadgeClass } from "@/lib/styles";
+import { cardClass, ctaAccent, ctaOnDark, gridGapClass, headingGapClass, stepBadgeClass } from "@/lib/styles";
 
 export const metadata: Metadata = pageMetadata({ title: academicsOverview.title, description: academicsOverview.lead, path: "/academics" });
 
 export default function AcademicsPage() {
   return (
     <>
-      <PageHeader title={academicsOverview.title} lead={academicsOverview.lead} eyebrow="Learning at Agape" />
+      {/* The same tall banner as the section pages; the video slot fills when the school supplies a clip. */}
+      <PageHeader title={academicsOverview.title} lead={academicsOverview.lead} eyebrow="Learning at Agape" video={academicsOverview.video} tall>
+        <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+          <Link href={academicsOverview.sectionPage.cta.href} className={ctaAccent}>
+            {academicsOverview.sectionPage.cta.label}
+          </Link>
+          <a href="#sections" className={ctaOnDark}>
+            {academicsOverview.sectionsJump}
+          </a>
+        </div>
+      </PageHeader>
       <AcademicsNav />
       {academicsOverview.draft && <DraftNotice />}
 
-      <Section labelledBy="sections-list-heading">
+      {/* scroll-mt: the banner's jump link lands below the sticky site header. */}
+      <Section id="sections" labelledBy="sections-list-heading" className="scroll-mt-16">
         <SectionHeading id="sections-list-heading" title="Our three sections" />
         <ul className={`${headingGapClass} grid ${gridGapClass} md:grid-cols-3`}>
           {academicSections.map((section, i) => (

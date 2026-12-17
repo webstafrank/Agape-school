@@ -1,10 +1,20 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { academicSections } from "@/content/academics";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { academicSections, academicsOverview, getAcademicSection } from "@/content/academics";
 import SectionPage, { dynamicParams, generateMetadata, generateStaticParams } from "./[section]/page";
 import AcademicsPage from "./page";
 
 const params = (section: string) => ({ params: Promise.resolve({ section }) });
+
+// jsdom has no media playback: stub it so the banner clip can mount.
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+const banner = () => document.querySelector<HTMLElement>("[data-page-header]")!;
 
 describe("Academics overview", () => {
   it("links to all three section pages", () => {
@@ -16,6 +26,15 @@ describe("Academics overview", () => {
         `/academics/${s.slug}`,
       );
     }
+  });
+
+  it("has the same tall banner as the section pages, with no video until the school supplies one", () => {
+    render(<AcademicsPage />);
+    expect(academicsOverview.video).toBeUndefined();
+    expect(banner()).toHaveClass("min-h-[30rem]");
+    expect(banner().querySelector("video")).toBeNull();
+    expect(within(banner()).getByRole("link", { name: "Explore our sections" })).toHaveAttribute("href", "#sections");
+    expect(document.getElementById("sections")).toContainElement(screen.getByRole("heading", { name: "Our three sections" }));
   });
 
   it("marks Overview as current in the academics tabs", () => {
@@ -45,8 +64,65 @@ describe("Academic section pages", () => {
     const tabs = screen.getByRole("navigation", { name: "Academics sections" });
     expect(within(tabs).getByRole("link", { name: s.name })).toHaveAttribute("aria-current", "page");
     // The closing band's button says what it does (round-3 review: "Admissions" was a label, not an action).
-    expect(screen.getByRole("link", { name: "Start your application" })).toHaveAttribute("href", "/admissions");
+    // (Scoped to the band: the banner now has the same action.)
+    const band = screen.getByRole("region", { name: `Interested in ${s.name}?` });
+    expect(within(band).getByRole("link", { name: "Start your application" })).toHaveAttribute("href", "/admissions");
     expect(screen.getByRole("heading", { level: 2, name: `Learning in ${s.name}` })).toBeInTheDocument();
+  });
+
+  it.each(academicSections.map((s) => [s.slug, s] as const))("%s uses the shared layout", async (slug, s) => {
+    render(await SectionPage(params(slug)));
+    // Banner actions: apply, and a jump to the learning areas (which the target section carries).
+    expect(within(banner()).getByRole("link", { name: "Start your application" })).toHaveAttribute("href", "/admissions");
+    expect(within(banner()).getByRole("link", { name: "See learning areas" })).toHaveAttribute("href", "#areas");
+    expect(document.getElementById("areas")).toBe(screen.getByRole("region", { name: "Learning areas" }));
+    // At a glance: levels, ages and the number of learning areas, from the content layer.
+    const glance = screen.getByRole("complementary", { name: "At a glance" });
+    expect(within(glance).getByText(s.levels)).toBeInTheDocument();
+    expect(within(glance).getByText(s.ages.replace(/^Ages\s+/, ""))).toBeInTheDocument();
+    expect(within(glance).queryByText(/^Ages \d/)).toBeNull();
+    expect(within(glance).getByText(String(s.learningAreas.length))).toBeInTheDocument();
+    // A day at school: one timeline entry per moment, in order.
+    const day = screen.getByRole("region", { name: "A day at school" });
+    expect(within(day).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      ...s.dayMoments.map((m) => m.title),
+      "Beyond the classroom",
+    ]);
+    // Journey: this stage is marked and not a link; the other two link to their pages.
+    const journey = screen.getByRole("region", { name: "The Agape journey" });
+    expect(within(journey).getByText("You are here").closest("[aria-current]")).toHaveTextContent(s.name);
+    const others = academicSections.filter((o) => o.slug !== slug);
+    expect(within(journey).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(others.map((o) => `/academics/${o.slug}`));
+  });
+
+  it("plays the kindergarten clip behind the banner, muted, once the page has loaded", async () => {
+    render(await SectionPage(params("kindergarten")));
+    const clip = await waitFor(() => {
+      const v = banner().querySelector("video");
+      expect(v).not.toBeNull();
+      return v!;
+    });
+    expect(clip).toHaveAttribute("src", "https://res.cloudinary.com/njy6wgkg/video/upload/v1797493258/pp2vid.mp4");
+    expect(clip.muted).toBe(true);
+    // Decorative layer, with the page-header tint (flat 75% until the text column is narrow enough).
+    const layer = clip.closest('[aria-hidden="true"]')!;
+    expect(layer.querySelector(".bg-primary-950\\/75")).not.toBeNull();
+    // WCAG 2.2.2: once it plays, the moving banner can be paused.
+    fireEvent.playing(clip);
+    expect(await within(banner()).findByRole("button", { name: "Pause video" })).toBeInTheDocument();
+  });
+
+  it("names no video in the server HTML (it loads only after the page)", async () => {
+    const html = renderToString(await SectionPage(params("kindergarten")));
+    expect(html).not.toContain("pp2vid");
+  });
+
+  it.each(["primary", "junior-secondary"])("%s shows the plain banner until it has a clip", async (slug) => {
+    expect(getAcademicSection(slug)!.video).toBeUndefined();
+    render(await SectionPage(params(slug)));
+    expect(banner()).toHaveClass("min-h-[30rem]");
+    expect(banner().querySelector("video")).toBeNull();
+    expect(within(banner()).queryByRole("button", { name: "Pause video" })).toBeNull();
   });
 
   it("calls notFound for an unknown section", async () => {

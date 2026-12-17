@@ -4,7 +4,13 @@
  * DRAFT: placeholder text based on Kenya's Competency-Based Curriculum
  * (CBC). The school must confirm learning areas, hours, and activities,
  * then set `draft: false`.
+ *
+ * Videos: each page's banner can carry one muted, looping clip (`video`). Upload it to Cloudinary,
+ * paste the versioned URL, and use the frame at 1s as the poster (`so_1,q_auto,w_1280` and `.jpg`).
+ * A page without a video shows the plain blue banner. Clips may show pupils but never name them.
  */
+
+import type { HeroVideo } from "@/lib/api";
 
 export type AcademicSection = {
   slug: "kindergarten" | "primary" | "junior-secondary";
@@ -17,17 +23,43 @@ export type AcademicSection = {
   learningAreas: string[];
   dayAtSchool: string;
   activities: string[];
+  /** The shape of a school day, in order: shown as a timeline under "A day at school". */
+  dayMoments: { title: string; text: string }[];
+  /** Muted background clip for the page banner (optional). */
+  video?: HeroVideo;
 };
 
 export const academicsOverview = {
   draft: true,
   title: "Academics",
+  /** Muted background clip for the overview banner (optional; the school will supply one). */
+  video: undefined as HeroVideo | undefined,
+  /** The overview banner's second button: jumps down to the three section cards. */
+  sectionsJump: "Explore our sections",
   /** Copy shared by the three section pages (Kindergarten, Primary, Junior Secondary). */
   sectionPage: {
     introHeading: (name: string) => `Learning in ${name}`,
     ctaHeading: (name: string) => `Interested in ${name}?`,
     ctaBody: "Book a visit or start an application today.",
     cta: { label: "Start your application", href: "/admissions" },
+    /** The banner's second button: jumps down to the learning areas. */
+    jumpLabel: "See learning areas",
+    glance: {
+      heading: "At a glance",
+      levels: "Levels",
+      ages: "Ages",
+      curriculum: "Curriculum",
+      curriculumValue: "CBC",
+      areas: "Learning areas",
+    },
+    visit: (name: string) => `Explore ${name}`,
+    beyondHeading: "Beyond the classroom",
+    journey: {
+      heading: "The Agape journey",
+      lead: "Three stages, one school: each builds on the last.",
+      current: "You are here",
+      stage: (n: number) => `Stage ${n}`,
+    },
   },
   lead: "From first steps in Kindergarten to Junior Secondary, learning at Agape builds step by step — with caring teachers at every stage.",
   curriculum: {
@@ -68,6 +100,20 @@ export const academicSections: AcademicSection[] = [
     ],
     dayAtSchool: "A typical day mixes circle time, short focused lessons, outdoor play, creative activities, story time, and rest.",
     activities: ["Music and movement", "Art and craft", "Outdoor play", "Story time"],
+    dayMoments: [
+      { title: "Morning circle", text: "Greetings, songs, and a look at the day ahead." },
+      { title: "Focused lessons", text: "Short sessions of early reading, writing, and number work." },
+      { title: "Outdoor play", text: "Running, climbing, and games that build coordination." },
+      { title: "Creative time", text: "Art, craft, music, and movement." },
+      { title: "Story time and rest", text: "A calm close to the day." },
+    ],
+    // Owner's clip (2026-12-17). The poster is the frame at 1s.
+    video: {
+      id: 0,
+      url: "https://res.cloudinary.com/njy6wgkg/video/upload/v1797493258/pp2vid.mp4",
+      poster_url: "https://res.cloudinary.com/njy6wgkg/video/upload/so_1,q_auto,w_1280/v1797493258/pp2vid.jpg",
+      alt_text: "Kindergarten pupils in green sports kit standing together outside the school",
+    },
   },
   {
     slug: "primary",
@@ -93,6 +139,12 @@ export const academicSections: AcademicSection[] = [
     ],
     dayAtSchool: "Mornings focus on core subjects; afternoons include practical learning, creative arts, physical education, and clubs.",
     activities: ["Sports and athletics", "Music and drama", "Reading club", "Environmental club"],
+    dayMoments: [
+      { title: "Core subjects", text: "Mornings focus on English, Kiswahili, Mathematics, and Science." },
+      { title: "Practical learning", text: "Projects, experiments, and hands-on work." },
+      { title: "Creative arts and PE", text: "Music, art, drama, and physical education." },
+      { title: "Clubs", text: "Afternoon clubs where learners follow their interests." },
+    ],
   },
   {
     slug: "junior-secondary",
@@ -119,6 +171,12 @@ export const academicSections: AcademicSection[] = [
     ],
     dayAtSchool: "A structured timetable of specialist lessons, practical sessions, supervised study, and co-curricular activities.",
     activities: ["Science and technology club", "Debate and public speaking", "Sports teams", "Mentorship sessions"],
+    dayMoments: [
+      { title: "Specialist lessons", text: "Subject teachers across sciences, languages, and humanities." },
+      { title: "Practical sessions", text: "Pre-technical studies, agriculture, and project work." },
+      { title: "Supervised study", text: "Quiet time to revise and finish assignments." },
+      { title: "Co-curricular activities", text: "Sports, clubs, and mentorship sessions." },
+    ],
   },
 ];
 
