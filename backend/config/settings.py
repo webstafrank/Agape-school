@@ -15,6 +15,7 @@ from pathlib import Path
 
 import dj_database_url
 from corsheaders.defaults import default_headers as default_cors_headers
+from django.core.exceptions import ImproperlyConfigured
 
 from config.env import load_env_file
 
@@ -22,26 +23,95 @@ from config.env import load_env_file
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Local dev: read backend/.env (git-ignored), e.g. DATABASE_URL for Postgres.
-# Real environment variables always take precedence.
-load_env_file(BASE_DIR / '.env')
+# Real environment variables always take precedence. DJANGO_ENV_FILE points
+# elsewhere (tests/test_production_settings.py and bin/check-deploy use it so a
+# developer's .env cannot change what they check; the main suite does read it).
+load_env_file(Path(os.environ.get('DJANGO_ENV_FILE', BASE_DIR / '.env')))
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+def env_list(name: str, default: str = '') -> list[str]:
+    return [v.strip() for v in os.environ.get(name, default).split(',') if v.strip()]
 
-# SECURITY WARNING: keep the secret key used in production secret!
-# Read from the environment in production; fall back to an insecure dev key.
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-u*9&ly_m88@d=7nael*)p6s@%kz__0ttlr+da724@-%)l^cq^4',
-)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes')
+def env_int(name: str, default: int) -> int:
+    """A whole number >= 0 in plain ASCII digits; blank means the default."""
+    raw = os.environ.get(name, '').strip()
+    if not raw:
+        return default
+    if not (raw.isascii() and raw.isdigit()):
+        raise ImproperlyConfigured(f'{name} must be a whole number >= 0, got {raw!r}.')
+    return int(raw)
 
-ALLOWED_HOSTS = [
-    h.strip() for h in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()
-]
+
+def required_list(name: str) -> list[str]:
+    """A production list setting: set, not empty after parsing, and no "*" wildcard."""
+    required_env(name)
+    values = env_list(name)
+    if not values or '*' in values:
+        raise ImproperlyConfigured(f'{name} must list real values when DEBUG is off (no "*", not empty).')
+    return values
+
+
+def required_env(name: str) -> str:
+    """A production setting with no safe default: refuse to start without it."""
+    value = os.environ.get(name, '').strip()
+    if not value:
+        raise ImproperlyConfigured(
+            f'{name} must be set when DEBUG is off. See README "Configuration".'
+        )
+    return value
+
+
+# Fail closed. A production setting that is missing stops the server at start
+# instead of quietly falling back to a development value: a forgotten DEBUG
+# variable means DEBUG off, and DEBUG off demands every variable below.
+# Local development sets DEBUG=True in backend/.env (see .env.example).
+DEBUG = os.environ.get('DEBUG', 'False').strip().lower() in ('1', 'true', 'yes')
+
+if DEBUG:
+    # Development only. Never valid in production: the branch below rejects it.
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'django-insecure-local-development-only-never-in-production'
+    ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+    CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000')
+    NUM_PROXIES = env_int('NUM_PROXIES', 0) if os.environ.get('NUM_PROXIES', '').strip() else None
+else:
+    SECRET_KEY = required_env('SECRET_KEY')
+    # Same bar as Django's security.W009: long, varied, and not a generated dev key.
+    if (len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5
+            or SECRET_KEY.startswith('django-insecure-')):
+        raise ImproperlyConfigured(
+            'SECRET_KEY is too weak for production: use 50+ random characters, e.g. '
+            'python -c "import secrets; print(secrets.token_urlsafe(64))"'
+        )
+    # Railway's healthcheck sends Host: healthcheck.railway.app. Without it here,
+    # every healthcheck is a 400 and no deploy ever goes live. It is added after the
+    # check on purpose: a list holding only it would pass healthchecks and refuse
+    # every real request, so ALLOWED_HOSTS itself must name the API host.
+    ALLOWED_HOSTS = [*required_list('ALLOWED_HOSTS'), 'healthcheck.railway.app']
+    CORS_ALLOWED_ORIGINS = required_list('CORS_ALLOWED_ORIGINS')
+    # Without the right count, per-IP throttles see the proxy's address for every
+    # client (one shared limit for the whole school) or trust a spoofed header.
+    required_env('NUM_PROXIES')
+    NUM_PROXIES = env_int('NUM_PROXIES', 0)
+    # Without it the app would write to a sqlite file inside the container,
+    # which is wiped on every deploy.
+    required_env('DATABASE_URL')
+
+    # HTTPS. The platform's proxy terminates TLS and sets X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    # Railway's healthcheck calls the container over plain HTTP; a redirect fails it.
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Start short: a wrong HSTS setting stays in browsers for max-age. Raise to
+    # 31536000 (1 year) once the API domain is settled. 0 turns HSTS off.
+    SECURE_HSTS_SECONDS = env_int('SECURE_HSTS_SECONDS', 3600)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    # security.W021 asks for HSTS preload. The preload list needs a 1-year max-age
+    # and is close to permanent, which contradicts starting at 1 hour (owner
+    # decision 2026-12-17). Revisit together with raising SECURE_HSTS_SECONDS.
+    SILENCED_SYSTEM_CHECKS = ['security.W021']
 
 
 # Application definition
@@ -78,17 +148,25 @@ REST_FRAMEWORK = {
     ),
     # Number of trusted reverse proxies (set to 1 on Railway/Render). Without it,
     # clients could spoof X-Forwarded-For to dodge per-IP throttles.
-    'NUM_PROXIES': int(os.environ['NUM_PROXIES']) if os.environ.get('NUM_PROXIES') else None,
+    'NUM_PROXIES': NUM_PROXIES,
     'DEFAULT_THROTTLE_RATES': {
         # Public admissions form: per-IP limit to curb spam floods.
         'enquiries': os.environ.get('ENQUIRY_THROTTLE_RATE', '5/hour'),
-        # Portal sign-in attempts per client IP.
-        'login': os.environ.get('LOGIN_THROTTLE_RATE', '10/minute'),
+        # Portal sign-in attempts per client IP. Loose on purpose: a computer lab
+        # or the school Wi-Fi puts a whole class behind one public IP.
+        'login': os.environ.get('LOGIN_THROTTLE_RATE', '60/minute'),
+        # Sign-in attempts per account (username), from any IP: the guard against
+        # guessing one person's password (accounts/throttles.py).
+        'login_account': os.environ.get('LOGIN_ACCOUNT_THROTTLE_RATE', '5/minute'),
+        # Changing your own password checks the current one: a guessing surface too.
+        'password_change': os.environ.get('PASSWORD_CHANGE_THROTTLE_RATE', '5/minute'),
     },
 }
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Serves /static/ (Django admin CSS/JS) from the app itself; no CDN needed.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # must precede CommonMiddleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -127,7 +205,33 @@ DATABASES = {
     'default': dj_database_url.config(
         default=f'sqlite:///{BASE_DIR / "db.sqlite3"}',
         conn_max_age=600,
+        # Test a reused connection before each request, so a database restart
+        # costs one reconnect instead of a burst of 500s.
+        conn_health_checks=True,
     )
+}
+if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
+    # Bound every query and every row-lock wait. gunicorn's --timeout does not stop
+    # a request under threaded workers, so without these a query stuck on a
+    # finance select_for_update holds a thread and a connection indefinitely.
+    # 0 turns a limit off; docker-entrypoint.sh runs migrate with no statement limit.
+    DATABASES['default'].setdefault('OPTIONS', {})['options'] = (
+        f"-c statement_timeout={env_int('DB_STATEMENT_TIMEOUT_MS', 30_000)}"
+        f" -c lock_timeout={env_int('DB_LOCK_TIMEOUT_MS', 10_000)}"
+    )
+
+# Shared by every gunicorn worker and replica (in-memory caches are per process,
+# which would multiply every rate limit by the worker count and reset it on each
+# deploy). The table is created by core/migrations/0001_cache_table.py.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'django_cache',
+        # Django's default of 300 entries is below one morning of sign-ins (one
+        # entry per IP and per account), and past it Django deletes a third of the
+        # rows, live lockouts included: junk usernames could unlock an account.
+        'OPTIONS': {'MAX_ENTRIES': 100_000},
+    }
 }
 
 
@@ -167,6 +271,14 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+# collectstatic writes here at image build time (Dockerfile); WhiteNoise serves it.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    # Hashed, compressed file names, cached by browsers forever. With DEBUG on,
+    # Django serves the unhashed files, so local dev needs no collectstatic.
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -175,14 +287,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # CORS: only the frontend origins may call the API from a browser.
-# Set CORS_ALLOWED_ORIGINS in production, e.g. "https://agape.example".
-CORS_ALLOWED_ORIGINS = [
-    o.strip()
-    for o in os.environ.get(
-        'CORS_ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000'
-    ).split(',')
-    if o.strip()
-]
+# CORS_ALLOWED_ORIGINS is set at the top (required in production, e.g. "https://agape.example").
 # Payments and expenses send an Idempotency-Key header so a double submit can't record twice.
 # The frontend is on another origin (Vercel vs Railway), so the browser's preflight must be
 # told the header is allowed, or it blocks every POST before it leaves the browser.
@@ -205,4 +310,31 @@ MEDIA_IMAGE_HOSTS = [
 # Mirrors the per-host pathname in the frontend's next.config.ts.
 MEDIA_IMAGE_PATH_PREFIXES = {
     'lh3.googleusercontent.com': '/pw/',
+}
+
+
+LOG_LEVEL = (os.environ.get('LOG_LEVEL') or 'INFO').strip().upper()
+
+# Logging: everything to stdout/stderr, where Railway/Render collect it. Django's
+# default sends 500 tracebacks to stderr only with DEBUG on, so without this a
+# production error left no trace at all (core/views.py server_error relies on it).
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'plain': {'format': '{asctime} {levelname} {name} {message}', 'style': '{'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
+        # A logger with no handler falls through to Python's lastResort (stderr).
+        'null': {'class': 'logging.NullHandler'},
+    },
+    'root': {'handlers': ['console'], 'level': LOG_LEVEL},
+    'loggers': {
+        # Handled by the root logger; drop Django's DEBUG-only console handler and mail_admins.
+        'django': {'handlers': [], 'level': LOG_LEVEL, 'propagate': True},
+        # Scanners send bad Host headers all day; each would log a full traceback.
+        # The 400 still shows in the access log.
+        'django.security.DisallowedHost': {'handlers': ['null'], 'propagate': False},
+    },
 }

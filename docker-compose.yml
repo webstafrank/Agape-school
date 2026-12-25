@@ -1,0 +1,34 @@
+# Run the production API image locally against its own Postgres:
+#   docker compose up --build        then  http://localhost:8000/api/health/
+# Same image Railway deploys; DEBUG=True here only so it runs over plain HTTP
+# with no secrets. Not used in production (Railway builds backend/Dockerfile).
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: agape
+      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: agape
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agape -d agape"]
+      interval: 2s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment:
+      DEBUG: "True"
+      DATABASE_URL: postgres://agape:local-dev-only@db:5432/agape
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+    ports:
+      # Localhost only: DEBUG pages must not be reachable from the LAN or school Wi-Fi.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

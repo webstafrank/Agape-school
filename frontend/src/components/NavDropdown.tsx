@@ -104,18 +104,23 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
     return () => window.removeEventListener("resize", align);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) {
-      pinned.current = false;
-      // Closed some other way (mouse left, another menu opened) while keyboard
-      // focus was on a topic: that link is now inert, so hand focus back to the
-      // button instead of letting it fall to <body>.
-      if (!closingForTopic.current && listRef.current?.contains(document.activeElement)) {
-        buttonRef.current?.focus({ preventScroll: true });
-      }
-      closingForTopic.current = false;
-      return;
+  // A layout effect, not useEffect: after a hover timer closes the menu, a passive
+  // effect can run after paint, when the browser may already have dropped focus
+  // from the inert link to <body>.
+  useLayoutEffect(() => {
+    if (open) return;
+    pinned.current = false;
+    // Closed some other way (mouse left, another menu opened) while keyboard
+    // focus was on a topic: that link is now inert, so hand focus back to the
+    // button instead of letting it fall to <body>.
+    if (!closingForTopic.current && listRef.current?.contains(document.activeElement)) {
+      buttonRef.current?.focus({ preventScroll: true });
     }
+    closingForTopic.current = false;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     if (focusFirstOnOpen.current) {
       focusFirstOnOpen.current = false;
       topicLinks()[0]?.focus();

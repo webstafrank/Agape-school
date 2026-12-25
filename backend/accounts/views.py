@@ -6,13 +6,14 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .serializers import PasswordChangeSerializer, RoleTokenObtainPairSerializer, UserSerializer
+from .throttles import LoginAccountThrottle
 from .tokens import StampedTokenRefreshSerializer, tokens_for
 
 
 class RoleTokenObtainPairView(TokenObtainPairView):
     serializer_class = RoleTokenObtainPairSerializer
-    # Per-IP limit on login attempts to slow down password guessing.
-    throttle_classes = (ScopedRateThrottle,)
+    # Loose per-IP limit plus a strict per-account limit (accounts/throttles.py).
+    throttle_classes = (ScopedRateThrottle, LoginAccountThrottle)
     throttle_scope = "login"
 
 
@@ -29,9 +30,9 @@ class PasswordChangeView(APIView):
     """POST /api/auth/password/ — change your own password (current password required)."""
 
     permission_classes = (permissions.IsAuthenticated,)
-    # Same rate as sign-in (per signed-in user here): checking the current password is a guessing surface too.
+    # Per signed-in user: checking the current password is a guessing surface too.
     throttle_classes = (ScopedRateThrottle,)
-    throttle_scope = "login"
+    throttle_scope = "password_change"
 
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeSerializer(data=request.data, context={"request": request})

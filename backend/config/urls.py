@@ -3,10 +3,13 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework_simplejwt.views import TokenVerifyView
 
+from accounts.throttles import throttled_login
 from accounts.views import MeView, PasswordChangeView, RoleTokenObtainPairView, StampedTokenRefreshView
 from core.views import HealthView
 
 urlpatterns = [
+    # Same sign-in limits as the API (accounts/throttles.py); must precede admin/.
+    path('admin/login/', throttled_login(admin.site.login)),
     path('admin/', admin.site.urls),
     # Public health probe
     path('api/health/', HealthView.as_view(), name='health'),

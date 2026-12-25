@@ -15,11 +15,12 @@ Frontend (in `frontend/`):
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Backend (in `backend/`, if any backend file changed):
+Backend (in `backend/`, if any backend file changed; `backend/.env` must
+contain `DEBUG=True`, or `makemigrations` refuses to start):
 ```bash
 pytest
 python manage.py makemigrations --check --dry-run
-python manage.py check --deploy
+sh bin/check-deploy   # Django deploy checklist on the production settings
 ```
 
 All must exit 0. After 3 failed fix attempts on the same error, STOP and
@@ -52,8 +53,12 @@ report the error instead of thrashing.
 ## 5. Deploy and deploy verification (only when deploying)
 
 - Frontend: pushed to `main` auto-deploys via Vercel. Manual: `vercel --prod`.
-- Backend: pushed to `main` auto-deploys via Railway. Run
-  `python manage.py migrate` against the production DB as part of deploy.
+- Backend: pushed to `main` auto-deploys via Railway from `backend/Dockerfile`;
+  the container runs `migrate` and the `fee_records_report --check` gate
+  itself before serving. Take a database backup before deploying a migration.
+- Before deploying backend container changes: CI's image job must pass (it
+  starts the image with production settings and runs `backend/bin/smoke-container`;
+  docker compose runs with DEBUG=True, so the smoke script does not apply to it).
 - `npm run build` must succeed before any deploy.
 
 After every deploy:

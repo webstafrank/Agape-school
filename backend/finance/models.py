@@ -1068,7 +1068,14 @@ class Payment(models.Model):
                 # Serialise every write for this reference: the split checks in clean() then
                 # see all committed parts, so two parallel parts cannot overshoot the total.
                 ReferenceLock.objects.select_for_update().get_or_create(reference=self.reference)
-            self.full_clean(exclude=("receipt_number",))
+            try:
+                self.full_clean(exclude=("receipt_number",))
+            except ValidationError:
+                # A parallel request with this key may have committed after the view looked it
+                # up. Validation then reports its row as a clash (the unique key, or "void that
+                # receipt first" for its M-Pesa code): hand back that receipt to replay instead.
+                self._raise_same_key()
+                raise
             # Allocated inside this transaction: if the insert below fails, the increment
             # rolls back with it and the number is handed out again (no gaps).
             self.receipt_number = DocumentSequence.next_number(self.PREFIX, self.paid_on.year)
@@ -1081,11 +1088,14 @@ class Payment(models.Model):
                 self._raise_conflict()
                 raise
 
-    def _raise_conflict(self):
+    def _raise_same_key(self):
         if self.idempotency_key:
             existing = Payment.objects.filter(idempotency_key=self.idempotency_key).first()
             if existing is not None:
-                raise DuplicateIdempotencyKey(existing)
+                raise DuplicateIdempotencyKey(existing) from None
+
+    def _raise_conflict(self):
+        self._raise_same_key()
         if self.method in REFERENCE_UNIQUE and (problem := self.split_problem()):
             raise ValidationError(problem)
 

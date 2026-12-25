@@ -243,6 +243,24 @@ describe("Contact details (staff and admins edit their own)", () => {
     await vi.waitFor(() => expect(email).toHaveFocus());
   });
 
+  it("never moves focus late, so what is typed right after opening lands in the right box", async () => {
+    // A slow device: animation frames held back until after the typing (failed on CI, 2026-12-25).
+    const held: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => held.push(cb));
+    try {
+      const { u, email, phone } = await openEditor();
+      expect(email).toHaveFocus();
+      await u.type(phone, "0712");
+      held.forEach((cb) => cb(0));
+      expect(phone).toHaveFocus();
+      await u.keyboard(" 345 678");
+      expect(phone).toHaveValue("0712 345 678");
+      expect(email).toHaveValue("tutor@example.invalid");
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it("sends only what changed, tidied, and shows the saved values at once", async () => {
     api.updateMyContact.mockResolvedValueOnce({ ...STAFF, details: { staff_number: "TSC-0001", phone: "0712 345 678" } });
     const { u, phone } = await openEditor();

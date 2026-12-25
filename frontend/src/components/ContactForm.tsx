@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { profilePage } from "@/content/portal";
 import { ApiError, PHONE_PATTERN, updateMyContact } from "@/lib/api";
 import { actionError } from "@/lib/errors";
@@ -53,26 +54,33 @@ export function ContactForm(props: { email: string; phone: string; onSaved: () =
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
+  // Focus moves in the same step as the render (flushSync), never a frame later: a late
+  // move took the field away from someone already typing, so a phone number typed right
+  // after opening the form ended up in the email box.
   function startEditing() {
-    setValues({ email, phone });
-    setErrors({});
-    setStatus({ kind: "idle" });
-    setEditing(true);
-    // Focus moves into the form it just opened (after it renders).
-    requestAnimationFrame(() => inputs.current.email?.focus());
+    flushSync(() => {
+      setValues({ email, phone });
+      setErrors({});
+      setStatus({ kind: "idle" });
+      setEditing(true);
+    });
+    inputs.current.email?.focus();
   }
 
-  function stopEditing(next: Status = { kind: "idle" }) {
-    setEditing(false);
-    setStatus(next);
-    requestAnimationFrame(() => editButton.current?.focus());
+  function stopEditing(next: Status = { kind: "idle" }, nowSaved?: Values) {
+    flushSync(() => {
+      if (nowSaved) setSaved(nowSaved);
+      setEditing(false);
+      setStatus(next);
+    });
+    editButton.current?.focus();
   }
 
   /** Show field errors and move focus to the first one, so it is heard and can be fixed at once. */
   function showErrors(found: Errors) {
-    setErrors(found);
+    flushSync(() => setErrors(found));
     const first = (["email", "phone"] as const).find((f) => found[f]);
-    if (first) requestAnimationFrame(() => inputs.current[first]?.focus());
+    if (first) inputs.current[first]?.focus();
   }
 
   function set(field: Field, value: string) {
@@ -99,9 +107,8 @@ export function ContactForm(props: { email: string; phone: string; onSaved: () =
     try {
       const profile = await updateMyContact(changed);
       const details = profile.details as { phone?: string } | undefined;
-      setSaved({ email: profile.email ?? "", phone: details?.phone ?? "" });
       onSaved();
-      stopEditing({ kind: "done", message: copy.saved });
+      stopEditing({ kind: "done", message: copy.saved }, { email: profile.email ?? "", phone: details?.phone ?? "" });
     } catch (err) {
       const fields = serverErrors(err);
       if (fields) {

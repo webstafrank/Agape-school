@@ -88,3 +88,20 @@ def test_image_host_still_accepts_plain_links(settings, url):
 
     settings.MEDIA_IMAGE_HOSTS = [ALLOWED]
     validate_image_host(url)
+
+
+# ---- Shared cache for rate limits (settings.CACHES, core/migrations/0001_cache_table.py) ----
+
+def test_migrate_creates_the_cache_table(db):
+    from django.db import connection
+
+    assert "django_cache" in connection.introspection.table_names()
+
+
+def test_database_cache_works_on_the_migrated_table(db):
+    # The production cache backend, on the table migrate made: what DRF throttles use.
+    from django.core.cache.backends.db import DatabaseCache
+
+    cache = DatabaseCache("django_cache", {})
+    cache.set("throttle_login_account_probe", [1.0, 2.0], 60)
+    assert cache.get("throttle_login_account_probe") == [1.0, 2.0]
