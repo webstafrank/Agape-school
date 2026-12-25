@@ -643,6 +643,72 @@ def test_replaying_the_key_of_a_voided_receipt_is_409(billed):
     assert post(billed, headers={"Idempotency-Key": "pay-4"}, **FIRST).status_code == 201
 
 
+def _win_the_race_with(monkeypatch, send):
+    """Run `send` (a whole request) just before the next Payment.save, i.e. after that
+    request's own key lookup found nothing. Sequential, so it hits the race every time."""
+    real, winners = Payment.save, []
+
+    def save(self, *args, **kwargs):
+        if not winners and not self.pk:
+            winners.append(None)  # the winner's own save must not recurse
+            winners[0] = send()
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Payment, "save", save)
+    return winners
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("how", [
+    {"method": "cash"},
+    {"method": "mpesa", "reference": "QGH7XK2L9P"},
+    {"method": "bank", "reference": "FT26001ABC"},
+    {"method": "cheque", "reference": "000123"},
+])
+def test_a_request_that_loses_the_race_for_its_key_replays_the_receipt(school, monkeypatch, how):
+    # It used to be a 400: the raw constraint name, or for M-Pesa "Void that receipt first",
+    # which invited the bursar to void the genuine receipt.
+    key = {"Idempotency-Key": "race-1"}
+    winners = _win_the_race_with(monkeypatch, lambda: post(school, headers=key, **how))
+    loser = post(school, headers=key, **how)
+    assert winners[0].status_code == 201
+    assert loser.status_code == 200, loser.json()
+    assert loser.json()["receipt_number"] == winners[0].json()["receipt_number"]
+    assert Payment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_losing_the_race_with_a_different_amount_is_still_refused(school, monkeypatch):
+    key = {"Idempotency-Key": "race-2"}
+    _win_the_race_with(monkeypatch, lambda: post(school, headers=key, amount="500.00"))
+    loser = post(school, headers=key, amount="900.00")
+    assert loser.status_code == 400 and "amount" in loser.json()["idempotency_key"][0]
+    assert Payment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_losing_the_race_to_a_receipt_already_voided_is_a_409(school, monkeypatch):
+    key = {"Idempotency-Key": "race-5"}
+
+    def record_and_void():
+        res = post(school, headers=key)
+        Payment.objects.get(idempotency_key="race-5").void(by=school.bursar, reason="wrong pupil")
+        return res
+
+    _win_the_race_with(monkeypatch, record_and_void)
+    assert post(school, headers=key).status_code == 409
+    assert Payment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_reference_clash_under_another_key_is_still_refused(school, monkeypatch):
+    how = {"method": "mpesa", "reference": "QGH7XK2L9P"}
+    _win_the_race_with(monkeypatch, lambda: post(school, headers={"Idempotency-Key": "race-3"}, **how))
+    loser = post(school, headers={"Idempotency-Key": "race-4"}, **how)
+    assert loser.status_code == 400 and "reference" in loser.json()
+    assert Payment.objects.count() == 1
+
+
 def test_an_oversized_idempotency_key_is_refused(billed):
     assert post(billed, headers={"Idempotency-Key": "k" * 65}).status_code == 400
     assert not Payment.objects.exists()
