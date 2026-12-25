@@ -1,32 +1,27 @@
 import type { NextConfig } from "next";
-
-/**
- * Hosts that next/image may load photos from. Media lives in cloud storage
- * (never in the repo). Keep in sync with MEDIA_IMAGE_HOSTS on the backend,
- * which validates the links admins paste in.
- */
-// lh3.googleusercontent.com = direct image links from Google Photos shared albums.
-const imageHosts = (process.env.IMAGE_REMOTE_HOSTS ?? "res.cloudinary.com,lh3.googleusercontent.com")
-  .split(",")
-  .map((h) => h.trim())
-  .filter(Boolean);
-
-/**
- * lh3 serves images for every Google account; allowing all of it would turn
- * our image optimizer into a free proxy. Only shared-album photos (/pw/) are
- * used. Mirrors MEDIA_IMAGE_PATH_PREFIXES on the backend.
- */
-const hostPaths: Record<string, string> = {
-  "lh3.googleusercontent.com": "/pw/**",
-};
+import { contentSecurityPolicy, securityHeaders } from "./src/lib/csp";
+import { imageSources } from "./src/lib/mediaHosts";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   images: {
-    remotePatterns: imageHosts.map((hostname) => ({
+    // Hosts and paths next/image may load photos from (src/lib/mediaHosts.ts). Media lives in
+    // cloud storage, never in the repo.
+    remotePatterns: imageSources(process.env.IMAGE_REMOTE_HOSTS).map(({ hostname, prefix }) => ({
       protocol: "https",
       hostname,
-      pathname: hostPaths[hostname] ?? "/**",
+      pathname: `${prefix}**`,
     })),
+  },
+  async headers() {
+    return [
+      {
+        // Every address, with no exceptions to get wrong (/LOGIN is not /login). On /login and
+        // /portal, src/proxy.ts replaces this policy with a stricter one.
+        source: "/(.*)",
+        headers: [...securityHeaders, { key: "Content-Security-Policy", value: contentSecurityPolicy() }],
+      },
+    ];
   },
 };
 

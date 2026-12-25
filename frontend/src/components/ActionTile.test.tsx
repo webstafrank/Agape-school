@@ -57,6 +57,7 @@ describe("ActionTile", () => {
   });
 
   it("keeps child shortcut links usable on their own", () => {
+    // eslint-disable-next-line @next/next/no-html-link-for-pages -- a stand-in; the tile only lays it out
     renderTile("Enter results", <a href="/portal/staff/results?class=3&subject=1">Maths</a>);
     expect(screen.getByRole("link", { name: "Maths" })).toHaveAttribute("href", "/portal/staff/results?class=3&subject=1");
   });

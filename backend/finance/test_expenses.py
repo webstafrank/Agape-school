@@ -31,7 +31,7 @@ from .test_payments import pg_only, run_in_threads
 
 API = "/api/finance/expenses/"
 CATS = "/api/finance/expense-categories/"
-CLOUD = "https://res.cloudinary.com/agape/image/upload/v1/receipts/pv-1.jpg"
+CLOUD = "https://res.cloudinary.com/njy6wgkg/image/upload/v1/receipts/pv-1.jpg"
 MAX_MONEY = "9999999999.99"
 seed_migration = importlib.import_module("finance.migrations.0006_seed_expense_categories")
 
@@ -622,7 +622,7 @@ def test_a_repeated_idempotency_key_returns_the_first_voucher(books):
     {"category": "repairs"}, {"amount": "2600.00"}, {"method": "cheque"}, {"reference": "FT26110043"},
     {"paid_on": "2026-11-29"}, {"paid_on": None}, {"payee": "Kibe Grocers"}, {"description": "Hinges"},
     {"receipt_url": ""}, {"receipt_url": None},
-    {"receipt_url": "https://res.cloudinary.com/agape/image/upload/v1/receipts/pv-2.jpg"},
+    {"receipt_url": "https://res.cloudinary.com/njy6wgkg/image/upload/v1/receipts/pv-2.jpg"},
 ])
 def test_an_idempotency_key_replayed_with_any_field_changed_is_refused(books, change):
     key = {"Idempotency-Key": "exp-1"}

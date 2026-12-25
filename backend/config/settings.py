@@ -306,10 +306,13 @@ MEDIA_IMAGE_HOSTS = [
     for h in os.environ.get('MEDIA_IMAGE_HOSTS', 'res.cloudinary.com,lh3.googleusercontent.com').split(',')
     if h.strip()
 ]
-# Hosts shared by many sites/accounts, limited to the path prefix we use.
-# Mirrors the per-host pathname in the frontend's next.config.ts.
+# These hosts serve everyone's files: accept only the paths the school uses, or anyone's pictures
+# would load through our site. Mirrors IMAGE_PATH_PREFIXES in frontend/src/lib/mediaHosts.ts.
+# Cloudinary: uploads in the school's own account (its /image/fetch/ path loads any website's picture;
+# core/validators.py also refuses l_fetch layers, which do the same inside an upload link).
 MEDIA_IMAGE_PATH_PREFIXES = {
-    'lh3.googleusercontent.com': '/pw/',
+    'res.cloudinary.com': ('/njy6wgkg/image/upload/', '/njy6wgkg/video/upload/'),
+    'lh3.googleusercontent.com': ('/pw/',),
 }
 
 

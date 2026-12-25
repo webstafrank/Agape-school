@@ -12,7 +12,7 @@ from .passwords import ALPHABET, generate_password
 
 User = get_user_model()
 API = "/api/admin"
-PHOTO = "https://res.cloudinary.com/demo/image/upload/sample.jpg"
+PHOTO = "https://res.cloudinary.com/njy6wgkg/image/upload/sample.jpg"
 
 
 @pytest.fixture
