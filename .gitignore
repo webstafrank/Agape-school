@@ -26,3 +26,6 @@ venv/
 # OS / logs
 .DS_Store
 *.log
+
+# Django collectstatic output (built inside the Docker image)
+backend/staticfiles/

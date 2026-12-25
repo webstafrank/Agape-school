@@ -348,7 +348,7 @@ def test_password_change_is_throttled(w, monkeypatch):
     from django.core.cache import cache
     from rest_framework.throttling import ScopedRateThrottle
 
-    monkeypatch.setattr(ScopedRateThrottle, "THROTTLE_RATES", {"login": "2/minute"})
+    monkeypatch.setattr(ScopedRateThrottle, "THROTTLE_RATES", {"password_change": "2/minute"})
     cache.clear()
     c = client_for(w.student_a)
     codes = [c.post(PASSWORD, {"current_password": "wrong", "new_password": "x"}, format="json").status_code

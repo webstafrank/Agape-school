@@ -1,0 +1,114 @@
+# Every PR and every push to main runs the Definition-of-done checks (CLAUDE.md).
+# Vercel and Railway deploy from main, so make these required status checks on
+# main (Settings > Branches) or a red build can still reach production.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a PR replaces its old run; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (typecheck, lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      # The heaviest UI tests take ~2.3s alone on 8 cores; on the 4-vCPU runner, with
+      # files in parallel, the 5s default timed two of them out (seen locally under load).
+      - run: npm test -- --testTimeout=20000
+      - run: npm run build
+        env:
+          # No API runs in CI: pages that fetch at build time must cope with it being down.
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:9
+          NEXT_PUBLIC_SITE_URL: https://agape.invalid
+
+  backend:
+    name: Backend (pytest on PostgreSQL, migrations, deploy check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: agape
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: agape
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agape -d agape"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      # Finance relies on PostgreSQL behaviour (locking, numbering), so tests run on it, not sqlite.
+      DATABASE_URL: postgres://agape:ci-only@localhost:5432/agape
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+        env:
+          DEBUG: "True"
+      - name: Deploy checklist on production settings
+        run: sh bin/check-deploy
+
+  image:
+    name: Docker image (build, start with production settings, smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: agape
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: agape
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agape -d agape"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t agape-api backend
+      - name: Start the container as Railway would (migrate, finance gate, gunicorn)
+        run: |
+          docker run -d --name api --network host \
+            -e PORT=8000 \
+            -e SECRET_KEY="ci-only-$(openssl rand -hex 40)" \
+            -e ALLOWED_HOSTS=api.agape.invalid \
+            -e CORS_ALLOWED_ORIGINS=https://agape.invalid \
+            -e NUM_PROXIES=1 \
+            -e DATABASE_URL=postgres://agape:ci-only@localhost:5432/agape \
+            agape-api
+      - run: sh backend/bin/smoke-container http://127.0.0.1:8000 api.agape.invalid
+      - name: Container log
+        if: always()
+        run: docker logs api
