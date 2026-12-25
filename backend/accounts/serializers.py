@@ -9,8 +9,9 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("id", "username", "first_name", "last_name", "email", "role")
-        read_only_fields = ("id", "role")
+        # is_superuser: the admin portal offers "Bursar" as a new role only to superusers.
+        fields = ("id", "username", "first_name", "last_name", "email", "role", "is_superuser")
+        read_only_fields = ("id", "role", "is_superuser")
 
 
 class RoleTokenObtainPairSerializer(TokenObtainPairSerializer):

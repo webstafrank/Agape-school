@@ -15,6 +15,8 @@ from school.models import (
     phone_validator,
 )
 
+from . import account_rules
+
 User = get_user_model()
 
 
@@ -26,6 +28,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
         help_text="Students only: their class.",
     )
     class_name = serializers.SerializerMethodField()
+    # What the signed-in admin may do to this account, so the screen offers only that.
+    can_edit = serializers.SerializerMethodField()
+    can_reset_password = serializers.SerializerMethodField()
     # Profile details (only admins edit these; users see their own on /api/school/me/).
     date_of_birth = serializers.DateField(required=False, allow_null=True, write_only=True)
     guardian_name = serializers.CharField(required=False, allow_blank=True, max_length=120, write_only=True)
@@ -44,7 +49,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
         model = User
         fields = ("id", "username", "first_name", "last_name", "email", "role", "is_active", "school_class",
                   "class_name", "date_of_birth", "guardian_name", "guardian_phone", "staff_number", "phone",
-                  "last_login", "date_joined")
+                  "last_login", "date_joined", "can_edit", "can_reset_password")
         read_only_fields = ("last_login", "date_joined")
 
     def _profile(self, user):
@@ -56,6 +61,12 @@ class AdminUserSerializer(serializers.ModelSerializer):
     def get_class_name(self, user):
         profile = self._profile(user)
         return profile.school_class.name if profile and profile.school_class else None
+
+    def get_can_edit(self, user):
+        return account_rules.may_edit(self.context["request"].user, user)
+
+    def get_can_reset_password(self, user):
+        return account_rules.may_reset_password(self.context["request"].user, user)
 
     def to_representation(self, user):
         # Detail fields live on the profiles, not User: they're write-only above and read back here.
@@ -76,6 +87,12 @@ class AdminUserSerializer(serializers.ModelSerializer):
             fields["role"].read_only = True
             fields["username"].read_only = True
         return fields
+
+    def validate_role(self, role):
+        # Runs on create only: get_fields makes the role read-only on an existing account.
+        if not account_rules.may_create(self.context["request"].user, role):
+            raise serializers.ValidationError(account_rules.BURSAR_ONLY_BY_SUPERUSER)
+        return role
 
     def validate_username(self, value):
         value = value.strip()
@@ -112,6 +129,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
         request = self.context["request"]
         if self.instance is not None and self.instance.pk == request.user.pk and attrs.get("is_active") is False:
             raise serializers.ValidationError({"is_active": "You can't deactivate your own account."})
+        if (self.instance is not None and attrs.get("is_active") and not self.instance.is_active
+                and not account_rules.may_reactivate(request.user, self.instance)):
+            raise serializers.ValidationError({"is_active": account_rules.BURSAR_REACTIVATION})
         return attrs
 
     def _pop_details(self, validated_data):
@@ -146,7 +166,11 @@ class AdminUserSerializer(serializers.ModelSerializer):
         school_class = validated_data.pop("school_class", None)
         details = self._pop_details(validated_data)
         with transaction.atomic():
-            user = super().update(user, validated_data)
+            for name, value in validated_data.items():
+                setattr(user, name, value)
+            # Only the edited columns. A plain save() writes the whole row as it was read, so an
+            # edit overlapping a password reset would put the OLD password back.
+            user.save(update_fields=list(validated_data))
             if has_class or details:
                 self._save_details(user, details, school_class, set_class=has_class)
         return user

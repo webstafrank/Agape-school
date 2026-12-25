@@ -100,6 +100,8 @@ function AddUserForm({
   onCancel: () => void;
   onCreated: (u: AdminUser & { password: string }) => void;
 }) {
+  const me = usePortalUser();
+  const roles = me.is_superuser ? ROLES : ROLES.filter((r) => r !== "bursar");
   const [role, setRole] = useState<Role>("student");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,9 +140,11 @@ function AddUserForm({
         )}
         <div className={fieldCellClass}>
           <label htmlFor="new-role" className={labelClass}>{copy.role}</label>
-          <p id="new-role-hint" className={hintClass}>{copy.roleHint}</p>
+          <p id="new-role-hint" className={hintClass}>
+            {copy.roleHint}{!me.is_superuser && ` ${copy.bursarNeedsSuperuser}`}
+          </p>
           <select id="new-role" aria-describedby="new-role-hint" value={role} onChange={(e) => setRole(e.target.value as Role)} className={fieldClass}>
-            {ROLES.map((r) => (
+            {roles.map((r) => (
               <option key={r} value={r}>{copy.roles[r]}</option>
             ))}
           </select>
@@ -204,6 +208,8 @@ function UserRow({
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // A switched-off bursar: only the superuser switches it back on (the server refuses anyone else).
+  const lockedOff = !user.is_active && !user.can_reset_password;
   const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -216,8 +222,8 @@ function UserRow({
         first_name: get("first_name"),
         last_name: get("last_name"),
         email: get("email"),
-        // Your own box is disabled (and so absent from the form): don't send it.
-        ...(user.id === me.id ? {} : { is_active: fd.get("is_active") === "on" }),
+        // A disabled box is absent from the form: don't send it.
+        ...(user.id === me.id || lockedOff ? {} : { is_active: fd.get("is_active") === "on" }),
         ...(user.role === "student" ? { school_class: get("school_class") ? Number(get("school_class")) : null } : {}),
         ...detailsFromForm(fd, user.role),
       });
@@ -255,14 +261,21 @@ function UserRow({
             {user.username} · {copy.roles[user.role]}
             {user.role === "student" && ` · ${user.class_name ?? copy.noClass}`}
           </p>
+          {!user.can_reset_password && (
+            <p className="text-sm text-ink-muted">{user.can_edit ? copy.bursarPasswordNote : copy.superuserOnly}</p>
+          )}
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => setEditing((v) => !v)} className={secondaryButton} aria-expanded={editing}>
-            {copy.edit}<span className="sr-only">: {name}</span>
-          </button>
-          <button type="button" onClick={() => void onReset()} className={secondaryButton}>
-            {copy.resetPassword}<span className="sr-only">: {name}</span>
-          </button>
+          {user.can_edit && (
+            <button type="button" onClick={() => setEditing((v) => !v)} className={secondaryButton} aria-expanded={editing}>
+              {copy.edit}<span className="sr-only">: {name}</span>
+            </button>
+          )}
+          {user.can_reset_password && (
+            <button type="button" onClick={() => void onReset()} className={secondaryButton}>
+              {copy.resetPassword}<span className="sr-only">: {name}</span>
+            </button>
+          )}
         </div>
       </div>
       {message && <p role="status" className="mt-2 text-sm font-semibold text-primary-800">{message}</p>}
@@ -296,9 +309,10 @@ function UserRow({
             </div>
           )}
           <AdminProfileFields idPrefix={`u${user.id}`} role={user.role} user={user} />
-          <label className="flex items-center gap-2 font-semibold text-primary-900 sm:col-span-2">
-            <input type="checkbox" name="is_active" defaultChecked={user.is_active} disabled={user.id === me.id} className="h-4 w-4" />
-            {copy.active}
+          <label className="flex flex-wrap items-center gap-2 font-semibold text-primary-900 sm:col-span-2">
+            <input type="checkbox" name="is_active" defaultChecked={user.is_active} disabled={user.id === me.id || lockedOff} className="h-4 w-4" />
+            <span className="whitespace-nowrap">{copy.active}</span>
+            {lockedOff && <span className="font-normal text-ink-muted">{copy.bursarSwitchedOff}</span>}
           </label>
           <div className="flex gap-3 sm:col-span-2">
             <button type="submit" disabled={busy} className={primaryButton}>{copy.save}</button>

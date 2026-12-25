@@ -420,7 +420,11 @@ invoice exists yet); the money is on their statement as credit.
   receipt), expenses, reports.
 - Receipts: printable page using print CSS (no PDF library), reused by the student portal for
   the student's own receipts.
-- Admin portal: read-only Finance reports page. Admin user management can create bursar users.
+- Admin portal: read-only Finance reports page. Only a superuser creates a bursar
+  or resets a bursar's password (owner decision 2026-12-25, `backend/adminapi/account_rules.py`): whoever
+  sets that password can sign in as the bursar and write finance. Portal admins may still edit a bursar's
+  details and deactivate one; only a superuser switches it back on. When a role is changed to bursar in
+  Django admin, reset that account's password too: whoever created it saw the first one.
 - Charts: token-styled CSS bars; no chart dependency unless reports outgrow them.
 - Amounts formatted with the existing `formatKes` in `frontend/src/lib/format.ts`.
 

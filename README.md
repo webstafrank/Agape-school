@@ -138,6 +138,24 @@ next/image may load; default `res.cloudinary.com,lh3.googleusercontent.com`).
 Never commit secrets or real student data. Set production values in the
 Vercel and Railway dashboards.
 
+## The superuser
+
+The superuser is the school's master account. It uses the normal portal at `/login` (as an
+administrator) and Django admin at `<API address>/admin/`, with the same username and password.
+Only a superuser can create a bursar, reset a bursar's password, switch a bursar back on, or
+change an account that can open Django admin.
+
+Create one from `backend/` with the venv active (it asks for a username, an optional email and a password):
+
+```bash
+python manage.py createsuperuser
+python manage.py changepassword <username>   # if the password is forgotten
+```
+
+Keep it for account management and use an ordinary admin account day to day. Accounts created,
+edited or reset in the portal are recorded with who did it and when: Django admin, open the
+user, then **History**.
+
 ## Deploy
 
 CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`: frontend
