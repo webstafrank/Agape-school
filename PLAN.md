@@ -114,6 +114,28 @@ SMS/email fee reminders, per-category budgets.
 
 ## Phase 6 — Deploy
 
+- [x] Deploy readiness: fail-closed production settings, Docker image + compose, per-account
+      sign-in limits, CI on every PR; overlapping payment retries replay the receipt
+      — owner decisions 2026-12-17: 5/minute per account + 60/minute per IP, HSTS starts at 1 hour. Checks re-run 2026-12-25.
+
+Security, before launch (audit 2026-12-25), one PR each, in this order:
+
+- [ ] Portal admins cannot reset, edit or deactivate superusers; bursar password resets are
+      superuser-only; every reset is logged
+- [ ] Upgrade Next, Django, DRF and PyJWT past their published advisories
+- [ ] Frontend security headers + CSP; Cloudinary image allowlist limited to the school's account
+- [ ] Sessions: httpOnly cookies, refresh rotation, server-side sign-out (needs the production domains)
+- [ ] 2FA for admin, bursar and superuser (portal and Django admin)
+- [ ] Readiness URL that checks the database; error alerts without personal data
+
+Speed and correctness:
+
+- [ ] Smaller home hero video (8.3 MB today, phones included)
+- [ ] Issue invoices without ~36 queries per student
+- [ ] Admin Users list pages past 500 rows instead of cutting silently
+
+Go live:
+
 - [ ] Deploy backend to Railway with production Postgres, env vars, DEBUG=False,
       migrations run; `/api/health/` returns 200 in production
 - [ ] Deploy frontend to Vercel with production env vars pointing at the API;
