@@ -14,6 +14,8 @@ export type User = {
   last_name: string;
   email: string;
   role: Role;
+  /** Set on your own account from /api/auth/me/. Only superusers may create bursars. */
+  is_superuser?: boolean;
 };
 
 export type Tokens = { access: string; refresh: string };
@@ -584,6 +586,9 @@ export type AdminUser = {
   /** Staff only (blank otherwise). */
   staff_number: string;
   phone: string;
+  /** What you may do to this account (the server enforces it; the screen just follows). */
+  can_edit: boolean;
+  can_reset_password: boolean;
 };
 
 export type AdminUserInput = {

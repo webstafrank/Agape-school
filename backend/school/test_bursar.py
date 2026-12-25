@@ -130,6 +130,7 @@ def w(db):
     x.bursar = User.objects.create_user(username="BURSAR-1", password="pw-not-real-123", role="bursar",
                                         first_name="Testbursar")
     x.admin = User.objects.create_user(username="ADMIN-1", password="pw-not-real-123", role="admin")
+    x.superuser = User.objects.create_superuser(username="SUPER-1", password="pw-not-real-123")
     x.teacher = User.objects.create_user(username="STAFF-T", password="pw-not-real-123", role="staff")
     x.student = User.objects.create_user(username="TEST-A", password="pw-not-real-123", role="student")
     x.cls = SchoolClass.objects.create(name="Grade 4 Blue", grade="grade-4", year=2026)
@@ -246,8 +247,9 @@ def test_bursar_without_profile_gets_blank_details(w):
     assert me["details"] == {"staff_number": "", "phone": ""}
 
 
-def test_admin_creates_a_bursar_with_office_details(w):
-    c = client_for(w.admin)
+def test_superuser_creates_a_bursar_with_office_details(w):
+    # Superuser only since 2026-12-25 (adminapi/account_rules.py); admins keep editing details.
+    c = client_for(w.superuser)
     res = c.post("/api/admin/users/", {"username": "BURSAR-2", "first_name": "Ann", "role": "bursar",
                                        "staff_number": "BUR-02", "phone": "0722 000 002"}, format="json")
     assert res.status_code == 201, res.json()
@@ -259,12 +261,12 @@ def test_admin_creates_a_bursar_with_office_details(w):
     assert {u["username"] for u in listed} == {"BURSAR-1", "BURSAR-2"}
 
     new = User.objects.get(username="BURSAR-2")
-    res = c.patch(f"/api/admin/users/{new.id}/", {"phone": "0733 000 003"}, format="json")
+    res = client_for(w.admin).patch(f"/api/admin/users/{new.id}/", {"phone": "0733 000 003"}, format="json")
     assert res.status_code == 200 and res.json()["phone"] == "0733 000 003"
 
 
 def test_bursar_gets_no_student_details_or_class(w):
-    c = client_for(w.admin)
+    c = client_for(w.superuser)
     res = c.post("/api/admin/users/", {"username": "BURSAR-3", "first_name": "Bo", "role": "bursar",
                                        "school_class": w.cls.id, "guardian_name": "Someone"}, format="json")
     assert res.status_code == 400 and "school_class" in res.json()
@@ -276,8 +278,8 @@ def test_bursar_gets_no_student_details_or_class(w):
 
 def test_staff_numbers_are_unique_across_staff_and_bursars(w):
     StaffProfile.objects.create(user=w.teacher, staff_number="EMP-9")
-    res = client_for(w.admin).post("/api/admin/users/", {"username": "BURSAR-4", "first_name": "Cy", "role": "bursar",
-                                                         "staff_number": "emp-9"}, format="json")
+    res = client_for(w.superuser).post("/api/admin/users/", {"username": "BURSAR-4", "first_name": "Cy", "role": "bursar",
+                                                             "staff_number": "emp-9"}, format="json")
     assert res.status_code == 400 and "staff_number" in res.json()
 
 

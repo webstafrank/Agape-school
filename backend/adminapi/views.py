@@ -1,8 +1,10 @@
 """Admin portal API. Every endpoint here is for role=admin only."""
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,6 +14,7 @@ from gallery.models import MediaItem
 from school.models import SchoolClass, StudentProfile, TeachingAssignment, Term
 from school.permissions import ADMIN, RoleIn
 
+from . import account_rules
 from .passwords import generate_password
 from .serializers import (
     AdminAssignmentSerializer,
@@ -48,7 +51,8 @@ class OverviewView(AdminOnly, APIView):
 class UserViewSet(AdminOnly, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                   mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """List/search, create (returns a one-time password), edit, deactivate. No hard delete:
-    deactivating keeps a student's results and history."""
+    deactivating keeps a student's results and history. Bursar and superuser accounts have
+    extra rules (account_rules.py); creations, edits and password resets are recorded there."""
 
     serializer_class = AdminUserSerializer
 
@@ -69,19 +73,44 @@ class UserViewSet(AdminOnly, mixins.ListModelMixin, mixins.RetrieveModelMixin, m
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
         password = generate_password()
-        user.set_password(password)
-        user.save(update_fields=["password"])
+        with transaction.atomic():
+            user = serializer.save()
+            user.set_password(password)
+            user.save(update_fields=["password"])
+            account_rules.record(request.user, user, created=True,
+                                 message=f"Created in the admin portal as {user.get_role_display()}.")
         # The only time this password is ever shown.
         return Response({**self.get_serializer(user).data, "password": password}, status=status.HTTP_201_CREATED)
 
+    def perform_update(self, serializer):
+        if not account_rules.may_edit(self.request.user, serializer.instance):
+            raise PermissionDenied(account_rules.SUPERUSER_ACCOUNT)
+        before = serializer.to_representation(serializer.instance)
+        with transaction.atomic():
+            user = serializer.save()
+            after = serializer.to_representation(user)
+            # Field names only: the values are personal details.
+            changed = sorted(f for f in after if after[f] != before[f] and f not in ("class_name", "is_active"))
+            parts = []
+            if after["is_active"] != before["is_active"]:
+                parts.append("reactivated" if user.is_active else "deactivated")
+            if changed:
+                parts.append(f"changed {', '.join(changed)}")
+            if parts:
+                account_rules.record(self.request.user, user, message=f"In the admin portal: {'; '.join(parts)}.")
+
     @action(detail=True, methods=["post"], url_path="reset-password")
-    def reset_password(self, request, pk=None):
+    def reset_password(self, request, pk=None, format=None):
         user = self.get_object()
+        if not account_rules.may_reset_password(request.user, user):
+            raise PermissionDenied(account_rules.BURSAR_PASSWORD if account_rules.may_edit(request.user, user)
+                                   else account_rules.SUPERUSER_ACCOUNT)
         password = generate_password()
-        user.set_password(password)
-        user.save(update_fields=["password"])
+        with transaction.atomic():
+            user.set_password(password)
+            user.save(update_fields=["password"])
+            account_rules.record(request.user, user, message="Password reset in the admin portal.")
         return Response({"password": password})
 
 

@@ -40,7 +40,7 @@ const CLS: AdminClass = { id: 3, name: "Grade 5 Demo", grade: "grade-5", grade_l
 const user = (o: Partial<AdminUser>): AdminUser => ({ id: 20, username: "TEST-A", first_name: "Testa", last_name: "Example",
   email: "", role: "student", is_active: true, school_class: 3, class_name: "Grade 5 Demo", last_login: null,
   date_joined: "2026-01-01T00:00:00Z", date_of_birth: null, guardian_name: "", guardian_phone: "", staff_number: "",
-  phone: "", ...o });
+  phone: "", can_edit: true, can_reset_password: true, ...o });
 const term = (o: Partial<Term>): Term => ({ id: 2, year: 2026, name: "term-2", label: "Term 2 2026", start_date: "2026-04-28",
   end_date: "2026-08-01", is_current: false, results_published: false, ...o });
 
@@ -51,6 +51,7 @@ beforeEach(() => {
   admin.classes.mockResolvedValue([CLS]);
 });
 afterEach(() => {
+  me.is_superuser = undefined;
   confirm.mockRestore();
   [...Object.values(admin), ...Object.values(school)].forEach((fn) => fn.mockReset());
 });
@@ -133,7 +134,8 @@ describe("Admin users", () => {
     const u = userEvent.setup();
     render(<AdminUsers />);
     await u.click(await screen.findByRole("button", { name: "Add user" }));
-    expect(screen.getByLabelText("Role")).toHaveAccessibleDescription("Decides what they can see and do in the portal.");
+    expect(screen.getByLabelText("Role")).toHaveAccessibleDescription(
+      "Decides what they can see and do in the portal. Only the superuser can add a bursar.");
     expect(screen.getByLabelText("Admission no. / Staff ID")).toHaveAccessibleDescription("This is what they type to sign in.");
     expect(screen.getByLabelText("First name")).toHaveAccessibleDescription("Their given name, spelled as on school records.");
     expect(screen.getByLabelText("Last name")).toHaveAccessibleDescription("Their surname, spelled as on school records.");
@@ -144,8 +146,52 @@ describe("Admin users", () => {
     expect(screen.getByLabelText("Parent / guardian phone")).toHaveAccessibleDescription(/Digits only/);
     await u.selectOptions(screen.getByLabelText("Role"), "staff");
     expect(screen.getByLabelText("Staff number (TSC)")).toHaveAccessibleDescription(/TSC appointment letter/);
+  });
+
+  it("captions a bursar's staff number, and drops the superuser note for a superuser", async () => {
+    me.is_superuser = true;
+    const u = userEvent.setup();
+    render(<AdminUsers />);
+    await u.click(await screen.findByRole("button", { name: "Add user" }));
+    expect(screen.getByLabelText("Role")).toHaveAccessibleDescription("Decides what they can see and do in the portal.");
     await u.selectOptions(screen.getByLabelText("Role"), "bursar");
     expect(screen.getByLabelText("Staff number")).toHaveAccessibleDescription(/school's own staff number/);
+  });
+
+  it("does not offer Bursar as a new role to an ordinary admin", async () => {
+    const u = userEvent.setup();
+    render(<AdminUsers />);
+    await u.click(await screen.findByRole("button", { name: "Add user" }));
+    const roles = within(screen.getByLabelText("Role")).getAllByRole("option").map((o) => o.textContent);
+    expect(roles).toEqual(["Student", "Staff", "Administrator"]);
+  });
+
+  it("leaves switching a bursar back on to the superuser", async () => {
+    admin.users.mockResolvedValue([user({ id: 40, first_name: "Bursara", role: "bursar", is_active: false, can_reset_password: false })]);
+    admin.updateUser.mockResolvedValueOnce(user({}));
+    const u = userEvent.setup();
+    render(<AdminUsers />);
+    await u.click(await screen.findByRole("button", { name: "Edit: Bursara Example" }));
+    expect(screen.getByRole("checkbox", { name: /Can sign in.*Only the superuser/ })).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    expect(admin.updateUser.mock.calls[0][1]).not.toHaveProperty("is_active");
+  });
+
+  it("offers only the actions the server allows on each account", async () => {
+    admin.users.mockResolvedValue([
+      user({ id: 40, first_name: "Bursara", role: "bursar", can_reset_password: false }),
+      user({ id: 41, first_name: "Super", role: "admin", can_edit: false, can_reset_password: false }),
+      user({}),
+    ]);
+    render(<AdminUsers />);
+    const row = (name: string) => within(screen.getByText(name).closest("li")!);
+    await screen.findByText("Bursara Example");
+    expect(row("Bursara Example").getAllByRole("button").map((b) => b.textContent)).toEqual(["Edit: Bursara Example"]);
+    expect(row("Bursara Example").getByText("Password reset by the superuser only")).toBeInTheDocument();
+    expect(row("Super Example").queryAllByRole("button")).toEqual([]);
+    expect(row("Super Example").getByText("Managed by the superuser")).toBeInTheDocument();
+    expect(row("Testa Example").getAllByRole("button")).toHaveLength(2);
+    expect(row("Testa Example").queryByText(/superuser/)).not.toBeInTheDocument();
   });
 
   it("only offers a class for students", async () => {
@@ -246,6 +292,7 @@ describe("Admin users", () => {
   });
 
   it("creates a bursar with a staff number (not TSC) and phone, and no student-only fields", async () => {
+    me.is_superuser = true;
     admin.createUser.mockResolvedValueOnce({ ...user({ id: 32, role: "bursar" }), password: "k7Rm4-Qx9pT" });
     const u = userEvent.setup();
     render(<AdminUsers />);
