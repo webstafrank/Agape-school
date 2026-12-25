@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { staffPortal } from "@/content/portal";
 import { ApiError, saveResultSheet, type Result, type SheetEntry, type StaffClass, type Term } from "@/lib/api";
-import { actionError, describeError } from "@/lib/errors";
+import { actionError, describeError, rowMessages } from "@/lib/errors";
 import { LevelBadge } from "./LevelBadge";
 
 const copy = staffPortal.results;
@@ -99,12 +99,11 @@ export function MarkSheet({
       setStatus({ kind: "saved", message: copy.saved });
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {
-        const rowErrs = ((err.data as { entries?: Record<string, string[]>[] })?.entries ?? []);
         const mapped: RowErrors = {};
-        rowErrs.forEach((fieldErrors, i) => {
-          const msg = Object.values(fieldErrors ?? {}).flat().join(" ");
-          if (msg) mapped[entries[i].student] = msg;
-        });
+        for (const [i, msg] of Object.entries(rowMessages(err, "entries"))) {
+          const entry = entries[Number(i)];
+          if (entry) mapped[entry.student] = msg;
+        }
         setErrors(mapped);
         setStatus({ kind: "error", message: copy.rowErrors });
       } else {

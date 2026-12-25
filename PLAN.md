@@ -120,9 +120,11 @@ SMS/email fee reminders, per-category budgets.
 
 Security, before launch (audit 2026-12-25), one PR each, in this order:
 
-- [ ] Portal admins cannot reset, edit or deactivate superusers; bursar password resets are
+- [x] Portal admins cannot reset, edit or deactivate superusers; bursar password resets are
       superuser-only; every reset is logged
-- [ ] Upgrade Next, Django, DRF and PyJWT past their published advisories
+      — owner decision 2026-12-25: creating a bursar and resetting its password are superuser-only; admins may still deactivate one. Rules in `backend/adminapi/account_rules.py`; changes recorded in Django admin history. PR #32.
+- [x] Upgrade Next, Django, DRF and PyJWT past their published advisories
+      — 2026-12-25: Next 16.5.3, Django 5.2.20 (LTS line), DRF 3.18.3, PyJWT 2.15.1. DRF 3.18 changed row errors from a list to an object keyed by position; the API and both marks screens follow it (screens also read the old list). Developer-only npm tools still have open advisories.
 - [ ] Frontend security headers + CSP; Cloudinary image allowlist limited to the school's account
 - [ ] Sessions: httpOnly cookies, refresh rotation, server-side sign-out (needs the production domains)
 - [ ] 2FA for admin, bursar and superuser (portal and Django admin)

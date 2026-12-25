@@ -463,7 +463,7 @@ def test_grid_save_is_all_or_nothing(w, science):
         (w.student_b, science, 101),  # out of range
     ]), format="json")
     assert resp.status_code == 400
-    assert resp.json()["cells"][1]["score"]
+    assert list(resp.json()["cells"]) == ["1"] and resp.json()["cells"]["1"]["score"]
     assert Result.objects.get(student=w.student_a, subject=w.maths, term=w.term_hidden).score == 60
     assert not Result.objects.filter(subject=science).exists()
 
@@ -476,7 +476,7 @@ def test_grid_reports_row_errors_by_position(w):
     ]), format="json")
     assert resp.status_code == 400
     errs = resp.json()["cells"]
-    assert errs[0] == {} and "student" in errs[1] and "student" in errs[2]
+    assert set(errs) == {"1", "2"} and "student" in errs["1"] and "student" in errs["2"]
     assert Result.objects.get(student=w.student_a, subject=w.maths, term=w.term_hidden).score == 60
 
 
@@ -516,7 +516,7 @@ def test_admin_can_save_any_taught_subject_and_published_terms(w, science):
 def test_admin_cannot_save_a_subject_nobody_teaches_in_that_class(w):
     art = Subject.objects.create(name="Art", code="art")
     resp = client_for(w.admin).post(GRID, cells(w, [(w.student_a, art, 50)]), format="json")
-    assert resp.status_code == 400 and "subject" in resp.json()["cells"][0]
+    assert resp.status_code == 400 and "subject" in resp.json()["cells"]["0"]
 
 
 @pytest.mark.parametrize("bad", [
@@ -561,7 +561,7 @@ def test_deactivated_pupils_are_not_in_the_grid_and_take_no_results(w):
     assert [s["id"] for s in body["students"]] == [w.student_a.id]
     assert {r["student"] for r in body["results"]} == {w.student_a.id}
     resp = client_for(w.teacher_t).post(GRID, cells(w, [(w.student_b, w.maths, 50)]), format="json")
-    assert resp.status_code == 400 and "student" in resp.json()["cells"][0]
+    assert resp.status_code == 400 and "student" in resp.json()["cells"]["0"]
 
 
 def test_grid_query_count_does_not_grow_with_the_class(w, science, django_assert_max_num_queries):
