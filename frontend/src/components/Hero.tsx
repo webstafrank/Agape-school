@@ -82,11 +82,11 @@ export function Hero({ videos = [] }: { videos?: HeroVideo[] }) {
             {/* The school name in capitals, always on one line (owner decision). Letter spacing opens up the
                 caps. The size follows the screen width (vw), so the line fits from a 320px phone up; from
                 lg the crest takes about 40% of the row, so the name scales down to the text column,
-                and it stops growing at 3.75rem. */}
+                and it stops growing at 3rem. */}
             <m.h1
               id="hero-heading"
               variants={child}
-              className="mt-6 whitespace-nowrap text-[5.6vw] font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse lg:text-[min(3.1vw,3.75rem)]"
+              className="mt-6 whitespace-nowrap text-[4.6vw] font-bold uppercase leading-[1.1] tracking-wide text-ink-inverse lg:text-[min(2.4vw,3rem)]"
             >
               {site.name}
             </m.h1>

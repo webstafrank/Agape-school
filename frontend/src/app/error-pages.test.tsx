@@ -35,7 +35,7 @@ describe("Error page", () => {
   it("global error renders a complete document", () => {
     const html = renderToStaticMarkup(<GlobalError error={new Error("x")} unstable_retry={() => {}} />);
     expect(html).toMatch(/^<html lang="en">/);
-    expect(html).toMatch(/<title>[^<]+\| Agape Education Center<\/title>/);
+    expect(html).toMatch(/<title>[^<]+\| Sindo Agape Education Center<\/title>/);
     expect(html).toContain("<body");
     expect(html).toContain("Try again");
     expect(html).not.toContain(">x<");

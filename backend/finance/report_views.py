@@ -19,7 +19,7 @@ from school.models import Term
 from . import reports
 from .views import FinanceView, date_param
 
-SCHOOL = "Agape Education Center"
+SCHOOL = "Sindo Agape Education Center"
 # A spreadsheet treats a cell starting with one of these as a formula (CSV injection). Student
 # names, payees and references are typed by people, so any text cell starting with one gets a
 # leading apostrophe. Money is passed as Decimal and never touched, so "-1500.00" stays a number.
