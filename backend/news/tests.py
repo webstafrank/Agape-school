@@ -114,7 +114,7 @@ def test_cover_image_must_be_https_on_allowed_host(db, url):
 
 
 def test_cover_image_needs_alt_text(db):
-    post = Post(title="T", summary="s", body="b", cover_image_url="https://res.cloudinary.com/demo/image/upload/a.jpg")
+    post = Post(title="T", summary="s", body="b", cover_image_url="https://res.cloudinary.com/njy6wgkg/image/upload/a.jpg")
     with pytest.raises(ValidationError) as exc:
         post.full_clean()
     assert "cover_image_alt" in exc.value.message_dict

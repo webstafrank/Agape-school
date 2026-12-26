@@ -135,6 +135,24 @@ Frontend env vars: `NEXT_PUBLIC_API_URL` (backend base URL),
 previews — **set in production**), and `IMAGE_REMOTE_HOSTS` (image hosts
 next/image may load; default `res.cloudinary.com,lh3.googleusercontent.com`).
 
+### Security headers and image links
+
+Every page sends a Content-Security-Policy (`frontend/src/lib/csp.ts`): what it may load, run and
+talk to. Portal and sign-in pages get a strict one with a per-visit script code (`src/proxy.ts`);
+public pages are cached, so theirs allows inline scripts. **Adding anything from another site (an
+analytics script, a map or video from a new host, a second API) means adding it there**, or the
+browser blocks it and logs "Content Security Policy" in its console.
+
+Pictures must be uploads in the school's own Cloudinary account (`njy6wgkg`) or Google Photos
+shared-album links. Moving to another account means changing both copies of the rule together:
+`IMAGE_PATH_PREFIXES` in `frontend/src/lib/mediaHosts.ts` and `MEDIA_IMAGE_PATH_PREFIXES` in
+`backend/config/settings.py` (a test compares them). A picture saved earlier from another account
+stops showing, and that item can't be edited in Django admin until its link is replaced.
+
+**Once, in the Cloudinary console (Settings › Security): restrict "Fetched URL" media.** Cloudinary
+can otherwise be asked to load any website's picture through the school's account, using its quota.
+The API refuses to save such links, but only that setting stops strangers building them.
+
 Never commit secrets or real student data. Set production values in the
 Vercel and Railway dashboards.
 

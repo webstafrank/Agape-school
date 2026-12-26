@@ -10,7 +10,7 @@ from .models import MediaItem, youtube_id
 
 User = get_user_model()
 URL = "/api/gallery/"
-PHOTO_URL = "https://res.cloudinary.com/demo/image/upload/sample.jpg"
+PHOTO_URL = "https://res.cloudinary.com/njy6wgkg/image/upload/sample.jpg"
 
 
 @pytest.fixture
@@ -87,7 +87,7 @@ def test_read_only(api, db):
         ("https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
         ("https://www.youtube.com/embed/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
         ("https://youtube.com/shorts/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"),
-        ("https://res.cloudinary.com/demo/video/upload/clip.mp4", None),
+        ("https://res.cloudinary.com/njy6wgkg/video/upload/clip.mp4", None),
         ("https://evil.example/?u=https://youtu.be/dQw4w9WgXcQ", None),
     ],
 )

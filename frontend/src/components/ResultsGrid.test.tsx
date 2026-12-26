@@ -516,6 +516,7 @@ describe("StaffResults table view", () => {
     const user = userEvent.setup();
     render(
       <>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the page guards any link, and jsdom has no router */}
         <a href="/portal/staff">Overview</a>
         <StaffResults />
       </>,

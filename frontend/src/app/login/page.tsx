@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Rendered per request so its scripts can carry the visit's nonce (see portal/layout.tsx).
+export const dynamic = "force-dynamic";
+
 export default function LoginPage() {
   return (
     <section className="flex flex-1 items-center bg-gradient-to-br from-primary-950 via-primary-900 to-primary-700 px-4 py-12 sm:py-20">
