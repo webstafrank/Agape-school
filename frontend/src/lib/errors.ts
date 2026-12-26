@@ -45,3 +45,25 @@ export function actionError(err: unknown, fallback: string): string {
   const { kind, message } = describeError(err);
   return kind === "other" ? fallback : message;
 }
+
+/**
+ * Messages for the rows of a refused table save, by row position: { 1: "Score must be 0 to 100." }.
+ * `data[field]` is an object keyed by position with valid rows left out (DRF 3.18+), or a list with
+ * {} for valid rows (before that; the API and this site deploy separately, so both are read).
+ */
+export function rowMessages(err: unknown, field: string): Record<number, string> {
+  if (!(err instanceof ApiError) || err.status !== 400 || !err.data || typeof err.data !== "object") return {};
+  const rows = (err.data as Record<string, unknown>)[field];
+  if (!rows || typeof rows !== "object") return {};
+  const out: Record<number, string> = {};
+  for (const [position, fields] of Object.entries(rows)) {
+    // Not a row: a message about the whole table, e.g. ["This list may not be empty."].
+    if (!/^\d+$/.test(position) || !fields || typeof fields !== "object") continue;
+    const msg = Object.values(fields as Record<string, unknown>)
+      .flat()
+      .filter((m): m is string => typeof m === "string")
+      .join(" ");
+    if (msg) out[Number(position)] = msg;
+  }
+  return out;
+}

@@ -64,14 +64,14 @@ def throttled_login(view_func):
     """Apply the API's sign-in limits to a plain Django login view (the admin's).
 
     Only POSTs count: showing the form is free. The throttles read the username
-    from the form and the client IP from META (honouring NUM_PROXIES), via a
+    from the form and the client IP from META and headers (honouring NUM_PROXIES), via a
     stand-in object, so Django's own request body is left untouched for the view.
     """
 
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if request.method == "POST":
-            probe = SimpleNamespace(data=request.POST, META=request.META)
+            probe = SimpleNamespace(data=request.POST, META=request.META, headers=request.headers)
             for throttle in (LoginIPThrottle(), LoginAccountThrottle()):
                 if not throttle.allow_request(probe, None):
                     return HttpResponse("Too many sign-in attempts. Wait a minute and try again.",

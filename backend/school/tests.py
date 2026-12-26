@@ -493,7 +493,7 @@ def test_sheet_is_all_or_nothing(w):
         {"student": w.student_b.id, "score": 140},
     ]), format="json")
     assert resp.status_code == 400
-    assert resp.json()["entries"][1]["score"]
+    assert list(resp.json()["entries"]) == ["1"] and resp.json()["entries"]["1"]["score"]
     w.r_a_hidden.refresh_from_db()
     assert w.r_a_hidden.score == 60  # unchanged
 
@@ -506,7 +506,7 @@ def test_sheet_rejects_students_outside_the_class_and_duplicates(w):
     ]), format="json")
     assert resp.status_code == 400
     errors = resp.json()["entries"]
-    assert errors[0] == {} and "student" in errors[1] and "student" in errors[2]
+    assert set(errors) == {"1", "2"} and "student" in errors["1"] and "student" in errors["2"]
     assert not Result.objects.filter(student=w.student_c, term=w.term_hidden).exists()
     w.r_a_hidden.refresh_from_db()
     assert w.r_a_hidden.score == 60

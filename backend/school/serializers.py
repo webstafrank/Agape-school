@@ -141,16 +141,18 @@ class ResultSheetSerializer(serializers.Serializer):
             if term.results_published:
                 raise PermissionDenied(PUBLISHED_LOCKED)
         in_class = set(StudentProfile.objects.filter(school_class=cls).values_list("user_id", flat=True))
-        seen, errors = set(), []
-        for entry in attrs["entries"]:
+        # Keyed by position, valid rows left out: the shape DRF (3.18+) gives its own row errors.
+        seen, errors = set(), {}
+        for i, entry in enumerate(attrs["entries"]):
             err = {}
             if entry["student"] not in in_class:
                 err["student"] = ["This student is not in that class."]
             elif entry["student"] in seen:
                 err["student"] = ["This student appears more than once."]
             seen.add(entry["student"])
-            errors.append(err)
-        if any(errors):
+            if err:
+                errors[i] = err
+        if errors:
             raise serializers.ValidationError({"entries": errors})
         return attrs
 
@@ -390,8 +392,8 @@ class ResultGridSerializer(serializers.Serializer):
             if term.results_published:
                 raise PermissionDenied(PUBLISHED_LOCKED)
         in_class = set(grid_students(cls).values_list("user_id", flat=True))
-        seen, errors = set(), []
-        for cell in attrs["cells"]:
+        seen, errors = set(), {}  # keyed by position, as in ResultSheetSerializer
+        for i, cell in enumerate(attrs["cells"]):
             err = {}
             key = (cell["student"], cell["subject"])
             if cell["subject"] not in allowed:
@@ -404,8 +406,9 @@ class ResultGridSerializer(serializers.Serializer):
             elif key in seen:
                 err["student"] = ["This student and subject appear more than once."]
             seen.add(key)
-            errors.append(err)
-        if any(errors):
+            if err:
+                errors[i] = err
+        if errors:
             raise serializers.ValidationError({"cells": errors})
         return attrs
 

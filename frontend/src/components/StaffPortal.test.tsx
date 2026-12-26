@@ -108,8 +108,11 @@ describe("MarkSheet", () => {
     expect(screen.getByText("Enter a score from 0 to 100.")).toBeInTheDocument();
   });
 
-  it("maps server row errors back to the right students", async () => {
-    api.saveResultSheet.mockRejectedValueOnce(new ApiError(400, { entries: [{}, { student: ["This student is not in that class."] }] }));
+  it.each([
+    ["by position (DRF 3.18+)", { 1: { student: ["This student is not in that class."] } }],
+    ["as a list (older API)", [{}, { student: ["This student is not in that class."] }]],
+  ])("maps server row errors %s back to the right students", async (_, rows) => {
+    api.saveResultSheet.mockRejectedValueOnce(new ApiError(400, { entries: rows }));
     const user = userEvent.setup();
     render(<MarkSheet cls={CLASS} subject={1} term={term()} initialResults={[]} />);
     await user.type(screen.getByLabelText("Score for Testa Example"), "50");

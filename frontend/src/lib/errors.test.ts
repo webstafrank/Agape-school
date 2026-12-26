@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { actionError, describeError } from "./errors";
+import { actionError, describeError, rowMessages } from "./errors";
 
 describe("describeError", () => {
   it.each([
@@ -37,5 +37,30 @@ describe("actionError", () => {
   it("falls back when there is nothing better to say", () => {
     expect(actionError(new ApiError(400, null), "That didn't work.")).toBe("That didn't work.");
     expect(actionError(new Error("?"), "That didn't work.")).toBe("That didn't work.");
+  });
+});
+
+describe("rowMessages", () => {
+  const bad = { score: ["Too high."], student: ["Not in class."] };
+  it.each([
+    ["keyed by position", { "2": bad }],
+    ["a list with {} for valid rows", [{}, {}, bad]],
+    ["a list with null for valid rows", [null, null, bad]],
+  ])("reads errors %s", (_, rows) => {
+    expect(rowMessages(new ApiError(400, { cells: rows }), "cells")).toEqual({ 2: "Too high. Not in class." });
+  });
+
+  it.each([
+    ["a message about the whole table", { cells: { non_field_errors: ["This list may not be empty."] } }],
+    ["a plain list of messages", { cells: ["This list may not be empty."] }],
+    ["another field", { term: ["Pick a term."] }],
+    ["no body", null],
+  ])("finds no rows in %s", (_, data) => {
+    expect(rowMessages(new ApiError(400, data), "cells")).toEqual({});
+  });
+
+  it("ignores anything but a 400", () => {
+    expect(rowMessages(new ApiError(403, { cells: { 0: bad } }), "cells")).toEqual({});
+    expect(rowMessages(new TypeError("fetch failed"), "cells")).toEqual({});
   });
 });

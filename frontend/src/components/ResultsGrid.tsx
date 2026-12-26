@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { staffPortal } from "@/content/portal";
 import { ApiError, saveResultGrid, type GridCell, type GridResult, type ResultGrid as Grid } from "@/lib/api";
-import { actionError, describeError } from "@/lib/errors";
+import { actionError, describeError, rowMessages } from "@/lib/errors";
 import { LevelBadge } from "./LevelBadge";
 
 const copy = staffPortal.grid;
@@ -247,12 +247,11 @@ export function ResultsGrid({ grid: initial, onDirtyChange }: { grid: Grid; onDi
     } catch (err) {
       // Whatever went wrong, every typed score stays on screen.
       if (err instanceof ApiError && err.status === 400) {
-        const cellErrors = (err.data as { cells?: (Record<string, string[] | string> | null)[] } | null)?.cells ?? [];
         const mapped: Record<string, string> = {};
-        cellErrors.forEach((fieldErrors, i) => {
-          const msg = Object.values(fieldErrors ?? {}).flat().join(" ");
-          if (msg && sent[i]) mapped[sent[i].key] = msg;
-        });
+        for (const [i, msg] of Object.entries(rowMessages(err, "cells"))) {
+          const cell = sent[Number(i)];
+          if (cell) mapped[cell.key] = msg;
+        }
         setServerErrors(mapped);
         const n = Object.keys(mapped).length;
         setStatus({ kind: "error", message: n ? copy.fixCount(n) : actionError(err, copy.saveFailed) });

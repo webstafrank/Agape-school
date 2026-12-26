@@ -500,7 +500,7 @@ export function getResultGrid(schoolClass: number, term?: number) {
 /**
  * Saves changed cells all-or-nothing and returns the fresh table. A null score
  * removes that result; an existing comment is kept. On 400, `data.cells` holds
- * per-cell errors in the same order as `cells`.
+ * per-cell errors keyed by position in `cells` (read them with rowMessages in lib/errors).
  */
 export function saveResultGrid(grid: { school_class: number; term: number; cells: GridCell[] }) {
   return apiFetch<ResultGrid>("/api/school/results/grid/", { method: "POST", body: grid });

@@ -235,8 +235,11 @@ describe("ResultsGrid", () => {
     expect(maths).toHaveFocus();
   });
 
-  it("maps server cell errors back to the right cells", async () => {
-    api.saveResultGrid.mockRejectedValueOnce(new ApiError(400, { cells: [{}, { subject: ["You don't teach English in this class."] }] }));
+  it.each([
+    ["by position (DRF 3.18+)", { 1: { subject: ["You don't teach English in this class."] } }],
+    ["as a list (older API)", [{}, { subject: ["You don't teach English in this class."] }]],
+  ])("maps server cell errors %s back to the right cells", async (_, cells) => {
+    api.saveResultGrid.mockRejectedValueOnce(new ApiError(400, { cells }));
     const user = userEvent.setup();
     render(<ResultsGrid grid={grid()} />);
     await user.type(box("Mathematics", "Testo Example"), "50");
