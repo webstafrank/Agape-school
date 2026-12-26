@@ -12,7 +12,7 @@ export function ErrorPage({ eyebrow, title, lead, children }: { eyebrow: string;
         <div className="mt-8">{children}</div>
         <p className="mt-10 text-sm text-ink-muted">
           <Link href="/" className="font-display font-bold text-primary-800 hover:underline">
-            Agape Education Center
+            Sindo Agape Education Center
           </Link>
         </p>
       </div>

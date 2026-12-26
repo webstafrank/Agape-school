@@ -23,7 +23,7 @@ export const homeHero = {
     id: 0,
     url: "https://res.cloudinary.com/njy6wgkg/video/upload/v1797368358/herovid.mp4",
     poster_url: "https://res.cloudinary.com/njy6wgkg/video/upload/so_1,q_auto,w_1280/v1797368358/herovid.jpg",
-    alt_text: "Pupils of Agape Education Center gathered outside for assembly",
+    alt_text: "Pupils of Sindo Agape Education Center gathered outside for assembly",
   } satisfies HeroVideo,
 };
 

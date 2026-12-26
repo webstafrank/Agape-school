@@ -121,7 +121,7 @@ describe("SiteHeader over the home hero", () => {
 
   it("is exactly 4rem tall (the hero pulls itself up by that much) and fades without motion when reduced", () => {
     render(<SiteHeader />);
-    const bar = within(header()).getByRole("link", { name: "Agape Education Center" }).parentElement!;
+    const bar = within(header()).getByRole("link", { name: "Sindo Agape Education Center" }).parentElement!;
     expect(bar.className).toMatch(/(^|\s)h-16(\s|$)/);
     const layers = [...header().querySelectorAll(':scope > [aria-hidden="true"]')];
     expect(layers).toHaveLength(2); // the scrim and the solid bar crossfade

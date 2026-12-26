@@ -9,7 +9,7 @@ export type NavLink = {
 };
 
 export const site = {
-  name: "Agape Education Center",
+  name: "Sindo Agape Education Center",
   shortName: "Agape",
   /**
    * The school crest, shown top left in the header: the same fully transparent crest as the hero
@@ -37,7 +37,7 @@ export const site = {
   },
   motto: "Your future is here.",
   description:
-    "Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",
+    "Sindo Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",
   sections: ["Kindergarten", "Primary", "Junior Secondary"],
   /** Dates and times on the site are shown in the school's local time. */
   timeZone: "Africa/Nairobi",
@@ -51,7 +51,7 @@ export const site = {
     // Placeholder details — replace with the school's real contact info.
     phone: "+254 713 506 404",
     email: "agapeeducationcenter@gmail.com",
-    address: "Agape Education Center, Kenya",
+    address: "Sindo Agape Education Center, Kenya",
   },
 } as const;
 

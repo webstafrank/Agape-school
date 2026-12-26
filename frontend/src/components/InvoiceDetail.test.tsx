@@ -141,7 +141,7 @@ describe("InvoiceDetail", () => {
     await user.click(screen.getByRole("button", { name: "Print" }));
     expect(print).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Print" }).parentElement).toHaveClass("print:hidden");
-    expect(screen.getByText("Agape Education Center").parentElement).toHaveClass("hidden", "print:block");
+    expect(screen.getByText("Sindo Agape Education Center").parentElement).toHaveClass("hidden", "print:block");
     expect(screen.getByRole("heading", { name: "Add an adjustment" }).parentElement).toHaveClass("print:hidden");
   });
 
