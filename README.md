@@ -45,7 +45,7 @@ curl -sS https://bootstrap.pypa.io/get-pip.py | .venv/bin/python
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py runserver   # http://localhost:8000
 .venv/bin/pytest                       # tests
-.venv/bin/python manage.py seed_demo_content  # optional: "[Sample]" news/events for local dev
+.venv/bin/python manage.py seed_demo_content  # optional, DEBUG only: "[Sample]" news/events
 .venv/bin/python manage.py seed_demo_school   # optional, DEBUG only: demo class, results, timetable, fees
                                               # + TEST-STU-001 / TEST-STAFF-01 / test-admin (pw: local-dev-only-pw)
 ```
@@ -132,8 +132,11 @@ sqlite. Real environment variables always override the file.
 
 Frontend env vars: `NEXT_PUBLIC_API_URL` (backend base URL),
 `NEXT_PUBLIC_SITE_URL` (public site URL for canonical links, sitemap, and share
-previews — **set in production**), and `IMAGE_REMOTE_HOSTS` (image hosts
+previews), and `IMAGE_REMOTE_HOSTS` (image hosts
 next/image may load; default `res.cloudinary.com,lh3.googleusercontent.com`).
+A Vercel **production** build stops, naming the variable, unless the first two are public `https://`
+addresses with nothing after the domain (`frontend/src/lib/deployEnv.ts`). It recognises one by Vercel's own `VERCEL_ENV`, so keep
+"Enable access to System Environment Variables" ticked (project > Environment Variables).
 
 ### Security headers and image links
 
@@ -191,7 +194,7 @@ platforms deploy from `main`.
   gunicorn (`backend/docker-entrypoint.sh`). If either step fails the
   container exits, the healthcheck never passes, and the previous deployment
   stays live. A migration that already applied stays applied: **take a
-  database backup before deploying a migration**.
+  database backup before deploying a migration** ([`docs/backups.md`](./docs/backups.md)).
 - **Once, after the first deploy: check `NUM_PROXIES`.** From one network
   (e.g. a phone hotspot) send 60 wrong sign-ins, then sign in once from
   another network (the school Wi-Fi) within the same minute:
@@ -207,5 +210,7 @@ platforms deploy from `main`.
   guard merges; this guards the deploy itself.
 - **Locally with Docker:** `docker compose up --build` runs the same image
   against its own Postgres at http://localhost:8000.
-- After every deploy, `GET /api/health/` must return 200 and the production
+- **Uptime monitor:** point it at `/api/ready/`, which answers 503 when the database is down. Keep
+  Railway's own healthcheck on `/api/health/`: restarting the app does not fix a database outage.
+- After every deploy, `GET /api/health/` and `GET /api/ready/` must return 200 and the production
   homepage must return 200 and contain "Your future is here".

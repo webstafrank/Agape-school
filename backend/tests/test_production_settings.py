@@ -44,6 +44,7 @@ print(json.dumps({
     "STATIC_ROOT": str(s.STATIC_ROOT),
     "CONN_HEALTH_CHECKS": s.DATABASES["default"]["CONN_HEALTH_CHECKS"],
     "CACHE_MAX_ENTRIES": s.CACHES["default"].get("OPTIONS", {}).get("MAX_ENTRIES"),
+    "DB_CONNECT_TIMEOUT": s.DATABASES["default"].get("OPTIONS", {}).get("connect_timeout"),
     "DB_OPTIONS": s.DATABASES["default"].get("OPTIONS", {}).get("options"),
 }))
 logging.getLogger("django.request").error("probe-traceback-reaches-the-log")
@@ -96,6 +97,13 @@ def test_postgres_bounds_every_query_and_lock_wait():
     assert settings_for(PROD)["DB_OPTIONS"] == "-c statement_timeout=30000 -c lock_timeout=10000"
     custom = {**PROD, "DB_STATEMENT_TIMEOUT_MS": "0", "DB_LOCK_TIMEOUT_MS": "2500"}
     assert settings_for(custom)["DB_OPTIONS"] == "-c statement_timeout=0 -c lock_timeout=2500"
+
+
+def test_an_unreachable_database_fails_fast():
+    # psycopg waits over two minutes by default, longer than any uptime check does.
+    assert settings_for(PROD)["DB_CONNECT_TIMEOUT"] == 5
+    custom = {**PROD, "DATABASE_URL": PROD["DATABASE_URL"] + "?connect_timeout=9"}
+    assert int(settings_for(custom)["DB_CONNECT_TIMEOUT"]) == 9
 
 
 def test_cache_holds_a_morning_of_sign_ins():

@@ -1,7 +1,14 @@
+import logging
+from contextlib import closing
+
+from django.db import Error as DatabaseError
+from django.db import connection
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
 
 
 class HealthView(APIView):
@@ -12,6 +19,34 @@ class HealthView(APIView):
 
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
+
+
+class ReadyView(APIView):
+    """Can the app do real work? 200 when the database answers, 503 when it does not.
+
+    For an outside uptime monitor. The platform healthcheck stays on /api/health/: restarting
+    the app does not fix a database outage. Not rate limited, because the limits are counted in
+    the same database.
+    """
+
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+
+    def get(self, request: Request) -> Response:
+        try:
+            # A new connection each time: connect_timeout (settings.py) bounds it. On one that is
+            # already open, a frozen database would hold this request, and its thread, indefinitely.
+            with closing(connection.copy()) as probe, probe.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        except DatabaseError as error:
+            # The reason names the database host and user: for the log, never for the caller.
+            logger.error("Readiness check failed: %s: %s", type(error).__name__, error)
+            return self._answer("unavailable", 503)
+        return self._answer("ok", 200)
+
+    @staticmethod
+    def _answer(status: str, code: int) -> Response:
+        return Response({"status": status}, status=code, headers={"Cache-Control": "no-store"})
 
 
 # --- Error handlers (used when DEBUG=False) ----------------------------------

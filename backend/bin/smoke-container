@@ -25,6 +25,7 @@ check "railway healthcheck over plain HTTP" 200 "$(code -H 'Host: healthcheck.ra
 check "plain HTTP redirects to HTTPS" 301 "$(code -H "Host: $HOST" "$BASE/api/news/")"
 check "unknown Host refused" 400 "$(code -H 'Host: evil.invalid' -H 'X-Forwarded-Proto: https' "$BASE/api/health/")"
 check "public API over HTTPS" 200 "$(code -H "Host: $HOST" -H 'X-Forwarded-Proto: https' "$BASE/api/news/")"
+check "readiness reaches the database" 200 "$(code -H "Host: $HOST" -H 'X-Forwarded-Proto: https' "$BASE/api/ready/")"
 check "admin login page" 200 "$(curl -s -o "$TMP/admin.html" -w '%{http_code}' -H "Host: $HOST" -H 'X-Forwarded-Proto: https' "$BASE/admin/login/")"
 CSS=$(grep -o '/static/admin/css/base[^"]*\.css' "$TMP/admin.html" | head -n 1)
 check "admin CSS is hashed" yes "$([ -n "$CSS" ] && [ "$CSS" != /static/admin/css/base.css ] && echo yes || echo no)"

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import { contentSecurityPolicy, securityHeaders } from "./src/lib/csp";
+import { checkProductionEnv } from "./src/lib/deployEnv";
 import { imageSources } from "./src/lib/mediaHosts";
+
+checkProductionEnv();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

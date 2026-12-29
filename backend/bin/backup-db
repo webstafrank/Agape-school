@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Take an encrypted copy of a PostgreSQL database (docs/backups.md).
+# Usage: backend/bin/backup-db [folder]      (default: your home folder)
+# Asks for the database address, so it never lands in your shell history (or set PROD_DB).
+# Writes agape-<date>-<time>.dump.gpg and, next to it, .counts: rows per table, for test-restore.
+# Prints BACKUP SAVED only when the file is complete and opens with your passphrase.
+set -euo pipefail
+umask 077
+HERE=$(cd "$(dirname "$0")" && pwd)
+FILE="${1:-$HOME}/agape-$(date +%F-%H%M%S).dump.gpg"
+trap 'rm -f "$FILE.partial" "$FILE.counts.partial"; echo "FAILED: no backup was saved." >&2' EXIT
+
+if [ -z "${PROD_DB:-}" ]; then
+  read -rsp "Paste the database address (nothing will show), then Enter: " PROD_DB; echo
+fi
+case "$PROD_DB" in
+  postgres://*|postgresql://*) ;;
+  *) echo "That is not a database address: it must start with postgres:// or postgresql://" >&2; exit 1 ;;
+esac
+GPG_TTY=$(tty || true); export GPG_TTY
+
+# Straight from the database into gpg: children's records never touch the disk unencrypted.
+echo "Copying. gpg will ask you to choose a passphrase, then to repeat it."
+pg_dump "$PROD_DB" --format=custom --no-owner --no-acl |
+  gpg --symmetric --cipher-algo AES256 --output "$FILE.partial"
+psql "$PROD_DB" -X -A -t -v ON_ERROR_STOP=1 -f "$HERE/table-counts.sql" > "$FILE.counts.partial"
+grep -Eq '^accounts_user\|[1-9]' "$FILE.counts.partial" ||
+  { echo "This database has no user accounts: is it the right address?" >&2; exit 1; }
+
+# Read all of it, not just --list: that stops after the table of contents, so it misses damage
+# further on, and gpg then fails on the closed pipe (every database over a few hundred KB).
+echo "Checking the whole file."
+gpg --quiet --decrypt "$FILE.partial" | pg_restore -f /dev/null
+mv "$FILE.counts.partial" "$FILE.counts"
+mv "$FILE.partial" "$FILE"
+trap - EXIT
+echo "BACKUP SAVED: $FILE"

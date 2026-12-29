@@ -125,10 +125,14 @@ Security, before launch (audit 2026-12-25), one PR each, in this order:
       — owner decision 2026-12-25: creating a bursar and resetting its password are superuser-only; admins may still deactivate one. Rules in `backend/adminapi/account_rules.py`; changes recorded in Django admin history. PR #32.
 - [x] Upgrade Next, Django, DRF and PyJWT past their published advisories
       — 2026-12-25: Next 16.5.3, Django 5.2.20 (LTS line), DRF 3.18.3, PyJWT 2.15.1. DRF 3.18 changed row errors from a list to an object keyed by position; the API and both marks screens follow it (screens also read the old list). Developer-only npm tools still have open advisories.
-- [ ] Frontend security headers + CSP; Cloudinary image allowlist limited to the school's account
+- [x] Frontend security headers + CSP; Cloudinary image allowlist limited to the school's account
+      — merged 2026-12-26, PR #35. Policy in `frontend/src/lib/csp.ts`.
 - [ ] Sessions: httpOnly cookies, refresh rotation, server-side sign-out (needs the production domains)
 - [ ] 2FA for admin, bursar and superuser (portal and Django admin)
-- [ ] Readiness URL that checks the database; error alerts without personal data
+- [x] Readiness URL that checks the database (`/api/ready/`, 503 when it is down); a Vercel production
+      build stops when its public addresses are missing; sample news refuses to run in production;
+      backup and restore guide (`docs/backups.md`)
+- [ ] Error alerts without personal data
 
 Speed and correctness:
 
@@ -142,5 +146,11 @@ Go live:
       migrations run; `/api/health/` returns 200 in production
 - [ ] Deploy frontend to Vercel with production env vars pointing at the API;
       production homepage returns 200 and contains "Your future is here"
-- [ ] End-to-end smoke test against production: login as seeded test student
-      and staff, load each portal dashboard, then document the URLs in README
+- [ ] `main` accepts only green pull requests (the `house_keep` ruleset targets no branch today);
+      Railway "Wait for CI" on
+- [ ] The school confirms the draft copy: About, Academics, Admissions, Contact (`draft: true` in
+      `frontend/src/content/`), and its phone and address in `site.ts`
+- [ ] Privacy page (the site collects children's details)
+- [ ] Backups on and one restore proven (`docs/backups.md`, "Before launch, once")
+- [ ] End-to-end smoke test against production: login as a test student and staff member
+      created by hand in the admin portal (`seed_demo_school` refuses to run in production), load each portal dashboard, then document the URLs in README

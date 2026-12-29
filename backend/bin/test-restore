@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Prove that a file from backup-db restores (docs/backups.md).
+# Usage: backend/bin/test-restore <file.dump.gpg> postgres://USER:PASSWORD@localhost:5432
+# Restores into a throwaway database on THIS computer, compares every table's row count, checks
+# that the app accepts the data, then deletes the throwaway. Refuses any other server.
+# Prints RESTORE PROVEN only when every step passed. PYTHON picks the interpreter.
+set -euo pipefail
+[ $# = 2 ] || { sed -n '3p' "$0" >&2; exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+FILE=$1 SERVER=${2%/} NAME=agape_restore_test
+PYTHON=${PYTHON:-$HERE/../.venv/bin/python}
+[[ $SERVER =~ ^postgres(ql)?://([^@/?#]*@)?(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]] ||
+  { echo "The second value must be a PostgreSQL server on this computer, with no database name." >&2; exit 2; }
+[ -s "$FILE" ] && grep -Eq '^accounts_user\|[1-9]' "$FILE.counts" ||
+  { echo "Missing or empty: $FILE and $FILE.counts are both needed." >&2; exit 2; }
+command -v "$PYTHON" > /dev/null || { echo "No Python at $PYTHON: set up the backend first (README)." >&2; exit 2; }
+
+GPG_TTY=$(tty || true); export GPG_TTY
+DB="$SERVER/$NAME"
+# createdb fails if the name is taken, so the clean-up below only ever drops what this run made.
+createdb --maintenance-db="$SERVER/postgres" "$NAME"
+finish() {
+  dropdb --maintenance-db="$SERVER/postgres" "$NAME" || echo "Delete the database $NAME by hand: it holds real records." >&2
+  [ "${OK:-}" = 1 ] && echo "RESTORE PROVEN: $FILE" || { echo "FAILED: do not rely on this backup." >&2; exit 1; }
+}
+trap finish EXIT
+
+gpg --quiet --decrypt "$FILE" | pg_restore --no-owner --no-acl --exit-on-error --dbname="$DB"
+psql "$DB" -X -A -t -v ON_ERROR_STOP=1 -f "$HERE/table-counts.sql" | diff "$FILE.counts" - ||
+  { echo "Rows differ (above: < original, > restored). If someone was using the site during the" \
+         "backup, take a new one at a quiet time." >&2; exit 1; }
+echo "Same rows in every table."
+cd "$HERE/.."
+export DJANGO_ENV_FILE=/nonexistent DEBUG=True DATABASE_URL="$DB"
+"$PYTHON" manage.py migrate --check ||
+  { echo "Your code is not the version this backup came from: check out the deployed version." >&2; exit 1; }
+"$PYTHON" manage.py fee_records_report --check
+OK=1

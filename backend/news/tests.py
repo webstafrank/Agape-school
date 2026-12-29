@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -120,7 +120,15 @@ def test_cover_image_needs_alt_text(db):
     assert "cover_image_alt" in exc.value.message_dict
 
 
-def test_seed_command_is_idempotent_and_labelled(api, db):
+def test_seed_command_refuses_in_production(db, settings):
+    settings.DEBUG = False
+    with pytest.raises(CommandError, match="never against production"):
+        call_command("seed_demo_content")
+    assert not Post.objects.exists()
+
+
+def test_seed_command_is_idempotent_and_labelled(api, db, settings):
+    settings.DEBUG = True  # pytest-django turns it off; the command is for development only
     call_command("seed_demo_content")
     call_command("seed_demo_content")
     assert Post.objects.count() == 3

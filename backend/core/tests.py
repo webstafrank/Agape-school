@@ -1,4 +1,5 @@
 import pytest
+from django.db import InterfaceError, OperationalError, connections
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -7,6 +8,39 @@ def test_health_is_public_and_ok():
     resp = APIClient().get(reverse("health"))
     assert resp.status_code == 200
     assert resp.data == {"status": "ok"}
+
+
+def test_readiness_is_public_and_uses_a_new_connection(db, monkeypatch):
+    # A connection already open has no client-side time limit: a frozen database would hang it.
+    def held(*args, **kwargs):
+        raise AssertionError("the probe used the request's own connection")
+
+    opened = []
+    current = connections["default"]
+    connect = type(current).get_new_connection
+    with monkeypatch.context() as patch:  # undone before the db fixture cleans up
+        patch.setattr(current, "cursor", held)
+        patch.setattr(type(current), "get_new_connection", lambda self, params: opened.append(1) or connect(self, params))
+        resp = APIClient().get(reverse("ready"))
+    assert opened == [1]
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+    assert "no-store" in resp["Cache-Control"]
+
+
+@pytest.mark.parametrize("error", [OperationalError, InterfaceError])
+def test_readiness_is_503_without_details_when_the_database_is_down(db, monkeypatch, caplog, error):
+    def refuse(*args, **kwargs):
+        raise error('connection to "db.internal" failed for user "agape"')
+
+    monkeypatch.setattr(type(connections["default"]), "get_new_connection", refuse)
+    resp = APIClient().get(reverse("ready"))
+    assert resp.status_code == 503
+    assert resp.json() == {"status": "unavailable"}
+    assert "no-store" in resp["Cache-Control"]
+    assert "db.internal" in caplog.text  # the reason is in the log, for us only
+    # The liveness probe must stay up, or the platform restarts a healthy app in a loop.
+    assert APIClient().get(reverse("health")).status_code == 200
 
 
 def test_unknown_api_url_returns_json_404(client, db):
