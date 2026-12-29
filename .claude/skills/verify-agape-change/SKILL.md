@@ -65,6 +65,7 @@ After every deploy:
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}" https://<backend-domain>/api/health/   # expect 200
+curl -s -o /dev/null -w "%{http_code}" https://<backend-domain>/api/ready/    # expect 200 (database answers)
 curl -s https://<frontend-domain> | grep -c "Your future is here"             # expect >= 1
 ```
 

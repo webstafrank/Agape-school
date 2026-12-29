@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from news.models import Post
@@ -48,9 +49,12 @@ SAMPLES = [
 
 
 class Command(BaseCommand):
-    help = "Create clearly labelled sample news and events (safe to run repeatedly). Development/demo only."
+    help = "Create clearly labelled sample news and events (safe to run repeatedly). DEBUG only."
 
     def handle(self, *args, **options):
+        # The samples are published on creation: here they would go straight onto the school's live site.
+        if not settings.DEBUG:
+            raise CommandError("seed_demo_content only runs with DEBUG=True — never against production.")
         now = timezone.now()
         created = 0
         for sample in SAMPLES:

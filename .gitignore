@@ -16,6 +16,10 @@ __pycache__/
 .venv/
 venv/
 *.sqlite3
+
+# Database backups (docs/backups.md): children's records, never in the repo
+*.dump
+*.dump.*
 .pytest_cache/
 
 # Env & secrets

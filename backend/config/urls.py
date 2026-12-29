@@ -5,7 +5,7 @@ from rest_framework_simplejwt.views import TokenVerifyView
 
 from accounts.throttles import throttled_login
 from accounts.views import MeView, PasswordChangeView, RoleTokenObtainPairView, StampedTokenRefreshView
-from core.views import HealthView
+from core.views import HealthView, ReadyView
 
 urlpatterns = [
     # Same sign-in limits as the API (accounts/throttles.py); must precede admin/.
@@ -13,6 +13,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     # Public health probe
     path('api/health/', HealthView.as_view(), name='health'),
+    # Public readiness probe: also asks the database (for uptime monitors)
+    path('api/ready/', ReadyView.as_view(), name='ready'),
     # JWT auth
     path('api/auth/token/', RoleTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/auth/token/refresh/', StampedTokenRefreshView.as_view(), name='token_refresh'),

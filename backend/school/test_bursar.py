@@ -26,6 +26,7 @@ METHODS = ("get", "post", "put", "patch", "delete")
 # Anyone may call these (no sign-in), so they say nothing about the bursar role.
 PUBLIC = {
     "api/health/",
+    "api/ready/",
     "api/auth/token/",
     "api/auth/token/refresh/",
     "api/auth/token/verify/",

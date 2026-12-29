@@ -215,7 +215,8 @@ if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
     # a request under threaded workers, so without these a query stuck on a
     # finance select_for_update holds a thread and a connection indefinitely.
     # 0 turns a limit off; docker-entrypoint.sh runs migrate with no statement limit.
-    DATABASES['default'].setdefault('OPTIONS', {})['options'] = (
+    DATABASES['default'].setdefault('OPTIONS', {}).setdefault('connect_timeout', 5)  # seconds; psycopg waits 130
+    DATABASES['default']['OPTIONS']['options'] = (
         f"-c statement_timeout={env_int('DB_STATEMENT_TIMEOUT_MS', 30_000)}"
         f" -c lock_timeout={env_int('DB_LOCK_TIMEOUT_MS', 10_000)}"
     )
