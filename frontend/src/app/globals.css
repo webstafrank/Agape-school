@@ -11,6 +11,7 @@
    */
   html {
     scroll-padding-top: 7rem;
+    scroll-padding-bottom: 1.5rem; /* room for the focus ring of a card tabbed to at the bottom edge */
   }
 
   @media (prefers-reduced-motion: no-preference) {

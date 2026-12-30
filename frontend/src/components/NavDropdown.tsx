@@ -284,6 +284,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
       {/* pt-2 is a transparent bridge: the pointer crosses it without leaving the item. */}
       <div
         ref={panelRef}
+        data-focus-inset
         data-state={open ? "open" : "closed"}
         // Closed means unreachable at once, even while it is still fading out.
         inert={!open}

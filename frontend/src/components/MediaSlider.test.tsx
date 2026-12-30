@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Slide } from "@/content/slides";
-import { MediaSlider, SLIDE_INTERVAL_MS, swipeDirection } from "./MediaSlider";
+import { MediaSlider, SLIDE_INTERVAL_MS } from "./MediaSlider";
 
 const motion = vi.hoisted(() => ({ reduce: false }));
 vi.mock("framer-motion", async (importOriginal) => {
@@ -137,26 +137,39 @@ describe("MediaSlider", () => {
     expect(screen.queryByRole("button", { name: "Next slide" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /slideshow/ })).not.toBeInTheDocument();
   });
-});
 
-describe("swipeDirection", () => {
-  it("maps drags to slide steps", () => {
-    expect(swipeDirection(-100, 0)).toBe(1);
-    expect(swipeDirection(100, 0)).toBe(-1);
-    expect(swipeDirection(-10, -800)).toBe(1);
-    expect(swipeDirection(10, 800)).toBe(-1);
-    expect(swipeDirection(20, 50)).toBe(0);
+  it("shows every photo side by side, each announced once with its caption", () => {
+    const photo = (n: number) => ({ kind: "image" as const, src: `/p${n}.jpg`, alt: `Photo ${n}`, caption: `Caption ${n}`, width: 1200, height: 900 });
+    render(<MediaSlider slides={[photo(1), photo(2)]} label="Life" />);
+    for (const n of [1, 2]) {
+      const slide = screen.getByRole("group", { name: `${n} of 2` });
+      expect(within(slide).getByRole("img", { name: `Photo ${n}` })).toBeInTheDocument();
+      expect(within(slide).getByText(`Caption ${n}`)).toBeInTheDocument();
+    }
   });
 
-  it("loads the photos either side ahead of time, unseen and unannounced", () => {
-    const photo = (n: number) => ({ kind: "image" as const, src: `/p${n}.jpg`, alt: `Photo ${n}`, caption: `Caption ${n}`, width: 1200, height: 900 });
-    const { container } = render(<MediaSlider slides={[photo(1), photo(2), photo(3)]} label="Life" />);
-    for (const n of [2, 3]) {
-      const ahead = container.querySelector(`img[alt="Photo ${n}"]`)!.closest(".absolute.inset-0")!;
-      expect(ahead).toHaveAttribute("aria-hidden", "true");
-      expect(ahead).toHaveClass("opacity-0");
-    }
-    expect(screen.getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Photo 2" })).toBeNull();
+  it("follows the visitor's own swipe: the photo scrolled to becomes the current one", () => {
+    render(<MediaSlider slides={slides} label="Life" />);
+    const strip = screen.getByRole("group", { name: "Life" });
+    [...strip.children].forEach((el, i) => Object.defineProperty(el, "offsetLeft", { value: 16 + i * 300 }));
+    Object.defineProperties(strip, { clientWidth: { value: 375 }, scrollWidth: { value: 1200 } });
+    fireEvent.touchMove(strip);
+    strip.scrollLeft = 290;
+    fireEvent.scroll(strip);
+    expect(status()).toHaveTextContent("Slide 2 of 3");
+    strip.scrollLeft = 825; // the end: the last photo can't reach the left edge, but it is the one in view
+    fireEvent.scroll(strip);
+    expect(status()).toHaveTextContent("Slide 3 of 3");
+  });
+
+  it("scrolls the strip to the chosen photo, without animation under reduced motion", async () => {
+    motion.reduce = true;
+    const user = userEvent.setup();
+    render(<MediaSlider slides={slides} label="Life" />);
+    const strip = screen.getByRole("group", { name: "Life" });
+    [...strip.children].forEach((el, i) => Object.defineProperty(el, "offsetLeft", { value: 16 + i * 300 }));
+    strip.scrollTo = vi.fn();
+    await user.click(screen.getByRole("button", { name: "Go to slide 3: Third" }));
+    expect(strip.scrollTo).toHaveBeenCalledWith({ left: 600, behavior: "auto" });
   });
 });

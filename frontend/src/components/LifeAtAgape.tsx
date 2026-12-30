@@ -9,7 +9,7 @@ import { SectionHeading } from "./SectionHeading";
 /** The school's photos: approved gallery photos, or stills from the school's clips when there are none. */
 export function LifeAtAgape({ slides = lifeAtAgape.slides }: { slides?: Slide[] }) {
   return (
-    <Section labelledBy="life-heading">
+    <Section labelledBy="life-heading" className="overflow-x-clip">
       <SectionHeading
         id="life-heading"
         title={lifeAtAgape.heading}
