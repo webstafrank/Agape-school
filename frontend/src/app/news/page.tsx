@@ -8,6 +8,7 @@ import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Section } from "@/components/Section";
 import { SectionHeading } from "@/components/SectionHeading";
 import { news } from "@/content/news";
+import { photos } from "@/content/photos";
 import { getPosts, type PostSummary } from "@/lib/api";
 import { pageMetadata } from "@/lib/metadata";
 import { gridGapClass, headingGapClass } from "@/lib/styles";
@@ -44,7 +45,7 @@ export default async function NewsPage() {
 
   return (
     <>
-      <PageHeader title={news.title} lead={news.lead} eyebrow="Stay in touch" />
+      <PageHeader title={news.title} lead={news.lead} photo={photos.football} />
 
       {sections === null ? (
         <Section label={news.title}>
@@ -60,18 +61,16 @@ export default async function NewsPage() {
 function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
   return (
     <>
-      <Section labelledBy={news.upcoming.id} tone="muted">
+      <Section labelledBy={news.upcoming.id}>
         <SectionHeading id={news.upcoming.id} title={news.upcoming.heading} />
         <div className={headingGapClass}>
           {upcoming.length === 0 ? (
             <EmptyState>{news.upcoming.empty}</EmptyState>
           ) : (
-            <ul className={`grid ${gridGapClass} lg:grid-cols-2`}>
-              {upcoming.map((event, i) => (
-                <li key={event.slug}>
-                  <Reveal delay={i * 0.06} className="h-full">
-                    <EventItem event={event} />
-                  </Reveal>
+            <ul className="border-t border-surface-border">
+              {upcoming.map((event) => (
+                <li key={event.slug} className="border-b border-surface-border">
+                  <EventItem event={event} />
                 </li>
               ))}
             </ul>
@@ -79,7 +78,7 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
         </div>
       </Section>
 
-      <Section labelledBy={news.latest.id}>
+      <Section labelledBy={news.latest.id} tone="muted">
         <SectionHeading id={news.latest.id} title={news.latest.heading} />
         <div className={headingGapClass}>
           {latest.length === 0 ? (
@@ -87,9 +86,9 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
           ) : (
             <ul className={`grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
               {latest.map((post, i) => (
-                <li key={post.slug}>
+                <li key={post.slug} className={i === 0 ? "sm:col-span-2 lg:col-span-3" : ""}>
                   <Reveal delay={(i % 3) * 0.08} className="h-full">
-                    <PostCard post={post} />
+                    <PostCard post={post} featured={i === 0} />
                   </Reveal>
                 </li>
               ))}
@@ -98,7 +97,7 @@ function NewsSections({ upcoming, latest }: ReturnType<typeof splitPosts>) {
         </div>
       </Section>
 
-      <AdmissionsCta joinPrevious />
+      <AdmissionsCta />
     </>
   );
 }

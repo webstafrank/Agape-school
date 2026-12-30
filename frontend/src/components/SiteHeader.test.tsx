@@ -6,7 +6,7 @@ import { admissions } from "@/content/admissions";
 import { siteMenu } from "@/content/navigation";
 import { mainNav, site } from "@/content/site";
 import { HOVER_CLOSE_MS, HOVER_INTENT_MS, HOVER_INTENT_PX } from "./NavDropdown";
-import { SiteHeader, SOLID_AFTER_PX } from "./SiteHeader";
+import { SiteHeader } from "./SiteHeader";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
@@ -32,32 +32,19 @@ describe("SiteHeader", () => {
     expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("spans the full width: the name at the left gutter, the links and portal button at the right", () => {
-    render(<SiteHeader />);
-    const bar = screen.getByRole("navigation", { name: "Main" }).parentElement!;
-    expect(bar).toContainElement(screen.getByRole("link", { name: site.name }));
-    expect(bar.className).toContain("justify-between");
-    expect(bar.className).toContain("w-full");
-    expect(bar.className).not.toMatch(/max-w-/);
-  });
-
-  it("shows the school crest top left as the home link, named for screen readers", () => {
+  it("shows the readable crest and the school's name, together the home link", () => {
     render(<SiteHeader />);
     const home = screen.getByRole("link", { name: site.name });
     expect(home).toHaveAttribute("href", "/");
-    const logo = within(home).getByRole("img", { name: site.name });
+    // The wordmark is the name split over two lines: it must still read as the name.
+    expect(site.wordmark.join(" ")).toBe(site.name);
+    const logo = home.querySelector("img")!;
     expect(logo).toHaveAttribute("src", site.logo.src);
+    expect(logo).toHaveAttribute("alt", ""); // the name is written beside it; don't read it twice
     expect(logo).toHaveAttribute("width", String(site.logo.width));
     expect(logo).toHaveAttribute("height", String(site.logo.height));
-    // The crest replaces the text: no visible name beside it.
-    expect(home.textContent).toBe("");
-    // Frameless: the transparent PNG straight on the bar, not the boxed JPG on a white badge.
-    expect(site.logo.src).toMatch(/\.png$/);
-    expect(site.logo.src).not.toContain("agapelogo.jpg");
-    // The same fully transparent crest as the hero: Cloudinary drops every white part, inside too.
-    expect(site.logo.src).toContain("co_white,e_make_transparent:40");
-    expect(site.logo.src).toContain("h_144");
-    expect(home.className).not.toMatch(/\bbg-/);
+    // The crest is green line art with transparent whites: it needs the light bar on every page.
+    expect(screen.getByRole("banner").className).toMatch(/(^|\s)bg-surface(\s|$)/);
   });
 
   it("toggles the mobile menu", async () => {
@@ -81,54 +68,6 @@ describe("SiteHeader", () => {
   });
 });
 
-describe("SiteHeader over the home hero", () => {
-  const header = () => screen.getByRole("banner");
-  const isOverlay = () => header().hasAttribute("data-overlay");
-  const scrollTo = (y: number) => {
-    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
-    fireEvent.scroll(window);
-  };
-
-  beforeEach(() => {
-    pathname.current = "/";
-    scrollTo(0);
-  });
-  afterEach(() => scrollTo(0));
-
-  it("is transparent at the top of the home page and solid once scrolled", () => {
-    render(<SiteHeader />);
-    expect(isOverlay()).toBe(true);
-    scrollTo(SOLID_AFTER_PX + 1);
-    expect(isOverlay()).toBe(false);
-    scrollTo(0);
-    expect(isOverlay()).toBe(true);
-  });
-
-  it("is solid on every other page, even at the top", () => {
-    pathname.current = "/about";
-    render(<SiteHeader />);
-    expect(isOverlay()).toBe(false);
-  });
-
-  it("turns solid while the mobile menu is open", async () => {
-    const user = userEvent.setup();
-    render(<SiteHeader />);
-    await user.click(screen.getByRole("button", { name: "Open menu" }));
-    expect(isOverlay()).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Close menu" }));
-    expect(isOverlay()).toBe(true);
-  });
-
-  it("is exactly 4rem tall (the hero pulls itself up by that much) and fades without motion when reduced", () => {
-    render(<SiteHeader />);
-    const bar = within(header()).getByRole("link", { name: "Sindo Agape Education Center" }).parentElement!;
-    expect(bar.className).toMatch(/(^|\s)h-16(\s|$)/);
-    const layers = [...header().querySelectorAll(':scope > [aria-hidden="true"]')];
-    expect(layers).toHaveLength(2); // the scrim and the solid bar crossfade
-    for (const layer of layers) expect(layer.className).toContain("motion-reduce:transition-none");
-  });
-});
-
 describe("SiteHeader keyboard support", () => {
   it("Escape closes the mobile menu and returns focus to its button", async () => {
     const user = userEvent.setup();
@@ -140,6 +79,24 @@ describe("SiteHeader keyboard support", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("navigation", { name: "Mobile" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open menu" })).toHaveFocus();
+  });
+});
+
+describe("SiteHeader phone menu", () => {
+  it("makes the page behind it unreachable while open, and restores it on close", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <SiteHeader />
+        <main />
+        <footer />
+      </>,
+    );
+    const behind = [...document.querySelectorAll("main, footer")];
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    for (const el of behind) expect(el).toHaveAttribute("inert");
+    await user.keyboard("{Escape}");
+    for (const el of behind) expect(el).not.toHaveAttribute("inert");
   });
 });
 
@@ -194,6 +151,16 @@ describe("SiteHeader topic menus (desktop)", () => {
     await user.unhover(toggle("About"));
     await waitFor(() => expect(isOpen("About")).toBe(false));
     expect(menu("About").parentElement).toHaveAttribute("data-state", "closed");
+  });
+
+  it("keeps the label readable while its menu is open: dark text never sits on a dark fill", async () => {
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.click(toggle("About"));
+    const label = within(main()).getByRole("link", { name: "About" });
+    expect(label.className).toMatch(/text-(primary-900|accent-700)/);
+    expect(label.parentElement!.className).toContain("bg-primary-50");
+    expect(label.parentElement!.className).not.toMatch(/bg-primary-[5-9]\d\d/);
   });
 
   it("a pointer just passing over an item does not open it", async () => {

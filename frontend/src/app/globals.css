@@ -27,7 +27,38 @@
   h2,
   h3,
   h4 {
-    @apply font-display text-primary-900;
+    @apply font-display text-primary-900 text-balance;
+  }
+
+  /* Browsers' own placeholder grey is too faint to read (3:1). */
+  ::placeholder {
+    @apply text-ink-muted opacity-100;
+  }
+
+  /*
+   * Phones: the tab bar (MobileTabBar, 4rem tall) is fixed to the bottom of the screen. Reserve its
+   * height at the end of the page so it never covers the footer. Only where the bar is rendered.
+   */
+  @media (width < 48rem) {
+    /* Tabbing down the page must stop above the bar, not behind it. */
+    html:has([data-tab-bar]) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+
+    body:has([data-tab-bar]) {
+      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+    }
+  }
+}
+
+/*
+ * Phones: while someone fills in a form the tab bar steps aside, as in an app. The keyboard needs the
+ * room, and a tall field would otherwise sit partly behind the bar. Unlayered so it beats the bar's
+ * own display utility.
+ */
+@media (width < 48rem) {
+  body:has(main :is(input, select, textarea):focus) [data-tab-bar] {
+    display: none;
   }
 }
 

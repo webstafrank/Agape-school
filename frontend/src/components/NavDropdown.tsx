@@ -238,8 +238,8 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
   }
 
   const itemClass = active
-    ? "text-accent-300"
-    : "text-primary-50 group-hover/item:bg-primary-800 group-hover/item:text-ink-inverse";
+    ? "text-accent-700"
+    : "text-primary-900 group-hover/item:bg-primary-50 group-hover/item:text-primary-700";
   const topicsLabel = menuCopy.topicsLabel(item.label);
 
   return (
@@ -252,7 +252,7 @@ export function NavDropdown({ item, open, onOpenChange, active }: NavDropdownPro
       onKeyDown={onKeyDown}
       onBlur={onBlur}
     >
-      <div className={`group/item flex items-center rounded-md transition-colors ${open ? "bg-primary-800" : ""}`}>
+      <div className={`group/item flex items-center rounded-md transition-colors ${open ? "bg-primary-50" : ""}`}>
         <Link
           href={item.href}
           className={`whitespace-nowrap rounded-l-md py-2 pl-2.5 pr-1 text-sm font-semibold transition-colors ${itemClass}`}

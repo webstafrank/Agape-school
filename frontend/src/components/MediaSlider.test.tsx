@@ -147,4 +147,16 @@ describe("swipeDirection", () => {
     expect(swipeDirection(10, 800)).toBe(-1);
     expect(swipeDirection(20, 50)).toBe(0);
   });
+
+  it("loads the photos either side ahead of time, unseen and unannounced", () => {
+    const photo = (n: number) => ({ kind: "image" as const, src: `/p${n}.jpg`, alt: `Photo ${n}`, caption: `Caption ${n}`, width: 1200, height: 900 });
+    const { container } = render(<MediaSlider slides={[photo(1), photo(2), photo(3)]} label="Life" />);
+    for (const n of [2, 3]) {
+      const ahead = container.querySelector(`img[alt="Photo ${n}"]`)!.closest(".absolute.inset-0")!;
+      expect(ahead).toHaveAttribute("aria-hidden", "true");
+      expect(ahead).toHaveClass("opacity-0");
+    }
+    expect(screen.getByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Photo 2" })).toBeNull();
+  });
 });

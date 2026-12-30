@@ -3,37 +3,39 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { siteMenu } from "@/content/navigation";
+import { useEffect, useRef, useState } from "react";
+import { menuCopy, siteMenu } from "@/content/navigation";
 import { site } from "@/content/site";
-import { edgeContainerClass } from "@/lib/styles";
+import { mailHref, telHref } from "@/lib/contactLinks";
+import { isActive } from "@/lib/isActive";
+import { containerClass, ctaOutline, ctaPrimary } from "@/lib/styles";
 import { MobileNavGroup } from "./MobileNavGroup";
+import { MobileTabBar } from "./MobileTabBar";
 import { NavDropdown } from "./NavDropdown";
 import { PortalEntryLink } from "./PortalEntryLink";
+import { PortalIcon } from "./PortalIcon";
 
-/** Past this many pixels of scroll, the header over the home hero turns solid. */
-export const SOLID_AFTER_PX = 8;
+const MENU_ID = "mobile-nav";
 
-function subscribeScroll(onChange: () => void) {
-  window.addEventListener("scroll", onChange, { passive: true });
-  return () => window.removeEventListener("scroll", onChange);
-}
-const scrolledPast = () => window.scrollY > SOLID_AFTER_PX;
-
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
-}
-
+/**
+ * The site's navigation, in three layouts:
+ * - xl and up: one bar with every page and its topic menu;
+ * - md to xl: the bar with a menu button;
+ * - phones: a slim bar with the school's name, and a tab bar at the bottom (MobileTabBar) whose
+ *   Menu tab opens the full menu. Portal pages have their own menu, so there phones get the menu
+ *   button in the bar instead of the tabs.
+ */
 export function SiteHeader() {
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
   /** href of the desktop item whose topic menu is showing; only one at a time. */
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  // Server render and first paint: not scrolled, so the home header starts transparent.
-  const scrolled = useSyncExternalStore(subscribeScroll, scrolledPast, () => false);
-  // Over the home hero (which starts under the header), until the visitor scrolls or opens the menu.
-  const overlay = pathname === "/" && !scrolled && !open;
+  const tabMenuRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
+  /** The button that opened the menu; Escape gives focus back to it. */
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const tabs = !isActive(pathname, "/portal");
 
   // Arriving on a new page closes whatever menu led there.
   const [shownPath, setShownPath] = useState(pathname);
@@ -43,64 +45,62 @@ export function SiteHeader() {
     setOpen(false);
   }
 
-  // Escape closes the mobile menu and returns focus to its button.
+  const toggle = (opener: HTMLButtonElement | null) => {
+    openerRef.current = opener;
+    setOpen((v) => !v);
+  };
+  const close = () => setOpen(false);
+
   useEffect(() => {
     if (!open) return;
+    // The menu covers the page: move focus into it, and hold the page still behind it.
+    menuRef.current?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // The page behind can't be seen, so it can't be tabbed into either.
+    const behind = document.querySelectorAll("main, footer");
+    behind.forEach((el) => el.setAttribute("inert", ""));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
-        toggleRef.current?.focus();
+        openerRef.current?.focus();
       }
     };
+    // Widened (or rotated) past xl, the menu is hidden by CSS: close it so the page can scroll.
+    const wide = window.matchMedia?.("(min-width: 80rem)");
+    const onWide = () => wide?.matches && setOpen(false);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    wide?.addEventListener?.("change", onWide);
+    return () => {
+      document.body.style.overflow = overflow;
+      behind.forEach((el) => el.removeAttribute("inert"));
+      document.removeEventListener("keydown", onKey);
+      wide?.removeEventListener?.("change", onWide);
+    };
   }, [open]);
 
-  // One text size per link: mixing text-sm and text-base lets CSS order pick, not the markup.
-  const linkClass = (href: string, size: "text-sm" | "text-base" = "text-sm") =>
-    `whitespace-nowrap rounded-md px-2.5 py-2 ${size} font-semibold transition-colors ${
-      isActive(pathname, href)
-        ? "text-accent-300"
-        : "text-primary-50 hover:bg-primary-800 hover:text-ink-inverse"
-    }`;
+  const current = (href: string) => (isActive(pathname, href) ? ("page" as const) : undefined);
 
   return (
-    <header data-overlay={overlay ? "" : undefined} className="sticky top-0 z-40 text-ink-inverse print:hidden">
-      {/* Two background layers crossfade (opacity only), so the switch is smooth:
-          a scrim over the hero that keeps the links readable on any video frame. It is 8rem
-          tall and fades to nothing past the bar, so it leaves no edge on the hero
-          (80% at the top, 60% at the links' mid-height; with the hero's lightest tint, 35%, that is
-          74% primary-950 behind every link: 7:1+ for the link text on a white frame), and the solid bar. */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 bg-gradient-to-b from-primary-950/80 to-transparent transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-100" : "opacity-0"}`}
-      />
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 -z-10 bg-primary-900 shadow-md transition-opacity duration-300 motion-reduce:transition-none ${overlay ? "opacity-0" : "opacity-100"}`}
-      />
-      <div className={`${edgeContainerClass} flex h-16 items-center justify-between gap-4`}>
-        {/* The crest, fully transparent (green line art only, like the hero crest), sits straight on the
-            navy bar and over the hero video, with no badge behind it. The alt text is the school name, so the link's
-            accessible name is unchanged. */}
-        <Link
-          href="/"
-          className="shrink-0 rounded-lg p-1"
-          onClick={() => setOpen(false)}
-        >
+    <header className="sticky top-0 z-40 border-b border-surface-border bg-surface print:hidden">
+      <div className={`${containerClass} flex h-16 items-center justify-between gap-4 lg:h-20`}>
+        <Link href="/" className="flex shrink-0 items-center gap-3 rounded-lg" onClick={close}>
+          {/* Decorative: the name is written beside it. */}
           <Image
             src={site.logo.src}
-            alt={site.name}
+            alt=""
             width={site.logo.width}
             height={site.logo.height}
             unoptimized
             loading="eager"
-            className="h-12 w-auto"
+            className="h-11 w-auto lg:h-14"
           />
+          <span className="font-display leading-tight text-primary-900">
+            <span className="block text-lg font-extrabold">{site.wordmark[0]}</span>{" "}
+            <span className="block text-sm font-semibold">{site.wordmark[1]}</span>
+          </span>
         </Link>
 
-        {/* The bar spans the full screen width (owner decision): the name at the left gutter, the links and
-            portal button at the right. Below xl the links don't fit, so narrower screens get the menu button. */}
         <nav aria-label="Main" className="hidden xl:block">
           <ul className="flex items-center gap-0.5">
             {siteMenu.map((item) =>
@@ -111,91 +111,105 @@ export function SiteHeader() {
                   active={isActive(pathname, item.href)}
                   open={openMenu === item.href}
                   onOpenChange={(show) =>
-                    setOpenMenu((current) => (show ? item.href : current === item.href ? null : current))
+                    setOpenMenu((now) => (show ? item.href : now === item.href ? null : now))
                   }
                 />
               ) : (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className={linkClass(item.href)}
-                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-semibold transition-colors ${
+                      current(item.href) ? "text-accent-700" : "text-primary-900 hover:bg-primary-50 hover:text-primary-700"
+                    }`}
+                    aria-current={current(item.href)}
                   >
                     {item.label}
                   </Link>
                 </li>
               ),
             )}
-            <li className="ml-1.5">
-              <PortalEntryLink className="whitespace-nowrap rounded-full bg-accent-400 px-4 py-2 text-sm font-bold text-primary-950 transition-colors hover:bg-accent-300" />
+            <li className="ml-3">
+              <PortalEntryLink className="whitespace-nowrap rounded-full bg-primary-800 px-5 py-2.5 text-sm font-bold text-ink-inverse transition-colors hover:bg-primary-700" />
             </li>
           </ul>
         </nav>
 
-        <button
-          ref={toggleRef}
-          type="button"
-          className="inline-flex items-center justify-center rounded-md p-2 text-ink-inverse hover:bg-primary-800 xl:hidden"
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((v) => !v)}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-6 w-6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
+        <div className="flex items-center gap-1 xl:hidden">
+          {/* On phones with tabs, parents and staff still reach the portal in one tap. Below 360px it
+              doesn't fit beside the name; there it is in the Menu tab only. */}
+          {tabs && (
+            <PortalEntryLink className="hidden min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm min-[22.5rem]:inline-flex font-bold text-primary-800 hover:bg-primary-50" />
+          )}
+          <button
+            ref={toggleRef}
+            type="button"
+            className={`${tabs ? "hidden md:inline-flex" : "inline-flex"} h-11 w-11 items-center justify-center rounded-full text-primary-900 hover:bg-primary-50`}
+            aria-expanded={open}
+            aria-controls={MENU_ID}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => toggle(toggleRef.current)}
           >
-            {open ? (
-              <path d="M6 6l12 12M18 6L6 18" />
-            ) : (
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            )}
-          </svg>
-        </button>
+            <PortalIcon name={open ? "close" : "menu"} />
+          </button>
+        </div>
       </div>
 
       {open && (
         <nav
-          id="mobile-nav"
+          ref={menuRef}
+          id={MENU_ID}
           aria-label="Mobile"
-          // Room for every expanded group on a short phone screen: the menu scrolls, the page doesn't.
-          className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-primary-800 xl:hidden"
+          tabIndex={-1}
+          // Full screen under the bar; the bottom padding keeps the last row above the tab bar.
+          className="fixed inset-x-0 bottom-0 top-16 overflow-y-auto overscroll-contain bg-surface pb-24 outline-none lg:top-20 xl:hidden"
         >
-          <ul className={`${edgeContainerClass} flex flex-col gap-1 py-3`}>
-            {siteMenu.map((item) =>
-              item.topics ? (
-                <MobileNavGroup
-                  key={item.href}
-                  item={{ ...item, topics: item.topics }}
-                  active={isActive(pathname, item.href)}
-                  onNavigate={() => setOpen(false)}
-                />
-              ) : (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={`block ${linkClass(item.href, "text-base")}`}
-                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
-                    onClick={() => setOpen(false)}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ),
-            )}
-            <li className="pt-2">
-              <PortalEntryLink
-                className="block rounded-full bg-accent-400 px-4 py-2 text-center text-base font-bold text-primary-950 hover:bg-accent-300"
-                onClick={() => setOpen(false)}
-              />
-            </li>
-          </ul>
+          <div className={containerClass}>
+            <ul>
+              {siteMenu.map((item) =>
+                item.topics ? (
+                  <MobileNavGroup
+                    key={item.href}
+                    item={{ ...item, topics: item.topics }}
+                    active={isActive(pathname, item.href)}
+                    onNavigate={close}
+                  />
+                ) : (
+                  <li key={item.href} className="border-b border-surface-border">
+                    <Link
+                      href={item.href}
+                      className={`flex min-h-14 items-center font-display text-xl font-bold ${current(item.href) ? "text-accent-700" : "text-primary-900"}`}
+                      aria-current={current(item.href)}
+                      onClick={close}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ),
+              )}
+            </ul>
+            <PortalEntryLink className={`${ctaPrimary} mt-6 w-full`} onClick={close} />
+            <p className="mt-8 font-bold text-primary-900">{menuCopy.talkToUs}</p>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <a href={telHref} className={ctaOutline}>
+                {menuCopy.call}
+              </a>
+              <a href={mailHref} className={ctaOutline}>
+                {menuCopy.email}
+              </a>
+            </div>
+          </div>
         </nav>
+      )}
+
+      {tabs && (
+        <MobileTabBar
+          pathname={pathname}
+          menuOpen={open}
+          menuId={MENU_ID}
+          menuButtonRef={tabMenuRef}
+          onToggleMenu={() => toggle(tabMenuRef.current)}
+          onNavigate={close}
+        />
       )}
     </header>
   );

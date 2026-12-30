@@ -27,7 +27,7 @@ import { ReportStat } from "./ReportStat";
 import { ShareBars } from "./ShareBars";
 import { TermPicker } from "./TermPicker";
 
-const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto";
+const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto";
 const label = "block text-sm font-bold text-primary-900";
 const pill = "inline-flex min-h-11 items-center gap-1 rounded-full border border-primary-300 px-4 text-sm font-bold text-primary-800 hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50";
 const plain = (amount: string) => formatPlain(toCents(amount));

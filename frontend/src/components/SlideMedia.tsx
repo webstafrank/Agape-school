@@ -10,20 +10,26 @@ const placeholderTone: Record<"primary" | "accent" | "deep", string> = {
 /** Renders one slide's media, filling its (relatively positioned) parent. */
 export function SlideMedia({ slide }: { slide: Slide }) {
   if (slide.kind === "image") {
+    // The photo at its own shape, as large as the frame allows: a fixed crop would cut someone's
+    // face off in some photo. cqw/cqh are the frame's size (see MediaSlider).
+    const ratio = slide.width / slide.height;
     return (
-      <Image
-        src={slide.src}
-        alt={slide.alt}
-        fill
-        // Slider spans the content width (max 72rem) with side padding.
-        sizes="(min-width: 1200px) 1104px, calc(100vw - 2rem)"
-        loading="lazy"
-        draggable={false}
-        // The slider is wide (up to 21:9), so most photos get cropped top and
-        // bottom. Faces sit in the upper part of group photos; a centre crop cut
-        // them off, so bias the crop toward the top.
-        className="object-cover object-[50%_20%]"
-      />
+      <div className="flex h-full items-center justify-center lg:justify-start">
+        <div
+          className="relative overflow-hidden bg-primary-100 sm:rounded-2xl"
+          style={{ aspectRatio: ratio.toFixed(4), width: `min(100cqw, ${(ratio * 100).toFixed(2)}cqh)` }}
+        >
+          <Image
+            src={slide.src}
+            alt={slide.alt}
+            fill
+            sizes="(min-width: 1280px) 800px, (min-width: 1024px) 65vw, 100vw"
+            loading="lazy"
+            draggable={false}
+            className="object-cover"
+          />
+        </div>
+      </div>
     );
   }
 

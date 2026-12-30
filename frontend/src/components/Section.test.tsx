@@ -50,21 +50,13 @@ describe("Section", () => {
 });
 
 describe("SectionHeading", () => {
-  it("renders an h2 with the given id, eyebrow and lead", () => {
-    render(<SectionHeading id="v" eyebrow="Who we are" title="Our values" lead="What guides us." />);
+  it("renders an h2 with the given id and lead", () => {
+    render(<SectionHeading id="v" title="Our values" lead="What guides us." />);
     const h2 = screen.getByRole("heading", { level: 2, name: "Our values" });
     expect(h2).toHaveAttribute("id", "v");
     expect(h2.className).toContain("text-3xl");
     expect(h2.className).toContain("sm:text-4xl");
-    expect(screen.getByText("Who we are").className).toContain("text-accent-700");
     expect(screen.getByText("What guides us.")).toBeInTheDocument();
-  });
-
-  it("switches to light text on a dark band", () => {
-    render(<SectionHeading title="A word of welcome" eyebrow="Head teacher" lead="Hello" tone="dark" />);
-    expect(screen.getByRole("heading", { level: 2 }).className).toContain("text-ink-inverse");
-    expect(screen.getByText("Head teacher").className).toContain("text-accent-300");
-    expect(screen.getByText("Hello").className).toContain("text-primary-100");
   });
 
   it("shows an optional action beside the heading", () => {

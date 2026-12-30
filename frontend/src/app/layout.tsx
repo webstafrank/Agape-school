@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Comfortaa, Nunito_Sans } from "next/font/google";
+import { Bitter, Nunito_Sans } from "next/font/google";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { site } from "@/content/site";
 import { baseOpenGraph } from "@/lib/metadata";
 import "./globals.css";
 
-const display = Comfortaa({
+// Headings: a sturdy slab, close to the painted lettering on the school gate.
+const display = Bitter({
   variable: "--font-display",
   subsets: ["latin"],
   display: "swap",
@@ -45,7 +46,7 @@ export default function RootLayout({
         {/* First Tab stop: lets keyboard users jump past the navigation. */}
         <a
           href="#main"
-          className="sr-only z-50 rounded-full bg-accent-400 px-5 py-3 font-bold text-primary-950 focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+          className="sr-only z-50 rounded-full bg-accent-400 font-bold text-primary-950 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:px-5 focus:py-3"
         >
           Skip to main content
         </a>

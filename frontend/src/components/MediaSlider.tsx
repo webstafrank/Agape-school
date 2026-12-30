@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion, type PanInfo } from "framer-motion";
+import Image from "next/image";
 import { useCallback, useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Slide } from "@/content/slides";
 import { SlideMedia } from "./SlideMedia";
@@ -63,6 +64,9 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
 
   if (count === 0) return null;
   const slide = slides[index];
+  const neighbours = [...new Set([(index + 1) % count, (index - 1 + count) % count])].filter(
+    (i) => i !== index && slides[i].kind === "image",
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "ArrowRight") go(1);
@@ -89,7 +93,7 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
       <section
         aria-roledescription="carousel"
         aria-label={label}
-        className="relative"
+        className="relative lg:grid lg:grid-cols-12 lg:gap-x-10"
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={() => setHeld(true)}
@@ -100,7 +104,13 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
         onTouchEnd={() => setHeld(false)}
         onKeyDown={onKeyDown}
       >
-        <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-primary-950 shadow-xl sm:aspect-video lg:aspect-21/9">
+        <div className="relative isolate -mx-4 aspect-[4/3] overflow-hidden [container-type:size] sm:mx-0 sm:aspect-[3/2] lg:col-span-7 lg:aspect-[4/3]">
+          {/* The photos either side, loaded ahead unseen, so moving on never shows an empty frame. */}
+          {neighbours.map((i) => (
+            <div key={`ahead-${i}`} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 opacity-0">
+              <SlideMedia slide={slides[i]} />
+            </div>
+          ))}
           <AnimatePresence initial={false} custom={direction}>
             <m.div
               key={index}
@@ -120,71 +130,78 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
               onDragEnd={onDragEnd}
             >
               <SlideMedia slide={slide} />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-primary-950/85 to-transparent px-5 pb-5 pt-16 sm:px-8 sm:pb-7">
-                <p className="font-display text-xl font-semibold text-ink-inverse sm:text-2xl">{slide.caption}</p>
-              </div>
             </m.div>
           </AnimatePresence>
-
-          {count > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => go(-1)}
-                aria-label="Previous slide"
-                className="absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-surface/85 p-2 text-primary-900 shadow hover:bg-surface sm:block"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => go(1)}
-                aria-label="Next slide"
-                className="absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-surface/85 p-2 text-primary-900 shadow hover:bg-surface sm:block"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </button>
-            </>
-          )}
         </div>
 
-        {count > 1 && (
-          <div className="mt-4 flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setMode(autoplay ? "paused" : "playing")}
-              aria-label={autoplay ? "Pause slideshow" : "Play slideshow"}
-              className="rounded-full border border-surface-border p-2 text-primary-800 hover:bg-surface-muted"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-                {autoplay ? <path d="M7 5h3v14H7zM14 5h3v14h-3z" /> : <path d="M8 5v14l11-7z" />}
-              </svg>
-            </button>
-            <ul className="flex items-center gap-1">
-              {slides.map((s, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => goTo(i)}
-                    aria-label={`Go to slide ${i + 1}: ${s.caption}`}
-                    aria-current={i === index ? "true" : undefined}
-                    className="flex h-8 w-8 items-center justify-center"
-                  >
-                    <span
-                      className={`block h-2.5 rounded-full transition-all ${
-                        i === index ? "w-6 bg-primary-700" : "w-2.5 bg-surface-border hover:bg-primary-300"
-                      }`}
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="lg:col-span-5 lg:flex lg:flex-col lg:justify-center">
+          {/* Below the photo, not over it: captions stay readable and faces uncovered. Two lines reserved, so nothing below moves. */}
+          <p aria-hidden="true" className="mt-4 min-h-14 font-display text-xl font-semibold leading-snug text-primary-900 lg:mt-0 lg:text-3xl lg:leading-snug">{slide.caption}</p>
+          {count > 1 && (
+            <div className="mt-2 flex items-center gap-3 lg:mt-6 lg:flex-col lg:items-start lg:gap-5">
+              <div className="flex shrink-0 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMode(autoplay ? "paused" : "playing")}
+                  aria-label={autoplay ? "Pause slideshow" : "Play slideshow"}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border text-primary-800 hover:bg-surface-muted"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                    {autoplay ? <path d="M7 5h3v14H7zM14 5h3v14h-3z" /> : <path d="M8 5v14l11-7z" />}
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go(-1)}
+                  aria-label="Previous slide"
+                  className="hidden h-11 w-11 items-center justify-center rounded-full border border-surface-border text-primary-800 hover:bg-surface-muted sm:flex"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 18l-6-6 6-6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go(1)}
+                  aria-label="Next slide"
+                  className="hidden h-11 w-11 items-center justify-center rounded-full border border-surface-border text-primary-800 hover:bg-surface-muted sm:flex"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                </button>
+              </div>
+              <ul className="flex min-w-0 flex-1 items-center lg:order-first lg:grid lg:w-full lg:flex-none lg:grid-cols-3 lg:gap-3">
+                {slides.map((s, i) => (
+                  <li key={i} className="min-w-0 max-w-11 flex-1 lg:max-w-none">
+                    <button
+                      type="button"
+                      onClick={() => goTo(i)}
+                      aria-label={`Go to slide ${i + 1}: ${s.caption}`}
+                      aria-current={i === index ? "true" : undefined}
+                      className="flex h-11 w-full items-center justify-center lg:h-auto"
+                    >
+                      {s.kind === "image" && (
+                        <span
+                          className={`relative hidden aspect-[4/3] w-full overflow-hidden rounded-lg transition-opacity motion-reduce:transition-none lg:block ${
+                            i === index ? "ring-4 ring-accent-400" : "opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <Image src={s.src} alt="" fill sizes="176px" className="object-cover" />
+                        </span>
+                      )}
+                      <span
+                        className={`block h-2.5 rounded-full transition-all motion-reduce:transition-none ${s.kind === "image" ? "lg:hidden" : ""} ${
+                          i === index ? "w-6 bg-primary-700" : "w-2.5 bg-primary-200 hover:bg-primary-300"
+                        }`}
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
         {/* Announce changes only when the user drives them (WAI carousel pattern). */}
         <p className="sr-only" aria-live={advancing ? "off" : "polite"} aria-atomic="true" data-testid="slide-status">

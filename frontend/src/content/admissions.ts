@@ -22,6 +22,8 @@ export const admissions = {
   form: {
     id: "enquiry",
     heading: "Admissions enquiry",
+    /** Beside the form, above the phone number. */
+    preferCall: "Prefer to talk? Call the school office.",
     // Button in the page header that jumps down to the form.
     jumpLabel: "Send an enquiry",
     intro: "Fields marked * are required. We only ask for your child's first name.",

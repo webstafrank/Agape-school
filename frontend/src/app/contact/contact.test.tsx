@@ -23,7 +23,7 @@ describe("Contact page", () => {
     // longest word unless min-w-0, and the value needs to be allowed to break anywhere.
     render(<ContactPage />);
     const email = screen.getByRole("link", { name: /Email us/ });
-    expect(email.closest("li")!.className).toMatch(/(^|\s)min-w-0(\s|$)/);
+    expect(email.firstElementChild!.className).toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(within(email).getByText(site.contact.email).className).toContain("[overflow-wrap:anywhere]");
   });
 

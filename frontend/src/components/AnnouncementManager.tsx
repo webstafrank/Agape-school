@@ -21,7 +21,7 @@ import { AnnouncementMeta } from "./StudentAnnouncements";
 
 const copy = staffPortal.announcements;
 const fieldClass =
-  "mt-1 block w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500";
+  "mt-1 block w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500";
 const loadClasses = () => getClasses();
 const loadList = () => getAnnouncements();
 

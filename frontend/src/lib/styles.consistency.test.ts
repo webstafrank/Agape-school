@@ -40,6 +40,7 @@ describe("public spacing system", () => {
         if (!line.includes("<SectionHeading")) return;
         // The first element opened within the next few lines is the content under the heading.
         for (const next of lines.slice(i + 1, i + 5)) {
+          if (next.includes("className={headingGapClass}")) break; // the shared gap, on its own
           const m = next.match(/className=(?:"([^"]*)"|\{`([^`]*)`\})/);
           if (!m) continue;
           const cls = m[1] ?? m[2];
@@ -52,8 +53,9 @@ describe("public spacing system", () => {
   });
 
   it("C4: media cards pad their caption/text with cardPaddingClass, like every other card", () => {
-    // Round 4: the gallery video caption kept p-5 (20px) while photo captions had the shared 24/28px.
-    for (const name of ["GalleryPhoto", "GalleryVideo", "PostCard"]) {
+    // Round 4: the gallery video caption kept p-5 (20px) while other cards had the shared 24/28px.
+    // (GalleryPhoto is not a card: its caption sits under a frameless photo.)
+    for (const name of ["GalleryVideo", "PostCard"]) {
       const src = read(join(SRC, "components", `${name}.tsx`));
       expect(src, name).toContain("cardPaddingClass");
       expect(src, name).not.toMatch(/<(?:figcaption|div)[^>]*className="(?:[^"]*\s)?p-\d/);

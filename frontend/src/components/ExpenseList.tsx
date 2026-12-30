@@ -34,7 +34,7 @@ import { AsyncView } from "./AsyncView";
 import { EmptyState } from "./EmptyState";
 import { PortalIcon } from "./PortalIcon";
 
-const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm";
+const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm";
 const label = "block text-sm font-bold text-primary-900";
 const chip = "min-h-11 rounded-full border border-primary-300 px-4 text-sm font-bold text-primary-800 hover:bg-primary-50";
 const day = (ymd: string) => formatDate(`${ymd}T12:00:00Z`);

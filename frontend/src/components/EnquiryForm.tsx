@@ -3,12 +3,9 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { admissions, gradeOptions } from "@/content/admissions";
 import { ApiError, submitEnquiry, type EnquiryInput, type FieldErrors } from "@/lib/api";
-import { fieldCellClass, hintClass } from "@/lib/styles";
+import { fieldCellClass, fieldClass, hintClass } from "@/lib/styles";
 
 type Status = "idle" | "submitting" | "success";
-
-const fieldClass =
-  "mt-1 block w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm focus:border-primary-500 aria-[invalid=true]:border-accent-700";
 
 type FieldName = keyof typeof admissions.form.fields;
 
