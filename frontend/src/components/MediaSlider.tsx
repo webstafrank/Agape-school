@@ -104,7 +104,7 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
         onTouchEnd={() => setHeld(false)}
         onKeyDown={onKeyDown}
       >
-        <div className="relative isolate -mx-4 aspect-[4/3] overflow-hidden [container-type:size] sm:mx-0 sm:aspect-[3/2] lg:col-span-7 lg:aspect-[4/3]">
+        <div className="relative isolate aspect-[4/3] overflow-hidden rounded-2xl bg-primary-100 lg:col-span-7">
           {/* The photos either side, loaded ahead unseen, so moving on never shows an empty frame. */}
           {neighbours.map((i) => (
             <div key={`ahead-${i}`} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 opacity-0">
@@ -139,6 +139,34 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
           <p aria-hidden="true" className="mt-4 min-h-14 font-display text-xl font-semibold leading-snug text-primary-900 lg:mt-0 lg:text-3xl lg:leading-snug">{slide.caption}</p>
           {count > 1 && (
             <div className="mt-2 flex items-center gap-3 lg:mt-6 lg:flex-col lg:items-start lg:gap-5">
+              <ul className="flex min-w-0 flex-1 items-center lg:grid lg:w-full lg:flex-none lg:grid-cols-3 lg:gap-3">
+                {slides.map((s, i) => (
+                  <li key={i} className="min-w-0 max-w-11 flex-1 lg:max-w-none">
+                    <button
+                      type="button"
+                      onClick={() => goTo(i)}
+                      aria-label={`Go to slide ${i + 1}: ${s.caption}`}
+                      aria-current={i === index ? "true" : undefined}
+                      className="flex h-11 w-full items-center justify-center lg:h-auto"
+                    >
+                      {s.kind === "image" && (
+                        <span
+                          className={`relative hidden aspect-[4/3] w-full overflow-hidden rounded-lg transition-opacity motion-reduce:transition-none lg:block ${
+                            i === index ? "ring-4 ring-accent-400" : "opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <Image src={s.src} alt="" fill sizes="176px" className="object-cover" />
+                        </span>
+                      )}
+                      <span
+                        className={`block h-2.5 rounded-full transition-all motion-reduce:transition-none ${s.kind === "image" ? "lg:hidden" : ""} ${
+                          i === index ? "w-6 bg-primary-700" : "w-2.5 bg-primary-200 hover:bg-primary-300"
+                        }`}
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"
@@ -171,34 +199,6 @@ export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: M
                   </svg>
                 </button>
               </div>
-              <ul className="flex min-w-0 flex-1 items-center lg:order-first lg:grid lg:w-full lg:flex-none lg:grid-cols-3 lg:gap-3">
-                {slides.map((s, i) => (
-                  <li key={i} className="min-w-0 max-w-11 flex-1 lg:max-w-none">
-                    <button
-                      type="button"
-                      onClick={() => goTo(i)}
-                      aria-label={`Go to slide ${i + 1}: ${s.caption}`}
-                      aria-current={i === index ? "true" : undefined}
-                      className="flex h-11 w-full items-center justify-center lg:h-auto"
-                    >
-                      {s.kind === "image" && (
-                        <span
-                          className={`relative hidden aspect-[4/3] w-full overflow-hidden rounded-lg transition-opacity motion-reduce:transition-none lg:block ${
-                            i === index ? "ring-4 ring-accent-400" : "opacity-70 hover:opacity-100"
-                          }`}
-                        >
-                          <Image src={s.src} alt="" fill sizes="176px" className="object-cover" />
-                        </span>
-                      )}
-                      <span
-                        className={`block h-2.5 rounded-full transition-all motion-reduce:transition-none ${s.kind === "image" ? "lg:hidden" : ""} ${
-                          i === index ? "w-6 bg-primary-700" : "w-2.5 bg-primary-200 hover:bg-primary-300"
-                        }`}
-                      />
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
         </div>

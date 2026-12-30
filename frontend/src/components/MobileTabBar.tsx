@@ -25,6 +25,7 @@ export function MobileTabBar({ pathname, menuOpen, menuId, menuButtonRef, onTogg
     <nav
       aria-label={menuCopy.tabBarLabel}
       data-tab-bar
+      data-focus-inset
       className="fixed inset-x-0 bottom-0 z-10 border-t border-surface-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
     >
       <ul className="grid grid-cols-5">

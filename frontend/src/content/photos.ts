@@ -42,7 +42,7 @@ export const photos = {
   assembly: {
     src: still(1, "v1797368358/herovid"),
     alt: "The whole school gathered outside for assembly, under the trees between the classrooms",
-    zoom: "scale-[1.3] origin-[50%_28%]",
+    zoom: "scale-[1.12] origin-[30%_20%]",
   },
   lakeside: {
     src: still(6, "v1797368358/herovid"),

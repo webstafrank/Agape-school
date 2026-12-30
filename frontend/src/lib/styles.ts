@@ -24,7 +24,7 @@ export const splitMediaStartClass = "lg:col-start-1 lg:col-end-3 lg:row-start-1"
  * three-column grid from md. The rail bleeds through the page gutters. Items use `railItemClass`.
  */
 export const railClass =
-  "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:pb-0 lg:gap-8";
+  "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:py-0 lg:gap-8";
 export const railItemClass = "w-[78%] shrink-0 snap-start sm:w-[46%] md:w-auto";
 /** Reading width (articles, a single form), same gutters. Never combine with containerClass. */
 export const narrowContainerClass = `${gutters} max-w-3xl`;

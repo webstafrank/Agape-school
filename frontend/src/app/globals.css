@@ -72,6 +72,11 @@
   @apply outline-3 outline-offset-2 outline-primary-900 ring-2 ring-surface;
 }
 
+/* Drawn inside the control where the screen edge or a neighbour would cut it off. Light backgrounds only. */
+[data-focus-inset] :focus-visible {
+  outline-offset: -3px;
+}
+
 /*
  * Printed finance documents (receipts, payment vouchers) are laid out for one A4 sheet. A named
  * page, so only they get it: FinanceDocument puts `page: finance-doc` on its article (named pages:

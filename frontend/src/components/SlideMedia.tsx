@@ -7,29 +7,27 @@ const placeholderTone: Record<"primary" | "accent" | "deep", string> = {
   deep: "from-primary-950 via-primary-800 to-accent-700",
 };
 
+const FRAME_RATIO = 4 / 3 + 0.01;
+/** Narrower than this, filling the frame would cut away more than about a tenth of the photo. */
+const MIN_FILL_RATIO = 1.2;
+
 /** Renders one slide's media, filling its (relatively positioned) parent. */
 export function SlideMedia({ slide }: { slide: Slide }) {
   if (slide.kind === "image") {
-    // The photo at its own shape, as large as the frame allows: a fixed crop would cut someone's
-    // face off in some photo. cqw/cqh are the frame's size (see MediaSlider).
+    // Every slide has the same 4:3 frame. Photos close to that shape fill it and lose only a strip of
+    // ground at the bottom, never a head or a side; the rest are shown whole on the frame's tint.
     const ratio = slide.width / slide.height;
+    const fills = ratio >= MIN_FILL_RATIO && ratio <= FRAME_RATIO;
     return (
-      <div className="flex h-full items-center justify-center lg:justify-start">
-        <div
-          className="relative overflow-hidden bg-primary-100 sm:rounded-2xl"
-          style={{ aspectRatio: ratio.toFixed(4), width: `min(100cqw, ${(ratio * 100).toFixed(2)}cqh)` }}
-        >
-          <Image
-            src={slide.src}
-            alt={slide.alt}
-            fill
-            sizes="(min-width: 1280px) 800px, (min-width: 1024px) 65vw, 100vw"
-            loading="lazy"
-            draggable={false}
-            className="object-cover"
-          />
-        </div>
-      </div>
+      <Image
+        src={slide.src}
+        alt={slide.alt}
+        fill
+        sizes="(min-width: 1280px) 690px, (min-width: 1024px) 56vw, 100vw"
+        loading="lazy"
+        draggable={false}
+        className={fills ? "object-cover object-top" : "object-contain"}
+      />
     );
   }
 
