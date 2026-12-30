@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/font/google", () => {
   const font = () => ({ variable: "font-var", className: "font-class" });
-  return { Comfortaa: font, Nunito_Sans: font };
+  return { Bitter: font, Nunito_Sans: font };
 });
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 

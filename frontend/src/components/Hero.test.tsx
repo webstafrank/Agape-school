@@ -1,45 +1,40 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { homeHero } from "@/content/home";
+import { heroMedia } from "@/content/photos";
 import { site } from "@/content/site";
-import { edgeContainerClass } from "@/lib/styles";
 import { Hero } from "./Hero";
 
 describe("Hero", () => {
-  it("lines its text up with the header's school name: the full-width row, not the centred content column", () => {
+  it("has one h1 that reads as the school's name and then its motto", () => {
     render(<Hero />);
-    const row = screen.getByRole("heading", { level: 1 }).closest("div.flex-1");
-    expect(row).not.toBeNull();
-    for (const cls of edgeContainerClass.split(" ")) expect(row!.classList).toContain(cls);
-    expect(row!.className).not.toMatch(/max-w-/);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${site.name} ${site.motto}`);
   });
 
-  it("keeps the school name on one line at every width", () => {
+  it("shows the school's photo in full colour, described, loaded first, with no text or tint over it", () => {
     render(<Hero />);
-    const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1).toHaveTextContent(site.name);
-    expect(h1.className).toContain("whitespace-nowrap");
-    // Fixed rem steps (text-4xl...) overflow a phone on one line; the size has to follow the viewport.
-    expect(h1.className).not.toMatch(/(^|\s)(sm:|md:|lg:)?text-(4xl|5xl|6xl)(\s|$)/);
-    expect(h1.className).toMatch(/text-\[[\d.]+vw\]/);
+    const img = screen.getByRole("img", { name: heroMedia.photo.alt });
+    expect(img).toHaveAttribute("loading", "eager");
+    expect(img).toHaveAttribute("fetchpriority", "high");
+    const media = img.closest(".isolate")!;
+    expect(media).not.toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect(media.querySelector('[class*="bg-primary-950"]')).toBeNull();
   });
 
-  it("shows the frameless crest on the right from lg, decorative so the name is not read twice", () => {
+  it("puts the photo first on phones and beside the text from lg, whatever the markup order", () => {
     render(<Hero />);
-    const crest = screen.getByTestId("hero-crest");
-    expect(crest).toHaveAttribute("src", site.heroCrest.src);
-    expect(crest).toHaveAttribute("alt", "");
-    expect(crest).toHaveAttribute("width", String(site.heroCrest.width));
-    expect(crest).toHaveAttribute("height", String(site.heroCrest.height));
-    // A transparent-background image: never the boxed JPG the header uses.
-    expect(site.heroCrest.src).not.toContain("agapelogo.jpg");
-    expect(site.heroCrest.src).toMatch(/\.png$/);
-    // Every white part of the crest is transparent too (owner decision), not just the outer box.
-    expect(site.heroCrest.src).toContain("co_white,e_make_transparent");
-    // Hidden on small screens, after the text in the same row.
-    const wrap = crest.parentElement!;
-    expect(wrap.className).toMatch(/\bhidden\b/);
-    expect(wrap.className).toContain("lg:block");
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.compareDocumentPosition(crest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const media = screen.getByRole("img").closest(".isolate")!;
+    const text = screen.getByRole("heading", { level: 1 }).parentElement!;
+    expect(media.className).toMatch(/(^|\s)order-1(\s|$)/);
+    expect(text.className).toMatch(/(^|\s)order-2(\s|$)/);
+    for (const el of [media, text]) expect(el.className).toContain("lg:order-none");
+    // The Pause button lives in the media block, so it must come after the links in tab order.
+    expect(text.compareDocumentPosition(media) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("offers the main action first", () => {
+    render(<Hero />);
+    const links = within(screen.getByRole("region")).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([homeHero.primaryCta.href, homeHero.secondaryCta.href]);
   });
 });

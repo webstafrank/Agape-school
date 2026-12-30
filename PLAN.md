@@ -112,6 +112,12 @@ M-Pesa code / cheque) with numbered receipts; no parent role yet.
 Later (not scheduled): M-Pesa Daraja C2B auto-import + reconciliation, parent role,
 SMS/email fee reminders, per-category budgets.
 
+## Phase 5b — Redesign (owner decision 2026-12-30: photo-led desktop, app-style phones)
+
+- [x] Public website: split photo headers, light header bar, phone tab bar and full-screen menu, justified gallery
+      — page photos are frames of the school's own published clips (`frontend/src/content/photos.ts`); if a clip is taken down, remove its stills there too.
+- [ ] Portals: desktop layout and app-style phone layout (no website footer), separate PR
+
 ## Phase 6 — Deploy
 
 - [x] Deploy readiness: fail-closed production settings, Docker image + compose, per-account
@@ -136,7 +142,8 @@ Security, before launch (audit 2026-12-25), one PR each, in this order:
 
 Speed and correctness:
 
-- [ ] Smaller home hero video (8.3 MB today, phones included)
+- [x] Smaller home hero video (8.3 MB today, phones included)
+      — 2026-12-30: 0.3 MB; Cloudinary cuts the same clip to its lakeside scene (`frontend/src/content/home.ts`).
 - [ ] Issue invoices without ~36 queries per student
 - [ ] Admin Users list pages past 500 rows instead of cutting silently
 

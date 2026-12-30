@@ -17,13 +17,33 @@ import { admissions } from "./admissions";
 import { contact } from "./contact";
 import { gallery } from "./gallery";
 import { news } from "./news";
+import type { PortalIconName } from "@/lib/portalIcons";
 import { mainNav, type NavLink } from "./site";
 
 /** Menu wording that isn't a page's own heading. */
 export const menuCopy = {
   /** Accessible name of a page's topics button and list, e.g. "About topics". */
   topicsLabel: (page: string) => `${page} topics`,
+  /** The phone tab bar (screen readers) and its last button, which opens the full menu. */
+  tabBarLabel: "Quick links",
+  tabMenu: "Menu",
+  /** Heading of the call / email row at the foot of the phone menu. */
+  talkToUs: "Talk to us",
+  call: "Call",
+  email: "Email",
 };
+
+/**
+ * The phone tab bar: the pages parents open most, one thumb-tap away. Every other page is in the
+ * Menu tab. `featured` is the site's main action and is drawn filled. Four links at most: with the
+ * Menu button that is five tabs, the most that keep a comfortable width on a 320px phone.
+ */
+export const tabBar: (NavLink & { icon: PortalIconName; featured?: boolean })[] = [
+  { label: "Home", href: "/", icon: "home" },
+  { label: "Academics", href: "/academics", icon: "layers" },
+  { label: "Apply", href: "/admissions", icon: "pencil", featured: true },
+  { label: "Gallery", href: "/gallery", icon: "image" },
+];
 
 export type MenuItem = NavLink & {
   /** Links shown in this item's dropdown; absent for items with no topics. */

@@ -5,12 +5,13 @@
  * (CBC). The school must confirm learning areas, hours, and activities,
  * then set `draft: false`.
  *
- * Videos: each page's banner can carry one muted, looping clip (`video`). Upload it to Cloudinary,
+ * Videos: each section page can play one muted, looping clip over its photo (`video`). Upload it to Cloudinary,
  * paste the versioned URL, and use the frame at 1s as the poster (`so_1,q_auto,w_1280` and `.jpg`).
- * A page without a video shows the plain blue banner. Clips may show pupils but never name them.
+ * A page without a video shows its photo. Clips may show pupils but never name them.
  */
 
 import type { HeroVideo } from "@/lib/api";
+import { photos, type Photo } from "./photos";
 
 export type AcademicSection = {
   slug: "kindergarten" | "primary" | "junior-secondary";
@@ -25,15 +26,15 @@ export type AcademicSection = {
   activities: string[];
   /** The shape of a school day, in order: shown as a timeline under "A day at school". */
   dayMoments: { title: string; text: string }[];
-  /** Muted background clip for the page banner (optional). */
+  /** Leads the section's page and stands for it on cards. */
+  photo: Photo;
+  /** Muted clip that plays over the photo on the section's page (optional). */
   video?: HeroVideo;
 };
 
 export const academicsOverview = {
   draft: true,
   title: "Academics",
-  /** Muted background clip for the overview banner (optional; the school will supply one). */
-  video: undefined as HeroVideo | undefined,
   /** The overview banner's second button: jumps down to the three section cards. */
   sectionsJump: "Explore our sections",
   /** Copy shared by the three section pages (Kindergarten, Primary, Junior Secondary). */
@@ -81,6 +82,7 @@ export const academicsOverview = {
 export const academicSections: AcademicSection[] = [
   {
     slug: "kindergarten",
+    photo: photos.kindergarten,
     name: "Kindergarten",
     levels: "Pre-Primary 1–2",
     ages: "Ages 4–5",
@@ -117,6 +119,7 @@ export const academicSections: AcademicSection[] = [
   },
   {
     slug: "primary",
+    photo: photos.primary,
     name: "Primary",
     levels: "Grades 1–6",
     ages: "Ages 6–11",
@@ -155,6 +158,7 @@ export const academicSections: AcademicSection[] = [
   },
   {
     slug: "junior-secondary",
+    photo: photos.juniorSecondary,
     name: "Junior Secondary",
     levels: "Grades 7–9",
     ages: "Ages 12–14",

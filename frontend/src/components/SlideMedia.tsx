@@ -7,23 +7,27 @@ const placeholderTone: Record<"primary" | "accent" | "deep", string> = {
   deep: "from-primary-950 via-primary-800 to-accent-700",
 };
 
-/** Renders one slide's media, filling its (relatively positioned) parent. */
+/** Every slide has this height; its width follows from its own shape. */
+const heightClass = "h-52 sm:h-80 lg:h-[26rem]";
+const boxClass = `relative ${heightClass} overflow-hidden rounded-2xl bg-primary-100`;
+
+/** One slide's photo or clip at the strip's height and its own width, so nothing is cropped. */
 export function SlideMedia({ slide }: { slide: Slide }) {
   if (slide.kind === "image") {
+    const ratio = slide.width / slide.height;
+    const px = (height: number) => `${Math.round(ratio * height)}px`;
     return (
-      <Image
-        src={slide.src}
-        alt={slide.alt}
-        fill
-        // Slider spans the content width (max 72rem) with side padding.
-        sizes="(min-width: 1200px) 1104px, calc(100vw - 2rem)"
-        loading="lazy"
-        draggable={false}
-        // The slider is wide (up to 21:9), so most photos get cropped top and
-        // bottom. Faces sit in the upper part of group photos; a centre crop cut
-        // them off, so bias the crop toward the top.
-        className="object-cover object-[50%_20%]"
-      />
+      <div className={boxClass} style={{ aspectRatio: ratio.toFixed(4) }}>
+        <Image
+          src={slide.src}
+          alt={slide.alt}
+          fill
+          sizes={`(min-width: 1024px) ${px(416)}, (min-width: 640px) ${px(320)}, ${px(208)}`}
+          loading="lazy"
+          draggable={false}
+          className="object-cover"
+        />
+      </div>
     );
   }
 
@@ -31,7 +35,7 @@ export function SlideMedia({ slide }: { slide: Slide }) {
     // Lazy (preload="none"), never autoplays, muted by default.
     return (
       <video
-        className="h-full w-full bg-primary-950 object-cover"
+        className={`${heightClass} aspect-video rounded-2xl bg-primary-950 object-contain`}
         src={slide.src}
         poster={slide.poster}
         aria-label={slide.alt}
@@ -46,7 +50,7 @@ export function SlideMedia({ slide }: { slide: Slide }) {
   return (
     <div
       aria-hidden="true"
-      className={`flex h-full w-full items-center justify-center bg-gradient-to-br ${placeholderTone[slide.tone]}`}
+      className={`${boxClass} flex aspect-[4/3] items-center justify-center bg-gradient-to-br ${placeholderTone[slide.tone]}`}
     >
       <svg viewBox="0 0 24 24" className="h-16 w-16 text-ink-inverse/40 sm:h-24 sm:w-24" fill="none" stroke="currentColor" strokeWidth={1.5}>
         <rect x="3" y="5" width="18" height="14" rx="2" />

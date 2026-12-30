@@ -42,7 +42,7 @@ export default async function PostPage({ params }: Props) {
   return (
     <>
       <PageHeader title={post.title} lead={post.summary} eyebrow={post.kind === "event" ? "Event" : "News"}>
-        <p className="mt-6 text-sm text-primary-200">
+        <p className="mt-6 text-sm text-ink-muted">
           Posted <time dateTime={post.published_at}>{formatDate(post.published_at)}</time>
         </p>
       </PageHeader>

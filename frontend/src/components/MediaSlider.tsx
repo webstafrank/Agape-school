@@ -1,20 +1,9 @@
 "use client";
 
-import { AnimatePresence, m, useReducedMotion, type PanInfo } from "framer-motion";
-import { useCallback, useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Slide } from "@/content/slides";
 import { SlideMedia } from "./SlideMedia";
-import { MotionProvider } from "./MotionProvider";
-
-const SWIPE_DISTANCE = 60; // px
-const SWIPE_VELOCITY = 400; // px/s
-
-/** Decides what a horizontal drag means: -1 = previous, 1 = next, 0 = stay. */
-export function swipeDirection(offsetX: number, velocityX: number): -1 | 0 | 1 {
-  if (offsetX < -SWIPE_DISTANCE || velocityX < -SWIPE_VELOCITY) return 1;
-  if (offsetX > SWIPE_DISTANCE || velocityX > SWIPE_VELOCITY) return -1;
-  return 0;
-}
 
 type MediaSliderProps = {
   slides: Slide[];
@@ -32,165 +21,165 @@ function useHydrated() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
-/** How long each slide shows before the slideshow moves on by itself. */
+/** How long before the slideshow moves on by itself. */
 export const SLIDE_INTERVAL_MS = 5000;
 
+const controlClass =
+  "h-11 w-11 items-center justify-center rounded-full border border-surface-border text-primary-800 hover:bg-surface-muted";
+
+/**
+ * A filmstrip: photos side by side at one height, each at its own width, so nobody is cut out and no
+ * photo needs filler around it whatever shape an admin uploads. It bleeds to both edges of the screen,
+ * scrolls natively (swipe, trackpad), and also moves by itself, by buttons, dots and arrow keys.
+ * The section around it must clip sideways overflow (see LifeAtAgape).
+ */
 export function MediaSlider({ slides, label, intervalMs = SLIDE_INTERVAL_MS }: MediaSliderProps) {
   // The server can't know the motion preference, so ignore it until hydrated.
   const hydrated = useHydrated();
   const prefersReduced = useReducedMotion() ?? false;
   const reduce = hydrated && prefersReduced;
-  const [[index, direction], setPosition] = useState<[number, number]>([0, 0]);
+  const [index, setIndex] = useState(0);
   // "auto" = play unless the user prefers reduced motion; buttons override it.
   const [mode, setMode] = useState<PlayMode>("auto");
   const [held, setHeld] = useState(false); // hover / focus / touch
+  const strip = useRef<HTMLDivElement>(null);
+  /** True while the visitor scrolls the strip by hand: then the position decides the slide, not the reverse. */
+  const byHand = useRef(false);
 
   const count = slides.length;
   const autoplay = count > 1 && (mode === "playing" || (mode === "auto" && !reduce));
   const advancing = autoplay && !held;
 
-  const go = useCallback(
-    (step: number) => setPosition(([i]) => [(i + step + count) % count, step]),
-    [count],
+  const goTo = useCallback(
+    (target: number) => {
+      const next = (target + count) % count;
+      const el = strip.current;
+      byHand.current = false;
+      setIndex(next);
+      if (!el) return;
+      // Scrolls the strip only, never the page.
+      const offset = (el.children[next] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft;
+      el.scrollTo?.({ left: offset, behavior: reduce ? "auto" : "smooth" });
+    },
+    [count, reduce],
   );
-  const goTo = (target: number) => setPosition(([i]) => [target, target > i ? 1 : -1]);
 
   useEffect(() => {
     if (!advancing) return;
-    const id = window.setInterval(() => go(1), intervalMs);
+    const id = window.setInterval(() => goTo(index + 1), intervalMs);
     return () => window.clearInterval(id);
-  }, [advancing, go, intervalMs, index]);
+  }, [advancing, goTo, intervalMs, index]);
 
   if (count === 0) return null;
-  const slide = slides[index];
+
+  const onScroll = () => {
+    const el = strip.current;
+    if (!el || !byHand.current) return;
+    const items = [...el.children] as HTMLElement[];
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    const distance = (i: number) => Math.abs(items[i].offsetLeft - items[0].offsetLeft - el.scrollLeft);
+    setIndex(atEnd ? count - 1 : items.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0));
+  };
+  const startByHand = () => {
+    byHand.current = true;
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "ArrowRight") go(1);
-    else if (e.key === "ArrowLeft") go(-1);
+    if (e.key === "ArrowRight") goTo(index + 1);
+    else if (e.key === "ArrowLeft") goTo(index - 1);
     else return;
     e.preventDefault();
   };
 
-  const onDragEnd = (_: unknown, info: PanInfo) => {
-    const step = swipeDirection(info.offset.x, info.velocity.x);
-    if (step) go(step);
-  };
-
-  // Reduced motion: plain crossfade, no sliding.
-  const offset = reduce ? 0 : 60;
-  const variants = {
-    enter: (dir: number) => ({ x: dir * offset, opacity: 0 }),
-    center: { x: 0, opacity: 1 },
-    exit: (dir: number) => ({ x: dir * -offset, opacity: 0 }),
-  };
-
   return (
-    <MotionProvider>
-      <section
-        aria-roledescription="carousel"
-        aria-label={label}
-        className="relative"
-        onMouseEnter={() => setHeld(true)}
-        onMouseLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
-        }}
-        onTouchStart={() => setHeld(true)}
-        onTouchEnd={() => setHeld(false)}
-        onKeyDown={onKeyDown}
-      >
-        <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-primary-950 shadow-xl sm:aspect-video lg:aspect-21/9">
-          <AnimatePresence initial={false} custom={direction}>
-            <m.div
-              key={index}
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`${index + 1} of ${count}`}
-              className="absolute inset-0 touch-pan-y"
-              custom={direction}
-              variants={variants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={reduce ? { duration: 0.2 } : { duration: 0.5, ease: "easeOut" }}
-              drag={count > 1 ? "x" : false}
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.2}
-              onDragEnd={onDragEnd}
-            >
+    <section
+      aria-roledescription="carousel"
+      aria-label={label}
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
+      }}
+      onTouchStart={() => setHeld(true)}
+      onTouchEnd={() => setHeld(false)}
+      onKeyDown={onKeyDown}
+    >
+      <div data-focus-inset>
+        <div
+          ref={strip}
+          // Focusable, so the strip can be scrolled from the keyboard.
+          tabIndex={count > 1 ? 0 : undefined}
+          role="group"
+          aria-label={label}
+          onScroll={onScroll}
+          onWheel={startByHand}
+          onTouchMove={startByHand}
+          onPointerDown={startByHand}
+          className="relative mx-[calc(50%-50vw)] flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto px-[calc(50vw-50%)] py-1 [scrollbar-width:none] sm:snap-none sm:gap-5"
+        >
+          {slides.map((slide, i) => (
+            <figure key={i} role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${count}`} className="flex shrink-0 snap-start flex-col">
               <SlideMedia slide={slide} />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-primary-950/85 to-transparent px-5 pb-5 pt-16 sm:px-8 sm:pb-7">
-                <p className="font-display text-xl font-semibold text-ink-inverse sm:text-2xl">{slide.caption}</p>
-              </div>
-            </m.div>
-          </AnimatePresence>
-
-          {count > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => go(-1)}
-                aria-label="Previous slide"
-                className="absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-surface/85 p-2 text-primary-900 shadow hover:bg-surface sm:block"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => go(1)}
-                aria-label="Next slide"
-                className="absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-surface/85 p-2 text-primary-900 shadow hover:bg-surface sm:block"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </button>
-            </>
-          )}
+              {/* w-0 min-w-full: a long caption wraps under its photo instead of widening it. */}
+              <figcaption className="mt-3 w-0 min-w-full font-display text-lg font-semibold leading-snug text-primary-900 lg:mt-4 lg:text-xl">
+                {slide.caption}
+              </figcaption>
+            </figure>
+          ))}
         </div>
+      </div>
 
-        {count > 1 && (
-          <div className="mt-4 flex items-center justify-center gap-4">
+      {count > 1 && (
+        <div className="mt-4 flex items-center justify-between gap-3 lg:mt-6">
+          <ul className="-ml-2.5 flex min-w-0 flex-1 items-center">
+            {slides.map((s, i) => (
+              <li key={i} className="min-w-0 max-w-11 flex-1">
+                <button
+                  type="button"
+                  onClick={() => goTo(i)}
+                  aria-label={`Go to slide ${i + 1}: ${s.caption}`}
+                  aria-current={i === index ? "true" : undefined}
+                  className="flex h-11 w-full items-center justify-center"
+                >
+                  <span
+                    className={`block h-2.5 rounded-full transition-all motion-reduce:transition-none ${
+                      i === index ? "w-6 bg-primary-700" : "w-2.5 bg-primary-300 hover:bg-primary-400"
+                    }`}
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex shrink-0 gap-2">
             <button
               type="button"
               onClick={() => setMode(autoplay ? "paused" : "playing")}
               aria-label={autoplay ? "Pause slideshow" : "Play slideshow"}
-              className="rounded-full border border-surface-border p-2 text-primary-800 hover:bg-surface-muted"
+              className={`flex ${controlClass}`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                 {autoplay ? <path d="M7 5h3v14H7zM14 5h3v14h-3z" /> : <path d="M8 5v14l11-7z" />}
               </svg>
             </button>
-            <ul className="flex items-center gap-1">
-              {slides.map((s, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => goTo(i)}
-                    aria-label={`Go to slide ${i + 1}: ${s.caption}`}
-                    aria-current={i === index ? "true" : undefined}
-                    className="flex h-8 w-8 items-center justify-center"
-                  >
-                    <span
-                      className={`block h-2.5 rounded-full transition-all ${
-                        i === index ? "w-6 bg-primary-700" : "w-2.5 bg-surface-border hover:bg-primary-300"
-                      }`}
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <button type="button" onClick={() => goTo(index - 1)} aria-label="Previous slide" className={`hidden sm:flex ${controlClass}`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <button type="button" onClick={() => goTo(index + 1)} aria-label="Next slide" className={`hidden sm:flex ${controlClass}`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Announce changes only when the user drives them (WAI carousel pattern). */}
-        <p className="sr-only" aria-live={advancing ? "off" : "polite"} aria-atomic="true" data-testid="slide-status">
-          Slide {index + 1} of {count}: {slide.caption}
-        </p>
-      </section>
-    </MotionProvider>
+      {/* Announce changes only when the user drives them (WAI carousel pattern). */}
+      <p className="sr-only" aria-live={advancing ? "off" : "polite"} aria-atomic="true" data-testid="slide-status">
+        Slide {index + 1} of {count}: {slides[index].caption}
+      </p>
+    </section>
   );
 }

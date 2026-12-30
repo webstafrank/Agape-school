@@ -40,7 +40,7 @@ export function StudentResults() {
                   id="results-term"
                   value={current.term}
                   onChange={(e) => setSelected(Number(e.target.value))}
-                  className="mt-1 rounded-lg border border-surface-border bg-surface px-3 py-2 text-ink shadow-sm"
+                  className="mt-1 rounded-lg border border-surface-field bg-surface px-3 py-2 text-ink shadow-sm"
                 >
                   {terms.map((t) => (
                     <option key={t.term} value={t.term}>

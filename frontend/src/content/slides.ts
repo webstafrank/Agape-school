@@ -6,6 +6,8 @@
  * children without parental consent.
  */
 
+import { photos } from "./photos";
+
 export type ImageSlide = {
   kind: "image";
   src: string;
@@ -24,7 +26,7 @@ export type VideoSlide = {
   caption: string;
 };
 
-/** Brand-colored stand-in until real photos are uploaded. */
+/** Brand-colored stand-in for a slide with no photo yet. */
 export type PlaceholderSlide = {
   kind: "placeholder";
   caption: string;
@@ -36,15 +38,18 @@ export type Slide = ImageSlide | VideoSlide | PlaceholderSlide;
 export const lifeAtAgape = {
   heading: "Life at Agape",
   lead: "A glimpse of learning, play, and community across our three sections.",
+  link: { label: "See the gallery", href: "/gallery" },
   /**
    * Fallback only: the slider shows admin-approved gallery photos from the API
-   * (see src/lib/slides.ts). These appear when there are none, or the API is down.
+   * (see src/lib/slides.ts). These stills from the school's own
+   * clips appear when there are none, or the API is down.
    */
-  slides: [
-    { kind: "placeholder", caption: "Joyful early learning in Kindergarten", tone: "accent" },
-    { kind: "placeholder", caption: "Bright classrooms that inspire curiosity", tone: "primary" },
-    { kind: "placeholder", caption: "Sports, games, and teamwork", tone: "deep" },
-    { kind: "placeholder", caption: "Creative arts and music", tone: "accent" },
-    { kind: "placeholder", caption: "A caring school community", tone: "primary" },
-  ] satisfies Slide[] as Slide[],
+  slides: [photos.assembly, photos.football, photos.lakeside, photos.primary].map((photo, i) => ({
+    kind: "image" as const,
+    src: photo.src,
+    alt: photo.alt,
+    caption: ["The whole school at assembly", "Our football team", "Lining up on the field", "Scouts at camp"][i],
+    width: 1600,
+    height: 900,
+  })) satisfies Slide[] as Slide[],
 };

@@ -64,7 +64,7 @@ function ClassOptIns({ students, items, onChanged }: { students: FinanceStudent[
             id="optin-class"
             value={cls.id}
             onChange={(e) => setClassId(Number(e.target.value))}
-            className="mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto"
+            className="mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto"
           >
             {classes.map((c) => (
               <option key={c.id} value={c.id}>

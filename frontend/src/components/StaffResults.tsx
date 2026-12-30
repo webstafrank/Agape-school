@@ -16,7 +16,7 @@ const gridCopy = staffPortal.grid;
 const loadSetup = () => Promise.all([getSchoolProfile(), getTerms()]);
 
 const selectClass =
-  "mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto";
+  "mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto";
 
 type Assignments = NonNullable<Awaited<ReturnType<typeof getSchoolProfile>>["assignments"]>;
 type Terms = Awaited<ReturnType<typeof getTerms>>;

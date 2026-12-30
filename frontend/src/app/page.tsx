@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { AdmissionsCta } from "@/components/AdmissionsCta";
 import { Hero } from "@/components/Hero";
 import { LifeAtAgape } from "@/components/LifeAtAgape";
+import { MeaningOfAgape } from "@/components/MeaningOfAgape";
 import { SectionsIntro } from "@/components/SectionsIntro";
 import { homeHero } from "@/content/home";
+import { photos } from "@/content/photos";
 import { lifeAtAgape } from "@/content/slides";
 import { getGallery, type GalleryItem } from "@/lib/api";
 import { homeSlides } from "@/lib/slides";
@@ -31,10 +33,11 @@ export default async function Home() {
   return (
     <>
       {/* Always the school's own hero clip (owner decision); admin-chosen hero clips are not used here. */}
-      <Hero videos={[homeHero.video]} />
-      <LifeAtAgape slides={slides} />
+      <Hero video={homeHero.video} />
       <SectionsIntro />
-      <AdmissionsCta joinPrevious />
+      <MeaningOfAgape />
+      <LifeAtAgape slides={slides} />
+      <AdmissionsCta photo={photos.graduates} />
     </>
   );
 }

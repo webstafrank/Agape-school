@@ -11,19 +11,6 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      // Hero background glows: slow drift on the compositor (transform only), so
-      // the large blurred shapes are painted once and never cost main-thread time.
-      keyframes: {
-        "drift-a": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(-30px, 20px)" } },
-        "drift-b": { "0%, 100%": { transform: "translate(0, 0)" }, "50%": { transform: "translate(25px, -15px)" } },
-        // Hero "scroll down" cue: a gentle bob, transform only.
-        "scroll-cue": { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(6px)" } },
-      },
-      animation: {
-        "drift-a": "drift-a 14s ease-in-out infinite",
-        "drift-b": "drift-b 18s ease-in-out infinite",
-        "scroll-cue": "scroll-cue 2.2s ease-in-out infinite",
-      },
       colors: {
         // Deep, trustworthy blue — headers, primary buttons, links.
         primary: {
@@ -57,6 +44,8 @@ const config: Config = {
           DEFAULT: "#fffdf8",
           muted: "#f7f3ea",
           border: "#e7e0d0",
+          // Edges of form fields: at least 3:1 on every surface (WCAG 1.4.11).
+          field: "#857d69",
         },
         ink: {
           DEFAULT: "#1c2433",
@@ -69,8 +58,10 @@ const config: Config = {
         display: ["var(--font-display)", "system-ui", "sans-serif"],
         sans: ["var(--font-body)", "system-ui", "sans-serif"],
       },
+      // The slab display face is wide; the default tight (-0.025em) makes its serifs touch.
+      letterSpacing: { tight: "-0.012em" },
       maxWidth: {
-        content: "72rem",
+        content: "80rem",
       },
     },
   },

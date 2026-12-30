@@ -30,7 +30,7 @@ export default async function GalleryPage() {
 
   return (
     <>
-      <PageHeader title={gallery.title} lead={gallery.lead} eyebrow="Life at Agape" />
+      <PageHeader title={gallery.title} lead={gallery.lead} />
       {items === null ? (
         <Section label={gallery.title}>
           <EmptyState role="alert">{gallery.unavailable}</EmptyState>
@@ -54,37 +54,37 @@ function GallerySections({ items }: { items: GalleryItem[] }) {
           {photos.length === 0 ? (
             <EmptyState>{gallery.photos.empty}</EmptyState>
           ) : (
-            <ul className={`grid ${gridGapClass} sm:grid-cols-2 lg:grid-cols-3`}>
-              {photos.map((photo, i) => (
-                <li key={photo.id}>
-                  <Reveal delay={(i % 3) * 0.08} className="h-full">
-                    <GalleryPhoto photo={photo} />
-                  </Reveal>
-                </li>
+            // Rows that fill the width with every photo at its own shape: nobody is cropped out, and
+            // no column is left short when there are only a few photos.
+            <ul className="flex flex-col gap-8 sm:flex-row sm:flex-wrap sm:gap-x-6 lg:gap-x-8 lg:gap-y-10">
+              {photos.map((photo) => (
+                <GalleryPhoto key={photo.id} photo={photo} />
               ))}
             </ul>
           )}
         </div>
+        {/* One line, not an empty section; it keeps the id the "Videos" menu link points at. */}
+        {videos.length === 0 && (
+          <p id={gallery.videos.id} className="mt-14 border-t border-surface-border pt-6 text-lg text-ink-muted">
+            {gallery.videos.empty}
+          </p>
+        )}
       </Section>
 
-      <Section labelledBy={gallery.videos.id} tone="muted">
-        <SectionHeading id={gallery.videos.id} title={gallery.videos.heading} />
-        <div className={headingGapClass}>
-          {videos.length === 0 ? (
-            <EmptyState>{gallery.videos.empty}</EmptyState>
-          ) : (
-            <ul className={`grid ${gridGapClass} md:grid-cols-2`}>
-              {videos.map((video, i) => (
-                <li key={video.id}>
-                  <Reveal delay={(i % 2) * 0.08} className="h-full">
-                    <GalleryVideo video={video} />
-                  </Reveal>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Section>
+      {videos.length > 0 && (
+        <Section labelledBy={gallery.videos.id} tone="muted">
+          <SectionHeading id={gallery.videos.id} title={gallery.videos.heading} />
+          <ul className={`${headingGapClass} grid ${gridGapClass} md:grid-cols-2`}>
+            {videos.map((video, i) => (
+              <li key={video.id}>
+                <Reveal delay={(i % 2) * 0.08} className="h-full">
+                  <GalleryVideo video={video} />
+                </Reveal>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <AdmissionsCta />
     </>

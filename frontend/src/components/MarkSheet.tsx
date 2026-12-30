@@ -165,7 +165,7 @@ export function MarkSheet({
                   aria-label={`Score for ${s.name}`}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? `row-error-${s.id}` : undefined}
-                  className="w-full rounded-lg border border-surface-border bg-surface px-3 py-2 text-right tabular-nums text-ink shadow-sm focus:border-primary-500 disabled:bg-surface-muted aria-[invalid=true]:border-accent-700"
+                  className="w-full rounded-lg border border-surface-field bg-surface px-3 py-2 text-right tabular-nums text-ink shadow-sm focus:border-primary-500 disabled:bg-surface-muted aria-[invalid=true]:border-accent-700"
                 />
                 <span className="text-center">
                   {saved && !isChanged ? <LevelBadge level={saved.level} label={saved.level_label} /> : <span aria-hidden="true">—</span>}
@@ -178,7 +178,7 @@ export function MarkSheet({
                   onChange={(e) => update(s.id, { comment: e.target.value })}
                   aria-label={`Comment for ${s.name}`}
                   placeholder={copy.comment}
-                  className="col-span-3 w-full rounded-lg border border-surface-border bg-surface px-3 py-2 text-ink shadow-sm focus:border-primary-500 disabled:bg-surface-muted md:col-span-1"
+                  className="col-span-3 w-full rounded-lg border border-surface-field bg-surface px-3 py-2 text-ink shadow-sm focus:border-primary-500 disabled:bg-surface-muted md:col-span-1"
                 />
                 {error && (
                   <p id={`row-error-${s.id}`} className="col-span-3 text-sm font-semibold text-accent-800 md:col-span-4">

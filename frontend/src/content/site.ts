@@ -12,10 +12,9 @@ export const site = {
   name: "Sindo Agape Education Center",
   shortName: "Agape",
   /**
-   * The school crest, shown top left in the header: the same fully transparent crest as the hero
-   * (green line art only, every white part transparent, same co_white,e_make_transparent:40 step),
-   * so the navy bar and the hero video show through it. Cloudinary scales it to 144px tall (3x the
-   * 48px it is shown at) and picks the format (f_auto: WebP/AVIF keep the transparency).
+   * The school crest, shown top left in the header on a light bar, where its green line art is
+   * readable. Cloudinary makes the white parts transparent, scales it to 144px tall (3x the 48px it
+   * is shown at) and picks the format (f_auto: WebP/AVIF keep the transparency).
    * width/height are the delivered size, so the browser reserves the right box before it loads.
    */
   logo: {
@@ -23,18 +22,8 @@ export const site = {
     width: 190,
     height: 144,
   },
-  /**
-   * The crest shown large on the right of the home hero: only its green line art, with every white
-   * part (outside and inside) transparent, so the navy shows through (owner decision). Cloudinary
-   * makes the white transparent (co_white,e_make_transparent:40; 40 is the tolerance: at 20, ~5k
-   * off-white edge pixels stayed as speckles, at 40 none do), scales it to 1280px wide (2x the 640px it is shown at) and
-   * picks the format (f_auto: WebP/AVIF keep the transparency). height is its height at that width.
-   */
-  heroCrest: {
-    src: "https://res.cloudinary.com/njy6wgkg/image/upload/co_white,e_make_transparent:40/f_auto,q_auto,w_1280/v1797234724/agape-crest-transparent.png",
-    width: 1280,
-    height: 971,
-  },
+  /** The name beside the crest in the header, on two lines. Together it reads as `name`. */
+  wordmark: ["Sindo Agape", "Education Center"],
   motto: "Your future is here.",
   description:
     "Sindo Agape Education Center — Kindergarten, Primary, and Junior Secondary. Your future is here.",

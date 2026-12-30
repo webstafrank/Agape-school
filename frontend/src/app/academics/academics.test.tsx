@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { academicSections, academicsOverview, getAcademicSection } from "@/content/academics";
+import { academicSections } from "@/content/academics";
+import { photos } from "@/content/photos";
 import SectionPage, { dynamicParams, generateMetadata, generateStaticParams } from "./[section]/page";
 import AcademicsPage from "./page";
 
@@ -28,13 +29,11 @@ describe("Academics overview", () => {
     }
   });
 
-  it("has the same tall banner as the section pages, with no video until the school supplies one", () => {
+  it("leads with a school photo, and each section row shows that section's photo", () => {
     render(<AcademicsPage />);
-    expect(academicsOverview.video).toBeUndefined();
-    expect(banner()).toHaveClass("min-h-[30rem]");
-    expect(banner().querySelector("video")).toBeNull();
-    expect(within(banner()).getByRole("link", { name: "Explore our sections" })).toHaveAttribute("href", "#sections");
-    expect(document.getElementById("sections")).toContainElement(screen.getByRole("heading", { name: "Our three sections" }));
+    expect(within(banner()).getByRole("img", { name: photos.graduates.alt })).toBeInTheDocument();
+    const list = document.getElementById("sections")!;
+    for (const s of academicSections) expect(within(list).getByRole("img", { name: s.photo.alt })).toBeInTheDocument();
   });
 
   it("marks Overview as current in the academics tabs", () => {
@@ -110,9 +109,9 @@ describe("Academic section pages", () => {
     });
     expect(clip).toHaveAttribute("src", `https://res.cloudinary.com/njy6wgkg/video/upload/${file}`);
     expect(clip.muted).toBe(true);
-    // Decorative layer, with the page-header tint (flat 75% until the text column is narrow enough).
-    const layer = clip.closest('[aria-hidden="true"]')!;
-    expect(layer.querySelector(".bg-primary-950\\/75")).not.toBeNull();
+    // Decorative layer over the described photo, which stays in place if the clip never plays.
+    expect(clip.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(clip).not.toHaveAttribute("poster"); // the photo is already there; don't fetch it twice
     // WCAG 2.2.2: once it plays, the moving banner can be paused.
     fireEvent.playing(clip);
     expect(await within(banner()).findByRole("button", { name: "Pause video" })).toBeInTheDocument();
@@ -120,7 +119,10 @@ describe("Academic section pages", () => {
 
   it.each(clips)("names no %s video in the server HTML (it loads only after the page)", async (slug, file) => {
     const html = renderToString(await SectionPage(params(slug)));
-    expect(html).not.toContain(file.split("/")[1].replace(".mp4", ""));
+    expect(html).not.toContain(".mp4");
+    expect(html).not.toContain("<video");
+    // The photo, though, is in the server HTML: it is what the visitor sees first.
+    expect(html).toContain(file.split("/")[1].replace(".mp4", ".jpg"));
   });
 
   it("every section page has a clip with a poster from the same upload", () => {

@@ -29,7 +29,7 @@ import { ReportStat } from "./ReportStat";
 import { TermPicker } from "./TermPicker";
 
 const copy = financeReports.balance;
-const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm";
+const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm";
 const label = "block text-sm font-bold text-primary-900";
 const plain = (amount: string) => formatPlain(toCents(amount));
 const loadTerms = () => financeApi.terms();

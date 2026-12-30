@@ -22,6 +22,8 @@ export const admissions = {
   form: {
     id: "enquiry",
     heading: "Admissions enquiry",
+    /** Beside the form, above the phone number. */
+    preferCall: "Prefer to talk? Call the school office.",
     // Button in the page header that jumps down to the form.
     jumpLabel: "Send an enquiry",
     intro: "Fields marked * are required. We only ask for your child's first name.",
@@ -35,7 +37,7 @@ export const admissions = {
       email: { label: "Email", hint: "Optional. Add it if you'd like a written reply." },
       child_first_name: { label: "Child's first name", hint: "First name only. We don't need the surname yet." },
       grade: { label: "Grade applying for", hint: "The grade your child would join.", placeholder: "Select a grade" },
-      start_term: { label: "Preferred start", hint: "Optional. The term or month you'd like your child to start.", placeholder: "e.g. January 2027" },
+      start_term: { label: "Preferred start", hint: "Optional. A term or month.", placeholder: "e.g. January 2027" },
       message: { label: "Message", hint: "Optional. Questions about fees, transport, or anything we should know." },
     },
   },

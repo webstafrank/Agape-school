@@ -27,7 +27,7 @@ export function TermPicker({
         id={id}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto"
+        className="mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm sm:w-auto"
       >
         {sortTerms(terms)
           .reverse()

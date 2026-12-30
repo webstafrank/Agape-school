@@ -17,7 +17,7 @@ import { TermPicker } from "./TermPicker";
 type StatusFilter = keyof typeof copy.statuses;
 
 const loadTerms = () => financeApi.terms();
-const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 py-2.5 text-ink shadow-sm";
+const field = "mt-1 min-h-11 w-full rounded-lg border border-surface-field bg-surface px-3 py-2.5 text-ink shadow-sm";
 
 /** Invoice list: term from ?term= (else the current term), then class, status and search filters. */
 export function InvoiceList() {

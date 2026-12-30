@@ -1,8 +1,8 @@
 import type { ImageSlide, Slide } from "@/content/slides";
 import type { GalleryItem } from "@/lib/api";
 
-/** The home slider shows at most this many photos (lowest sort order first). */
-export const MAX_HOME_SLIDES = 8;
+/** The home slider shows at most this many photos, lowest sort order first. Six keeps each dot a 44px tap target on a phone. */
+export const MAX_HOME_SLIDES = 6;
 
 /**
  * Turns admin-approved gallery photos into home-slider slides.

@@ -93,7 +93,7 @@ function Frame({ user, onLogout, children }: { user: User; onLogout: () => void;
         id={panelId}
         className={`${open ? "block" : "hidden"} border-b border-surface-border bg-surface-muted lg:block lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r print:hidden`}
       >
-        <div className="px-4 py-5 sm:px-6 lg:sticky lg:top-12 lg:px-5 lg:py-8">
+        <div className="px-4 py-5 sm:px-6 lg:sticky lg:top-16 lg:px-5 lg:py-8">
           <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 shadow-sm">
             <InitialsBadge name={name} />
             <div className="min-w-0">

@@ -23,13 +23,11 @@ export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps
   const topicsLabel = menuCopy.topicsLabel(item.label);
 
   return (
-    <li>
+    <li className="border-b border-surface-border">
       <div className="flex items-stretch gap-1">
         <Link
           href={item.href}
-          className={`block flex-1 rounded-md px-3 py-2 text-base font-semibold transition-colors ${
-            active ? "text-accent-300" : "text-primary-50 hover:bg-primary-800 hover:text-ink-inverse"
-          }`}
+          className={`flex min-h-14 flex-1 items-center font-display text-xl font-bold ${active ? "text-accent-700" : "text-primary-900"}`}
           aria-current={active ? "page" : undefined}
           onClick={onNavigate}
         >
@@ -37,7 +35,7 @@ export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps
         </Link>
         <button
           type="button"
-          className="flex w-11 shrink-0 items-center justify-center rounded-md text-primary-50 transition-colors hover:bg-primary-800 hover:text-ink-inverse"
+          className="flex w-14 shrink-0 items-center justify-center text-primary-700"
           aria-expanded={expanded}
           aria-controls={listId}
           aria-label={topicsLabel}
@@ -57,13 +55,13 @@ export function MobileNavGroup({ item, active, onNavigate }: MobileNavGroupProps
         id={listId}
         hidden={!expanded}
         aria-label={topicsLabel}
-        className="mb-1 ml-3 mt-1 border-l-2 border-primary-700 pl-3"
+        className="pb-3"
       >
         {item.topics.map((topic) => (
           <li key={topic.href}>
             <Link
               href={topic.href}
-              className="block rounded-md px-3 py-2 text-sm font-semibold text-primary-100 transition-colors hover:bg-primary-800 hover:text-ink-inverse"
+              className="flex min-h-11 items-center pl-4 font-semibold text-ink-muted hover:text-primary-800"
               onClick={onNavigate}
             >
               {topic.label}

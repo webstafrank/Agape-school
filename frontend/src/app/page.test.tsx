@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { homeHero } from "@/content/home";
+import { lifeAtAgape } from "@/content/slides";
 import { site } from "@/content/site";
 import type { GalleryItem } from "@/lib/api";
 import Home, { revalidate } from "./page";
@@ -89,24 +90,21 @@ describe("Home page", () => {
     expect(revalidate).toBe(60);
   });
 
-  it("falls back to placeholder slides when there are no photos or the API is down", async () => {
-    api.getGallery.mockResolvedValueOnce([]);
-    const { unmount } = render(await Home());
-    expect(within(slider()).getByText("Photo coming soon")).toBeInTheDocument();
-    unmount();
-
-    api.getGallery.mockRejectedValueOnce(new Error("network down"));
-    render(await Home());
-    expect(within(slider()).getByText("Photo coming soon")).toBeInTheDocument();
+  it("falls back to stills from the school's own clips when there are no photos or the API is down", async () => {
+    const first = lifeAtAgape.slides[0];
+    if (first.kind !== "image") throw new Error("the fallback must be real photos, not placeholders");
+    for (const answer of [() => api.getGallery.mockResolvedValueOnce([]), () => api.getGallery.mockRejectedValueOnce(new Error("network down"))]) {
+      answer();
+      const { unmount } = render(await Home());
+      expect(within(slider()).getByRole("img", { name: first.alt })).toBeInTheDocument();
+      expect(within(slider()).queryByText("Photo coming soon")).toBeNull();
+      unmount();
+    }
   });
 
-  it("shows the school name as the hero heading, in capitals, with the motto on the line above", async () => {
+  it("opens with the school name and motto as the only h1", async () => {
     render(await Home());
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading).toHaveTextContent(site.name);
-    expect(heading).toHaveClass("uppercase");
-    const eyebrow = heading.previousElementSibling!;
-    expect(eyebrow.textContent).toBe("Motto: Your future is here");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${site.name} ${site.motto}`);
   });
 
   it("introduces all three school sections with links", async () => {
@@ -128,34 +126,10 @@ describe("Home page", () => {
     expect(within(hero).getByRole("link", { name: "Apply for admission" })).toHaveAttribute("href", "/admissions");
   });
 
-  it("fills the first screen, starting under the transparent header", async () => {
+  it("explains the school's name and links to the story", async () => {
     render(await Home());
-    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
-    // Small-viewport height: no jump when a phone's address bar hides; grows if content is taller.
-    expect(hero.className).toMatch(/(^|\s)min-h-svh(\s|$)/);
-    // Pulled up by exactly the header's height (h-16), so it starts at the top of the screen.
-    expect(hero.className).toMatch(/(^|\s)-mt-16(\s|$)/);
-  });
-
-  it("has a scroll cue that jumps to the first section, and stops bobbing under reduced motion", async () => {
-    const { container } = render(await Home());
-    const cue = screen.getByRole("link", { name: "Discover more" });
-    expect(cue).toHaveAttribute("href", "#life-at-agape");
-    const target = container.querySelector("#life-at-agape")!;
-    expect(target).not.toBeNull();
-    expect(within(target as HTMLElement).getByRole("heading", { level: 2, name: "Life at Agape" })).toBeInTheDocument();
-    const bob = cue.querySelector(".animate-scroll-cue")!;
-    expect(bob.className).toContain("motion-reduce:animate-none");
-  });
-
-  it("names the three sections in the hero", async () => {
-    render(await Home());
-    const list = screen.getByRole("list", { name: "Our sections" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Kindergarten",
-      "Primary",
-      "Junior Secondary",
-    ]);
+    const region = screen.getByRole("region", { name: /Agape” means selfless love/ });
+    expect(within(region).getByRole("link", { name: /our story/i })).toHaveAttribute("href", "/about#story");
   });
 
   it("animates content in by default (sections wait until scrolled into view)", async () => {
@@ -164,23 +138,11 @@ describe("Home page", () => {
     // (never opacity 0) and only starts slightly low, then slides up.
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.style.opacity).not.toBe("0");
-    expect(heading.style.transform).toMatch(/translateY\(28px\)/);
+    expect(heading.style.transform).toMatch(/translateY\(20px\)/);
     // The test IntersectionObserver never fires, so scroll reveals stay hidden.
     const sectionHeading = screen.getByRole("heading", { name: "Three sections, one journey" });
     await new Promise((r) => setTimeout(r, 100));
     expect(revealOf(sectionHeading)).toHaveStyle({ opacity: "0" });
-  });
-
-  it("drifts the hero glows on the compositor, and stops them under reduced motion", async () => {
-    render(await Home());
-    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
-    const glows = [...hero.querySelectorAll('[aria-hidden="true"].blur-3xl')];
-    expect(glows).toHaveLength(2);
-    for (const glow of glows) {
-      expect(glow.className).toMatch(/\banimate-drift-[ab]\b/);
-      expect(glow.className).toContain("motion-reduce:animate-none");
-      expect((glow as HTMLElement).style.transform).toBe(""); // no per-frame JS transform
-    }
   });
 
   it("shows everything immediately, without movement, under reduced motion", async () => {
@@ -200,8 +162,8 @@ describe("Home page", () => {
     render(await Home());
     const clips = document.querySelectorAll("video");
     expect(clips).toHaveLength(1);
-    expect(clips[0]).toHaveAttribute("src", "https://res.cloudinary.com/njy6wgkg/video/upload/v1797368358/herovid.mp4");
-    expect(clips[0]).toHaveAttribute("poster", homeHero.video.poster_url);
+    expect(clips[0]).toHaveAttribute("src", homeHero.video.url);
+    expect(clips[0]).not.toHaveAttribute("poster"); // the photo under it is already on screen
     expect(clips[0]).toHaveAttribute("loop");
     expect((clips[0] as HTMLVideoElement).muted).toBe(true);
     expect(api.getHeroVideos).not.toHaveBeenCalled();
